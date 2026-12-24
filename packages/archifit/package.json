@@ -1,0 +1,43 @@
+{
+  "name": "archifit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Diagrams that open on an editable canvas",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@10.26.2",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "format": "prettier --write src build.mjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.1.18",
+    "@types/d3-selection": "^3.0.14",
+    "@types/d3-transition": "^3.0.9",
+    "@types/d3-zoom": "^3.0.9",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@xyflow/react": "12.10.0",
+    "@xyflow/system": "0.0.74",
+    "clsx": "2.1.1",
+    "d3-selection": "3.0.0",
+    "d3-transition": "3.0.1",
+    "d3-zoom": "3.0.0",
+    "elkjs": "0.11.1",
+    "esbuild": "0.28.2",
+    "lucide-react": "0.562.0",
+    "prettier": "3.7.4",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "tailwind-merge": "3.4.0",
+    "tailwindcss": "4.1.18",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

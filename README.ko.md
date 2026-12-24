@@ -1,0 +1,76 @@
+# ArchiFit
+
+Claude Code와 Codex가 그린 다이어그램을 캔버스에서 바로 고칩니다.
+
+[English](README.md)
+
+![ArchiFit으로 그린 고객 지원 에이전트](docs/images/example.png)
+
+다이어그램을 그려 달라고 하면 두 가지를 받습니다.
+
+- **HTML 파일**: 인터넷 없이 열리고 외부로 요청을 보내지 않습니다. 마우스를 올리면 연결이 강조되고, 부품을 누르면 설명이 나옵니다.
+- **링크**: 같은 그림을 [archifit.io](https://archifit.io/ko)에서 엽니다. 부품을 옮기고 연결을 바꾼 뒤 다시 공유할 수 있습니다. 로그인은 필요 없습니다.
+
+부품과 연결마다 종류가 있어서 재시도, 도구 호출, 외래 키가 서로 다른 모양으로 그려집니다.
+
+## 설치
+
+Node.js 20.12 이상이 필요합니다.
+
+**Claude Code**
+
+```
+/plugin marketplace add Piusdev-project/archifit
+/plugin install archifit@piusdev
+```
+
+**Codex**
+
+```
+codex plugin marketplace add Piusdev-project/archifit
+codex plugin add archifit@piusdev
+```
+
+## 사용
+
+평소 말로 부탁하면 됩니다.
+
+- "이 저장소 구조를 그려줘"
+- "로그인 흐름을 시퀀스 다이어그램으로 그려줘"
+- "이 스키마로 ERD 그려줘"
+
+에이전트와 LangGraph 흐름, 계층형 백엔드, AWS·GCP·Azure 인프라, UML(class, sequence, state machine, activity, component, deployment), ERD, C4를 그립니다.
+
+## 개인정보
+
+- 그림은 링크의 `#` 뒤에 담깁니다. 브라우저는 이 부분을 서버로 보내지 않습니다.
+- 링크를 받은 사람은 그림 내용을 모두 볼 수 있습니다. 비밀번호, 키, 내부 주소는 넣지 마세요.
+- 플러그인은 사용 기록을 모으지 않습니다. archifit.io는 쿠키에 동의한 방문만 세고, 그림은 받지 않습니다.
+
+## 생성기 직접 실행
+
+```
+node skills/archifit/scripts/archifit.mjs parts
+node skills/archifit/scripts/archifit.mjs draw input.json -o diagram.html --lang ko
+```
+
+입력 형식은 [SKILL.md](skills/archifit/SKILL.md)에 있습니다.
+
+## 개발
+
+```
+cd packages/archifit
+pnpm install
+pnpm build
+pnpm test
+```
+
+`pnpm build`는 `skills/archifit/scripts/archifit.mjs`를 다시 만듭니다. 바뀐 파일을 함께 커밋하세요.
+
+## 참고한 프로젝트
+
+그림을 읽는 방식은 [archify](https://github.com/tt-a1i/archify)와 [diagram-design](https://github.com/cathrynlavery/diagram-design)을 참고했습니다. [React Flow](https://reactflow.dev), [ELK](https://github.com/kieler/elkjs), [Lucide](https://lucide.dev)로 만들었습니다. 라이선스는 [THIRD_PARTY_NOTICES.md](skills/archifit/scripts/THIRD_PARTY_NOTICES.md)에 있습니다.
+
+## 라이선스
+
+[MIT](LICENSE)

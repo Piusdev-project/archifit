@@ -1,0 +1,94 @@
+// skill 이 쓰는 한 파일짜리 생성기를 만든다. 설치한 사람이 node 만으로 돌릴 수 있게 모두 담는다.
+
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+
+import { build } from 'esbuild';
+
+process.chdir(import.meta.dirname);
+const OUT = resolve(process.argv[2] ?? '../../skills/archifit/scripts/archifit.mjs');
+const require = createRequire(import.meta.url);
+
+execFileSync(
+  'node_modules/.bin/tailwindcss',
+  ['-i', 'src/html/page.css', '-o', 'dist/page.css', '--minify'],
+  { stdio: ['ignore', 'ignore', 'inherit'] }
+);
+const common = { bundle: true, minify: true, legalComments: 'none', metafile: true };
+const runtime = await build({
+  ...common,
+  entryPoints: ['src/html/runtime.ts'],
+  outfile: 'dist/runtime.js',
+  format: 'iife',
+  target: 'es2022',
+});
+const cli = await build({
+  ...common,
+  entryPoints: ['src/cli.ts'],
+  outfile: OUT,
+  platform: 'node',
+  format: 'esm',
+  target: 'node20',
+  jsx: 'automatic',
+  define: { 'process.env.NODE_ENV': '"production"' },
+  banner: {
+    js: "import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);",
+  },
+  plugins: [
+    {
+      name: 'archifit',
+      setup(b) {
+        const original = join(
+          dirname(require.resolve('@xyflow/react/package.json')),
+          'dist/esm/index.mjs'
+        );
+        b.onResolve({ filter: /^xyflow-original$/ }, () => ({ path: original }));
+        b.onResolve({ filter: /^@xyflow\/react$/ }, () => ({
+          path: resolve('src/html/xyflow-shim.ts'),
+        }));
+        b.onLoad({ filter: /\/dist\/(page\.css|runtime\.js)$/ }, ({ path }) => ({
+          contents: readFileSync(path, 'utf8'),
+          loader: 'text',
+        }));
+      },
+    },
+  ],
+});
+
+// 번들에 들어간 패키지의 라이선스를 모은다.
+const roots = new Set(
+  [...Object.keys(runtime.metafile.inputs), ...Object.keys(cli.metafile.inputs)].flatMap(
+    (file) => file.match(/^.*node_modules\/(?:@[^/]+\/)?[^/]+/) ?? []
+  )
+);
+roots.add(dirname(require.resolve('tailwindcss/package.json')));
+writeNotices([...roots]);
+
+function writeNotices(dirs) {
+  const entries = new Map();
+  for (const dir of dirs) {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    const text = ['LICENSE', 'LICENSE.md', 'license', 'LICENSE.txt', 'license.md']
+      .map((name) => {
+        try {
+          return readFileSync(join(dir, name), 'utf8').trim();
+        } catch {
+          return undefined;
+        }
+      })
+      .find(Boolean);
+    if (!text) throw new Error(`No license file: ${pkg.name}`);
+    const repo = typeof pkg.repository === 'string' ? pkg.repository : (pkg.repository?.url ?? '');
+    entries.set(pkg.name, `## ${pkg.name} ${pkg.version} (${pkg.license})\n\n${repo}\n\n${text}`);
+  }
+  const body = [...entries].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, text]) => text);
+  writeFileSync(
+    join(dirname(OUT), 'THIRD_PARTY_NOTICES.md'),
+    [
+      '# Third-party notices\n\n`archifit.mjs` bundles the packages below, unmodified. Their source code is at the repository listed under each name.',
+      ...body,
+    ].join('\n\n') + '\n'
+  );
+}

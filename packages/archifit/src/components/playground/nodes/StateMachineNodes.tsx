@@ -1,0 +1,157 @@
+'use client';
+
+import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+
+import { cn } from '@/lib/utils';
+import {
+  ACTIVITY_PADDING_Y,
+  ACTIVITY_ROW,
+  COMPOSITE_HEADER,
+  HISTORY_MARK,
+  PSEUDO_SIZE,
+  STATE_HEADER,
+  STATE_WIDTH,
+  activityLines,
+  regionDividers,
+  stateHeight,
+} from '@/utils/playground/stateMachine';
+import type {
+  CompositeStateNodeData,
+  PseudoStateNodeData,
+  StateNodeData,
+} from '@/types/playground';
+
+import { NodeReason } from './NodeReason';
+
+const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
+const rule = 'border-rule dark:border-field-class';
+
+function SideHandles() {
+  return (
+    <>
+      <Handle id="top" type="source" position={Position.Top} />
+      <Handle id="right" type="source" position={Position.Right} />
+      <Handle id="bottom" type="source" position={Position.Bottom} />
+      <Handle id="left" type="source" position={Position.Left} />
+    </>
+  );
+}
+
+export function StateNode({ data, selected }: NodeProps<Node<StateNodeData, 'sm-state'>>) {
+  const rows = activityLines(data.activities);
+  const filled = data.emphasis === true;
+  return (
+    <div
+      style={{ width: STATE_WIDTH, height: stateHeight(data.activities) }}
+      className={cn(
+        'relative flex flex-col rounded-2xl border',
+        rule,
+        filled ? 'bg-foreground text-background dark:bg-field-class' : 'bg-card text-foreground',
+        selected && selectedRing
+      )}
+    >
+      <SideHandles />
+      <div
+        style={{ height: STATE_HEADER }}
+        className="flex shrink-0 items-center justify-center px-3"
+      >
+        <span className="truncate text-sm font-semibold">{data.label}</span>
+      </div>
+      {rows.length > 0 && (
+        <div className={cn('border-t px-3', rule)} style={{ paddingBlock: ACTIVITY_PADDING_Y }}>
+          {rows.map((line, i) => (
+            <div
+              key={i}
+              style={{ height: ACTIVITY_ROW, lineHeight: `${ACTIVITY_ROW}px` }}
+              className="truncate font-mono text-[11px]"
+            >
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
+      {data.reason && (
+        <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
+      )}
+    </div>
+  );
+}
+
+// 이름 없이 모양으로만 읽는 부품: 채운 원(initial), 겹원(final), 마름모(choice), H 를 적은 원(history).
+// UML 에서 Final 은 pseudostate 가 아닌 State 지만, 그리는 방식이 같아 함께 다룬다.
+export function PseudoStateNode({
+  data,
+  selected,
+}: NodeProps<Node<PseudoStateNodeData, 'sm-pseudo'>>) {
+  const size = PSEUDO_SIZE[data.pseudo];
+  const mark = HISTORY_MARK[data.pseudo];
+  return (
+    <div
+      role="img"
+      aria-label={`${data.pseudo} ${data.label}`}
+      style={{ width: size, height: size }}
+      className={cn('relative', selected && selectedRing)}
+    >
+      <SideHandles />
+      {data.pseudo === 'initial' && <span className="block size-full rounded-full bg-foreground" />}
+      {data.pseudo === 'final' && (
+        <span className="flex size-full items-center justify-center rounded-full border-2 border-foreground">
+          <span className="block size-[60%] rounded-full bg-foreground" />
+        </span>
+      )}
+      {data.pseudo === 'choice' && (
+        <svg viewBox="0 0 36 36" className="block size-full overflow-visible">
+          <path
+            d="M18 1L35 18L18 35L1 18Z"
+            strokeWidth={1.5}
+            className="fill-card stroke-foreground"
+          />
+        </svg>
+      )}
+      {mark && (
+        <span className="flex size-full items-center justify-center rounded-full border-[1.5px] border-foreground bg-card font-mono text-xs font-bold text-foreground">
+          {mark}
+        </span>
+      )}
+      {data.reason && (
+        <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
+      )}
+    </div>
+  );
+}
+
+// 이름 칸만 잡히고, 안쪽은 substate 와 transition 을 가리지 않게 통과시킨다(useFlowGraph 의 pointerEvents).
+export function CompositeStateNode({
+  data,
+  selected,
+}: NodeProps<Node<CompositeStateNodeData, 'sm-composite'>>) {
+  return (
+    <div
+      style={{ width: data.width, height: data.height }}
+      className={cn('relative rounded-2xl border bg-muted/30', rule, selected && selectedRing)}
+    >
+      <SideHandles />
+      <div
+        style={{ height: COMPOSITE_HEADER }}
+        className={cn(
+          'pointer-events-auto flex items-center rounded-t-2xl border-b px-4',
+          rule,
+          data.emphasis ? 'bg-foreground text-background dark:bg-field-class' : 'bg-card'
+        )}
+      >
+        <span className="truncate text-sm font-semibold">{data.label}</span>
+      </div>
+      {regionDividers(data.height, data.regions).map((y) => (
+        <span
+          key={y}
+          aria-hidden
+          className={cn('absolute inset-x-0 border-t border-dashed', rule)}
+          style={{ top: y }}
+        />
+      ))}
+      {data.reason && (
+        <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
+      )}
+    </div>
+  );
+}

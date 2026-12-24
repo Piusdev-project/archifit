@@ -1,0 +1,1 @@
+export { SemanticEdge } from './SemanticEdge';

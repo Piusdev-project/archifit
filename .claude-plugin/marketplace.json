@@ -1,0 +1,15 @@
+{
+  "name": "piusdev",
+  "description": "Plugins by Piusdev",
+  "owner": {
+    "name": "Piusdev",
+    "url": "https://archifit.io"
+  },
+  "plugins": [
+    {
+      "name": "archifit",
+      "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
+      "source": "./"
+    }
+  ]
+}

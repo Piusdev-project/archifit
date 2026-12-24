@@ -1,0 +1,624 @@
+// AI 가 보낸 다이어그램 설명을 캔버스 스냅샷으로 바꾸고, 캔버스를 AI 가 읽을 모양으로 줄인다.
+// store 를 건드리지 않는 순수 함수만 둔다. 캔버스에 넣는 일은 tools.ts 가 한다.
+
+import type {
+  Domain,
+  EdgeKind,
+  FrameColor,
+  FrameNode,
+  GraphEdge,
+  GraphNode,
+  NodeData,
+  NodeShape,
+  PlaygroundSnapshot,
+} from '@/types/playground';
+
+import { buildNode, uuid } from '../buildNode';
+import { VISIBLE_DOMAINS, defaultProviderFor, getCatalogItem, listByDomain } from '../catalog';
+import {
+  DEFAULT_EDGE_KIND_BY_DOMAIN,
+  EDGE_KINDS_BY_DOMAIN,
+  EDGE_META,
+  type EdgeMeta,
+} from '../edges';
+import { CARDINALITIES } from '../erd';
+import { boundsOf, findFreeRegion, getFrameRect, getNodeRect, isContainerNode } from '../geometry';
+import { applyLayoutResult, autoLayout } from '../layout';
+import { parseSnapshot } from '../persistence';
+import {
+  ACTIVATION_WIDTH,
+  LANE_GAP,
+  LIFELINE_WIDTH,
+  ROW_HEIGHT,
+  isLifeline,
+  isMessageKind,
+  messageScope,
+  nextOrder,
+  rowOffset,
+  sequenceNodeSize,
+  type LifelineNode,
+} from '../sequence';
+import { arrange, readParents } from './arrange';
+
+type Args = Record<string, unknown>;
+type Direction = 'DOWN' | 'RIGHT';
+
+const ORIGIN = { x: 50, y: 50 };
+// Fragment 가 양 끝 Lifeline 밖으로 나오는 폭
+const FRAGMENT_MARGIN = 10;
+
+// ---- 인자 읽기 ----
+
+function isRecord(value: unknown): value is Args {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function records(args: Args, key: string): Args[] {
+  const value = args[key];
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every(isRecord)) {
+    throw new Error(`${key} must be an array of objects.`);
+  }
+  return value;
+}
+
+function text(args: Args, key: string): string | undefined {
+  const value = args[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new Error(`${key} must be a string.`);
+  return value;
+}
+
+function required(args: Args, key: string, where: string): string {
+  const value = text(args, key);
+  if (!value) throw new Error(`${where} is missing ${key}.`);
+  return value;
+}
+
+function extra(args: Args): Args {
+  if (args.data === undefined) return {};
+  if (!isRecord(args.data)) throw new Error('data must be an object.');
+  return args.data;
+}
+
+const NODE_FIELDS = ['id', 'part', 'label', 'description', 'parent', 'row', 'span', 'data'];
+const EDGE_FIELDS = ['from', 'to', 'kind', 'label', 'data'];
+const FRAME_FIELDS = ['id', 'label', 'color', 'parent'];
+
+// 모르는 칸을 그냥 버리면 관계 수 같은 정보가 빠진 그림이 말없이 나온다.
+function onlyFields(specs: Args[], key: string, fields: string[]): Args[] {
+  for (const spec of specs) {
+    const unknown = Object.keys(spec).filter((k) => !fields.includes(k));
+    if (unknown.length === 0) continue;
+    const hint = fields.includes('data')
+      ? ' Put fields listed by the part or edge kind in data.'
+      : '';
+    throw new Error(
+      `${key} items have no field ${unknown.join(', ')}. Fields: ${fields.join(', ')}.${hint}`
+    );
+  }
+  return specs;
+}
+
+function wholeNumber(args: Args, key: string, fallback: number, min: number): number {
+  const value = args[key];
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min) {
+    throw new Error(`${key} must be an integer of at least ${min}.`);
+  }
+  return value;
+}
+
+export function readDirection(args: Args, fallback: Direction): Direction {
+  if (args.direction === undefined) return fallback;
+  if (args.direction !== 'DOWN' && args.direction !== 'RIGHT') {
+    throw new Error('direction must be DOWN or RIGHT.');
+  }
+  return args.direction;
+}
+
+// ---- 부품 목록 ----
+
+const COLUMN_HINT = 'columns: [{ name, type, pk: boolean, fk: boolean }]';
+const MEMBER_HINT =
+  'members: { attributes: [{ visibility: "+|-|#|~", name, type, isStatic }], operations: [{ visibility, name, params, returnType, isStatic, isAbstract }] }';
+const SIZE_HINT = 'Use it as the parent of other nodes. It resizes to fit.';
+const C4_HINT = 'technology: name of the technology';
+
+// 모양마다 data 에 더 넣을 수 있는 칸
+const DATA_HINT: Partial<Record<NodeShape, string>> = {
+  'class-box': MEMBER_HINT,
+  entity: COLUMN_HINT,
+  lifeline:
+    'Lifelines stand left to right in the order you list the nodes. Their length follows the number of messages.',
+  activation:
+    'Set parent to a Lifeline and row to the starting row (from 0). rows: number of rows it covers',
+  fragment:
+    'Set parent to the leftmost Lifeline, row to the starting row (from 0), and span to the number of Lifelines it covers. operator: alt|opt|loop|par|break|critical, operands: [{ guard, rows }], loop: { min, max }',
+  state: 'activities: { entry, do, exit, internal: [{ event, guard, action }] }',
+  'composite-state': `${SIZE_HINT} regions: number of regions to divide it into`,
+  partition: SIZE_HINT,
+  component: 'ports: ("top"|"right"|"bottom"|"left")[]',
+  'deployment-node': SIZE_HINT,
+  'execution-environment': SIZE_HINT,
+  'c4-person': C4_HINT,
+  'c4-software-system': C4_HINT,
+  'c4-external-system': C4_HINT,
+  'c4-container': C4_HINT,
+  'c4-database': C4_HINT,
+  'c4-component': C4_HINT,
+  'c4-system-boundary': SIZE_HINT,
+  'c4-container-boundary': SIZE_HINT,
+};
+
+// 선 종류마다 뜻이 있는 data 칸.
+const EDGE_HINT: Partial<Record<EdgeKind, string>> = {
+  'lg-conditional': 'routerCondition: branch condition, routerKey: state field it reads',
+  'lg-cycle': 'maxIterations: integer of 1 or more (required), breakWhen: exit condition',
+  'lg-tool-invoke': 'toolName',
+  'lg-tool-result': 'toolName',
+  'lg-interrupt': 'interruptReason',
+};
+
+function edgeHint(meta: EdgeMeta): string | undefined {
+  const hints = [
+    EDGE_HINT[meta.kind],
+    meta.labelFields && `Write the label in ${meta.labelFields.join(', ')} instead of label`,
+    meta.cardinalityEnds && `sourceCardinality, targetCardinality: ${CARDINALITIES.join('|')}`,
+    meta.associationEnds && 'sourceEnd, targetEnd: { multiplicity: "0..*", role }',
+    meta.sequence && 'The order you list them is the time order. Each message takes one row',
+  ].filter(Boolean);
+  return hints.length > 0 ? hints.join('. ') : undefined;
+}
+
+export function listParts(args: Args) {
+  const domain = text(args, 'domain');
+  if (domain === undefined) {
+    return {
+      domains: VISIBLE_DOMAINS.map(({ id, label }) => ({
+        id,
+        label,
+        parts: listByDomain(id).map((c) => c.label),
+      })),
+    };
+  }
+  if (!VISIBLE_DOMAINS.some((d) => d.id === domain)) {
+    throw new Error(
+      `Unknown domain: ${domain}. Available values: ${VISIBLE_DOMAINS.map((d) => d.id).join(', ')}`
+    );
+  }
+  return {
+    parts: listByDomain(domain as Domain).map((c) => ({
+      part: c.id,
+      label: c.label,
+      description: c.description?.en,
+      variants: c.variants?.map((v) => v.value),
+      data: c.shape && DATA_HINT[c.shape],
+    })),
+    edgeKinds: EDGE_KINDS_BY_DOMAIN[domain as Domain].map((kind) => ({
+      kind,
+      label: EDGE_META[kind].label,
+      default: kind === DEFAULT_EDGE_KIND_BY_DOMAIN[domain as Domain] || undefined,
+      data: edgeHint(EDGE_META[kind]),
+    })),
+  };
+}
+
+// ---- 읽기 ----
+
+export function describeDiagram(
+  snap: PlaygroundSnapshot,
+  selection: { nodeIds: string[]; edgeIds: string[]; frameIds: string[] }
+) {
+  const frames = snap.frames ?? [];
+  const parents = readParents(snap.nodes, frames);
+  return {
+    nodes: snap.nodes
+      .filter((n) => n.type !== 'legend')
+      .map((n) => {
+        const { catalogId, label, description, ...rest } = n.data;
+        const data: Args = { ...rest };
+        delete data.domain;
+        return { id: n.id, part: catalogId, label, description, parent: parents.get(n.id), data };
+      }),
+    edges: snap.edges.map((e) => {
+      const { kind, label, ...data } = e.data;
+      delete data.route;
+      return { id: e.id, from: e.source, to: e.target, kind, label, data };
+    }),
+    frames: frames.map(({ id, label, color }) => ({ id, label, color, parent: parents.get(id) })),
+    selected: [...selection.nodeIds, ...selection.edgeIds, ...selection.frameIds],
+  };
+}
+
+// ---- 쓰기 ----
+
+interface Draft {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  frames: FrameNode[];
+}
+
+export interface DiagramChange {
+  snapshot: PlaygroundSnapshot;
+  // AI 가 붙인 id → 캔버스 id
+  ids: Record<string, string>;
+  // 새로 그렸거나 고친 노드와 프레임
+  touched: string[];
+}
+
+// 새 부품의 AI id 를 캔버스 id 로 바꾼다. 새 id 가 아니면 이미 캔버스에 있는 id 로 본다.
+class Names {
+  readonly ids = new Map<string, string>();
+  constructor(private readonly known: ReadonlySet<string>) {}
+
+  add(name: string, prefix: 'node' | 'frame'): string {
+    if (this.ids.has(name) || this.known.has(name)) throw new Error(`Duplicate id: ${name}`);
+    const id = `${prefix}_${uuid()}`;
+    this.ids.set(name, id);
+    return id;
+  }
+
+  resolve(name: string): string {
+    const id = this.ids.get(name) ?? (this.known.has(name) ? name : undefined);
+    if (!id) throw new Error(`Unknown id: ${name}`);
+    return id;
+  }
+
+  // 검증 오류에 나온 캔버스 id 를 AI 가 아는 id 로 되돌린다.
+  readable(message: string): string {
+    return [...this.ids].reduce((m, [name, id]) => m.replaceAll(id, name), message);
+  }
+}
+
+function checkVariant(catalogId: string, variant: unknown): void {
+  if (variant === undefined) return;
+  const values = getCatalogItem(catalogId)?.variants?.map((v) => v.value) ?? [];
+  if (!values.includes(variant as string)) {
+    throw new Error(`${catalogId} has no variant ${String(variant)} (${values.join(', ')})`);
+  }
+}
+
+function makeNode(spec: Args, id: string, x: number): GraphNode {
+  const part = required(spec, 'part', 'A nodes item');
+  const item = getCatalogItem(part);
+  if (!item) throw new Error(`Unknown part: ${part}. Use a part value from the parts list.`);
+  // row 와 span 은 자리를 잡는 데만 쓴다. placeOnLifeline 이 읽는다.
+  const data = { ...extra(spec) };
+  delete data.row;
+  delete data.span;
+  checkVariant(item.id, data.variant);
+  const base: NodeData = {
+    catalogId: item.id,
+    domain: item.domain,
+    label: text(spec, 'label') ?? item.label,
+    description: text(spec, 'description'),
+    tags: [...(item.defaultTags ?? [])],
+    framework: item.domain === 'backend' ? 'generic' : undefined,
+    provider: defaultProviderFor(item.domain),
+    variant: item.defaultVariant,
+  };
+  // Lifeline 은 적은 순서대로 LANE_GAP 간격으로 서고, 나머지는 arrange 가 자리를 잡는다.
+  const node = buildNode(item, id, { x, y: 0 }, base, [], []);
+  Object.assign(node.data, data, { catalogId: base.catalogId, domain: base.domain });
+  return node;
+}
+
+// parent 로 이어진 소속에 고리가 있으면 arrange 가 그 부품들을 놓지 못한다.
+function checkParents(parentOf: ReadonlyMap<string, string>): void {
+  for (const start of parentOf.keys()) {
+    const seen = new Set<string>();
+    for (let id: string | undefined = start; id; id = parentOf.get(id)) {
+      if (seen.has(id)) throw new Error('These parents point at each other.');
+      seen.add(id);
+    }
+  }
+}
+
+// 새 부품과 선을 draft 에 더하고 소속을 parentOf 에 적는다.
+function addParts(draft: Draft, args: Args, names: Names, parentOf: Map<string, string>): void {
+  const frameSpecs = onlyFields(records(args, 'frames'), 'frames', FRAME_FIELDS);
+  const nodeSpecs = onlyFields(records(args, 'nodes'), 'nodes', NODE_FIELDS);
+  const parentName = new Map<string, string>();
+  const created = new Map<string, Args>();
+
+  for (const spec of frameSpecs) {
+    const id = names.add(required(spec, 'id', 'A frames item'), 'frame');
+    draft.frames.push({
+      id,
+      position: { ...ORIGIN },
+      width: 1,
+      height: 1,
+      label: text(spec, 'label') ?? '',
+      color: (text(spec, 'color') ?? 'neutral') as FrameColor,
+    });
+    const parent = text(spec, 'parent');
+    if (parent) parentName.set(id, parent);
+  }
+
+  const lifelines = draft.nodes.filter(isLifeline);
+  let nextX = Math.max(0, ...lifelines.map((n) => n.position.x + LANE_GAP));
+  for (const spec of nodeSpecs) {
+    const id = names.add(required(spec, 'id', 'A nodes item'), 'node');
+    const node = makeNode(spec, id, nextX);
+    nextX += LANE_GAP;
+    draft.nodes.push(node);
+    created.set(id, spec);
+    const parent = text(spec, 'parent');
+    if (parent) parentName.set(id, parent);
+  }
+
+  addEdges(draft, onlyFields(records(args, 'edges'), 'edges', EDGE_FIELDS), names);
+
+  const nodeById = new Map(draft.nodes.map((n) => [n.id, n]));
+  // 새 Lifeline 의 윗변은 이어진 다이어그램의 윗변을 따른다.
+  for (const id of created.keys()) {
+    const node = nodeById.get(id)!;
+    if (!isLifeline(node)) continue;
+    const scope = messageScope(draft.nodes, draft.edges, id, id);
+    const anchor = lifelines.find((l) => scope.lifelines.has(l.id));
+    if (anchor) node.position = { ...node.position, y: anchor.position.y };
+  }
+
+  const frameIds = new Set(draft.frames.map((f) => f.id));
+  for (const [id, name] of parentName) {
+    const parent = names.resolve(name);
+    const node = nodeById.get(id);
+    const holder = nodeById.get(parent);
+    if (node?.type === 'seq-activation' || node?.type === 'seq-fragment') {
+      if (!holder || !isLifeline(holder)) {
+        throw new Error(`The parent of ${node.data.label} must be a Lifeline.`);
+      }
+      const spec = created.get(id)!;
+      placeOnLifeline(node, holder, { ...extra(spec), ...spec });
+      continue;
+    }
+    if (!frameIds.has(parent) && !(holder && isContainerNode(holder))) {
+      throw new Error(`parent must be a frame or a node that can hold parts: ${name}`);
+    }
+    parentOf.set(id, parent);
+  }
+  for (const id of created.keys()) {
+    const node = nodeById.get(id)!;
+    if ((node.type === 'seq-activation' || node.type === 'seq-fragment') && !parentName.has(id)) {
+      throw new Error(`${node.data.label} needs a parent (Lifeline).`);
+    }
+  }
+  checkParents(parentOf);
+}
+
+function placeOnLifeline(
+  node: Extract<GraphNode, { type: 'seq-activation' | 'seq-fragment' }>,
+  lifeline: LifelineNode,
+  spec: Args
+): void {
+  const y = lifeline.position.y + rowOffset(wholeNumber(spec, 'row', 0, 0)) - ROW_HEIGHT / 2;
+  if (node.type === 'seq-activation') {
+    node.position = { x: lifeline.position.x + (LIFELINE_WIDTH - ACTIVATION_WIDTH) / 2, y };
+    return;
+  }
+  node.position = { x: lifeline.position.x - FRAGMENT_MARGIN, y };
+  const span = wholeNumber(spec, 'span', 2, 1);
+  node.data.width = (span - 1) * LANE_GAP + LIFELINE_WIDTH + FRAGMENT_MARGIN * 2;
+}
+
+function addEdges(draft: Draft, specs: Args[], names: Names): void {
+  const nodeById = new Map(draft.nodes.map((n) => [n.id, n]));
+  const added: GraphEdge[] = [];
+  for (const spec of specs) {
+    const source = names.resolve(required(spec, 'from', 'An edges item'));
+    const target = names.resolve(required(spec, 'to', 'An edges item'));
+    const from = nodeById.get(source);
+    if (!from || !nodeById.has(target)) throw new Error('Edges can only connect nodes.');
+    const self = source === target && isLifeline(from);
+    const kind =
+      text(spec, 'kind') ?? (self ? 'seq-self' : DEFAULT_EDGE_KIND_BY_DOMAIN[from.data.domain]);
+    if (!(kind in EDGE_META)) {
+      throw new Error(`Unknown edge kind: ${kind}. Use a kind from edgeKinds in the parts list.`);
+    }
+    const label = text(spec, 'label');
+    added.push({
+      id: `edge_${uuid()}`,
+      source,
+      target,
+      type: 'semantic',
+      data: { ...extra(spec), kind: kind as EdgeKind, ...(label !== undefined ? { label } : {}) },
+    });
+  }
+  draft.edges.push(...added);
+  // 어느 다이어그램의 몇 번째 행인지는 이번에 넣은 선까지 모두 이어진 뒤에 정해진다.
+  for (const edge of added) {
+    if (!isMessageKind(edge.data.kind) || edge.data.order !== undefined) continue;
+    edge.data.order = nextOrder(
+      messageScope(draft.nodes, draft.edges, edge.source, edge.target).messages
+    );
+  }
+}
+
+// 메시지와 Activation 이 Lifeline 아래로 넘치지 않게 같은 다이어그램의 Lifeline 을 늘린다.
+function growLifelines(draft: Draft): void {
+  for (const node of draft.nodes) {
+    if (!isLifeline(node)) continue;
+    const { lifelines, messages } = messageScope(draft.nodes, draft.edges, node.id, node.id);
+    const bottom = Math.max(
+      0,
+      ...draft.nodes
+        .filter((n) => n.type === 'seq-activation')
+        .filter((n) =>
+          draft.nodes.some(
+            (l) =>
+              lifelines.has(l.id) &&
+              Math.abs(l.position.x + LIFELINE_WIDTH / 2 - n.position.x) < LIFELINE_WIDTH / 2
+          )
+        )
+        .map((n) => n.position.y + sequenceNodeSize(n).height - node.position.y)
+    );
+    const rows = Math.ceil((bottom - rowOffset(0)) / ROW_HEIGHT);
+    node.data.rows = Math.max(node.data.rows, nextOrder(messages), rows);
+  }
+}
+
+// 불러오기와 같은 검증을 거친다.
+function validate(draft: Draft, current: PlaygroundSnapshot, names: Names): PlaygroundSnapshot {
+  try {
+    return parseSnapshot(
+      JSON.parse(
+        JSON.stringify({
+          version: 2,
+          ...draft,
+          stateSchema: current.stateSchema,
+          toolLibrary: current.toolLibrary,
+        })
+      )
+    );
+  } catch (err) {
+    throw new Error(names.readable(err instanceof Error ? err.message : String(err)));
+  }
+}
+
+async function layout(
+  snap: PlaygroundSnapshot,
+  parentOf: ReadonlyMap<string, string>,
+  origin: { x: number; y: number },
+  direction: Direction,
+  minSizes: ReadonlyMap<string, { width: number; height: number }>
+): Promise<void> {
+  const graph = { nodes: snap.nodes, edges: snap.edges, frames: snap.frames ?? [] };
+  growLifelines(graph);
+  arrange(graph, parentOf, origin);
+  applyLayoutResult(
+    graph,
+    await autoLayout(graph.nodes, graph.edges, graph.frames, { direction, minSizes })
+  );
+}
+
+const rectsOf = (snap: PlaygroundSnapshot) => [
+  ...snap.nodes.map(getNodeRect),
+  ...(snap.frames ?? []).map(getFrameRect),
+];
+
+// 새 그림만 따로 정렬한다. 캔버스에 있던 것과 합치는 일은 mergeDrawing 이 한다.
+export async function buildDrawing(args: Args, direction: Direction): Promise<DiagramChange> {
+  const names = new Names(new Set());
+  const draft: Draft = { nodes: [], edges: [], frames: [] };
+  const parentOf = new Map<string, string>();
+  addParts(draft, args, names, parentOf);
+  if (draft.nodes.length === 0) throw new Error('nodes is empty.');
+  const snapshot = validate(draft, { version: 2, nodes: [], edges: [] }, names);
+  await layout(snapshot, parentOf, ORIGIN, direction, new Map());
+  return { snapshot, ids: Object.fromEntries(names.ids), touched: [...names.ids.values()] };
+}
+
+// 그린 것을 캔버스에 놓는다. replace 가 아니면 있던 것과 겹치지 않는 빈자리로 옮긴다.
+export function mergeDrawing(
+  current: PlaygroundSnapshot,
+  drawing: PlaygroundSnapshot,
+  replace: boolean
+): PlaygroundSnapshot {
+  const kept = { stateSchema: current.stateSchema, toolLibrary: current.toolLibrary };
+  if (replace) return { ...drawing, ...kept };
+  const box = boundsOf(rectsOf(drawing));
+  const to = findFreeRegion(box, rectsOf(current), { startNear: ORIGIN });
+  const move = (p: { x: number; y: number }) => ({ x: p.x + to.x - box.x, y: p.y + to.y - box.y });
+  return {
+    version: 2,
+    ...kept,
+    nodes: [
+      ...current.nodes,
+      ...drawing.nodes.map((n) => ({ ...n, position: move(n.position) }) as GraphNode),
+    ],
+    // 경로(route)는 양 끝 노드가 함께 움직이면 따라 옮겨 그려진다.
+    edges: [...current.edges, ...drawing.edges],
+    frames: [
+      ...(current.frames ?? []),
+      ...(drawing.frames ?? []).map((f) => ({ ...f, position: move(f.position) })),
+    ],
+  };
+}
+
+// 캔버스에 있는 것을 고치고, 지우고, 이어서 더한다.
+// 노드를 더했거나 relayout 이 true 일 때만 다시 정렬해 사용자가 잡아 둔 자리를 지킨다.
+export async function editDiagram(
+  current: PlaygroundSnapshot,
+  args: Args,
+  direction: Direction
+): Promise<DiagramChange> {
+  const copy = JSON.parse(JSON.stringify(current)) as PlaygroundSnapshot;
+  const draft: Draft = { nodes: copy.nodes, edges: copy.edges, frames: copy.frames ?? [] };
+  const parentOf = readParents(draft.nodes, draft.frames);
+  const touched: string[] = [];
+
+  for (const spec of records(args, 'update')) {
+    const id = required(spec, 'id', 'An update item');
+    const label = text(spec, 'label');
+    const patch = { ...extra(spec), ...(label !== undefined ? { label } : {}) };
+    const node = draft.nodes.find((n) => n.id === id);
+    const edge = draft.edges.find((e) => e.id === id);
+    const frame = draft.frames.find((f) => f.id === id);
+    if (node) {
+      const { catalogId, domain } = node.data;
+      const description = text(spec, 'description');
+      const data = extra(spec);
+      checkVariant(catalogId, data.variant);
+      Object.assign(node.data, patch, { catalogId, domain });
+      if (description !== undefined) node.data.description = description;
+      touched.push(id);
+    } else if (edge) {
+      const kind = (text(spec, 'kind') ?? edge.data.kind) as EdgeKind;
+      if (!(kind in EDGE_META)) throw new Error(`Unknown edge kind: ${kind}`);
+      const wasMessage = isMessageKind(edge.data.kind);
+      Object.assign(edge.data, patch, { kind });
+      if (wasMessage && !isMessageKind(kind)) delete edge.data.order;
+      touched.push(edge.source, edge.target);
+    } else if (frame) {
+      if (label !== undefined) frame.label = label;
+      const color = text(spec, 'color');
+      if (color !== undefined) frame.color = color as FrameColor;
+      touched.push(id);
+    } else {
+      throw new Error(`Unknown id: ${id}. Call get_diagram to check again.`);
+    }
+  }
+
+  const remove = args.remove ?? [];
+  if (!Array.isArray(remove) || !remove.every((id) => typeof id === 'string')) {
+    throw new Error('remove must be an array of ids.');
+  }
+  const gone = new Set<string>(remove);
+  const existing = new Set([...draft.nodes, ...draft.edges, ...draft.frames].map((x) => x.id));
+  for (const id of gone) if (!existing.has(id)) throw new Error(`Unknown id: ${id}`);
+  // 담고 있던 것을 지우면 안의 부품은 바깥 부모로 올라간다.
+  for (const [id, parent] of [...parentOf]) {
+    let up: string | undefined = parent;
+    while (up && gone.has(up)) up = parentOf.get(up);
+    if (up) parentOf.set(id, up);
+    else parentOf.delete(id);
+  }
+  draft.nodes = draft.nodes.filter((n) => !gone.has(n.id));
+  draft.frames = draft.frames.filter((f) => !gone.has(f.id));
+  draft.edges = draft.edges.filter(
+    (e) => !gone.has(e.id) && !gone.has(e.source) && !gone.has(e.target)
+  );
+
+  const names = new Names(new Set([...draft.nodes, ...draft.frames].map((x) => x.id)));
+  addParts(draft, args, names, parentOf);
+  touched.push(...names.ids.values());
+
+  const snapshot = validate(draft, current, names);
+  if (names.ids.size > 0 || args.relayout === true) {
+    const rects = rectsOf(current);
+    const origin = rects.length > 0 ? boundsOf(rects) : ORIGIN;
+    const sizes = new Map([
+      ...current.nodes.filter(isContainerNode).map((n) => [n.id, getNodeRect(n)] as const),
+      ...(current.frames ?? []).map((f) => [f.id, getFrameRect(f)] as const),
+    ]);
+    await layout(snapshot, parentOf, origin, direction, sizes);
+    // 다시 정렬하면 모두 움직이므로 전체를 보여 준다.
+    touched.push(...[...snapshot.nodes, ...(snapshot.frames ?? [])].map((x) => x.id));
+  }
+  return {
+    snapshot,
+    ids: Object.fromEntries(names.ids),
+    touched: touched.filter((id) => !gone.has(id)),
+  };
+}

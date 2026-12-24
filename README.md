@@ -1,0 +1,76 @@
+# ArchiFit
+
+Diagrams from Claude Code and Codex that open on an editable canvas.
+
+[한국어](README.ko.md)
+
+![A support agent drawn by ArchiFit](docs/images/example.png)
+
+Ask your coding agent for a diagram and you get two things:
+
+- **An HTML file.** It opens offline and makes no network requests. Hover to follow connections, and click a part to read what it does.
+- **A link.** It opens the same diagram at [archifit.io](https://archifit.io), where you can move parts, change connections, and share it again. No account needed.
+
+Every part and connection has a type, so a retry loop, a tool call, and a foreign key each look and read differently.
+
+## Install
+
+You need Node.js 20.12 or later.
+
+**Claude Code**
+
+```
+/plugin marketplace add Piusdev-project/archifit
+/plugin install archifit@piusdev
+```
+
+**Codex**
+
+```
+codex plugin marketplace add Piusdev-project/archifit
+codex plugin add archifit@piusdev
+```
+
+## Use
+
+Ask in your own words:
+
+- "Draw the architecture of this repository"
+- "Draw a sequence diagram of the login flow"
+- "Draw an ERD of this schema"
+
+ArchiFit draws agent and LangGraph flows, layered backends, AWS, GCP, and Azure infrastructure, UML (class, sequence, state machine, activity, component, deployment), ERD, and C4.
+
+## Privacy
+
+- The diagram travels in the part of the link after `#`, which browsers do not send to the server.
+- Anyone who has the link can read the whole diagram. Leave out passwords, keys, and internal addresses.
+- The plugin collects no usage data. archifit.io counts visits only after a visitor accepts cookies, and never receives the diagram.
+
+## Run the generator yourself
+
+```
+node skills/archifit/scripts/archifit.mjs parts
+node skills/archifit/scripts/archifit.mjs draw input.json -o diagram.html
+```
+
+[SKILL.md](skills/archifit/SKILL.md) describes the input format.
+
+## Develop
+
+```
+cd packages/archifit
+pnpm install
+pnpm build
+pnpm test
+```
+
+`pnpm build` rewrites `skills/archifit/scripts/archifit.mjs`. Commit it with your change.
+
+## Credits
+
+[archify](https://github.com/tt-a1i/archify) and [diagram-design](https://github.com/cathrynlavery/diagram-design) shaped how the diagrams read. ArchiFit is built on [React Flow](https://reactflow.dev), [ELK](https://github.com/kieler/elkjs), and [Lucide](https://lucide.dev). Licenses are in [THIRD_PARTY_NOTICES.md](skills/archifit/scripts/THIRD_PARTY_NOTICES.md).
+
+## License
+
+[MIT](LICENSE)

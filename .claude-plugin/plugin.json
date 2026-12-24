@@ -1,0 +1,21 @@
+{
+  "name": "archifit",
+  "version": "0.1.0",
+  "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
+  "author": {
+    "name": "Piusdev",
+    "url": "https://archifit.io"
+  },
+  "homepage": "https://archifit.io",
+  "repository": "https://github.com/Piusdev-project/archifit",
+  "license": "MIT",
+  "keywords": [
+    "diagram",
+    "architecture",
+    "langgraph",
+    "uml",
+    "erd",
+    "c4",
+    "sequence-diagram"
+  ]
+}

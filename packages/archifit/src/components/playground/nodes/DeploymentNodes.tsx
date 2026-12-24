@@ -1,0 +1,109 @@
+'use client';
+
+import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+
+import { cn } from '@/lib/utils';
+import {
+  ARTIFACT_HEIGHT,
+  ARTIFACT_WIDTH,
+  NODE_DEPTH,
+  NODE_HEADER,
+} from '@/utils/playground/deployment';
+import type { DeploymentNodeData, NodeData } from '@/types/playground';
+
+import { NodeReason } from './NodeReason';
+
+const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
+const rule = 'border-rule dark:border-field-class';
+
+function SideHandles() {
+  return (
+    <>
+      <Handle id="top" type="source" position={Position.Top} />
+      <Handle id="right" type="source" position={Position.Right} />
+      <Handle id="bottom" type="source" position={Position.Bottom} />
+      <Handle id="left" type="source" position={Position.Left} />
+    </>
+  );
+}
+
+// 앞면은 노드 크기 그대로고, 윗면과 옆면은 그 밖으로 NODE_DEPTH 만큼 그린다.
+function BoxFaces({ width, height }: { width: number; height: number }) {
+  const d = NODE_DEPTH;
+  return (
+    <svg
+      aria-hidden
+      width={width + d}
+      height={height + d}
+      style={{ top: -d }}
+      className="pointer-events-none absolute left-0 overflow-visible fill-muted stroke-rule dark:stroke-field-class"
+    >
+      <path d={`M0 ${d}L${d} 0H${width + d}L${width} ${d}Z`} />
+      <path d={`M${width} ${d}L${width + d} 0V${height}L${width} ${height + d}Z`} />
+    </svg>
+  );
+}
+
+// 이름 칸만 잡히고 안쪽은 통과시킨다(useFlowGraph 의 pointerEvents). 안에 놓인 부품이 이 노드에 배포된 것이다.
+export function DeploymentNode({
+  data,
+  selected,
+}: NodeProps<Node<DeploymentNodeData, 'dep-node'>>) {
+  return (
+    <div
+      style={{ width: data.width, height: data.height }}
+      className={cn('relative border bg-card/60', rule, selected && selectedRing)}
+    >
+      <BoxFaces width={data.width} height={data.height} />
+      <SideHandles />
+      <div
+        style={{ height: NODE_HEADER }}
+        className="pointer-events-auto flex flex-col justify-center px-3 text-foreground"
+      >
+        {data.nodeKind === 'execution-environment' && (
+          <span className="text-xs text-muted-foreground">«executionEnvironment»</span>
+        )}
+        <span className="truncate text-sm font-semibold">{data.label}</span>
+      </div>
+      {data.reason && (
+        <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
+      )}
+    </div>
+  );
+}
+
+function ArtifactGlyph() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 16 20"
+      className="absolute top-2 right-2 h-5 w-4 fill-card stroke-foreground"
+      strokeWidth={1.5}
+      strokeLinejoin="round"
+    >
+      <path d="M1 1H10L15 6V19H1Z" />
+      <path d="M10 1V6H15" fill="none" />
+    </svg>
+  );
+}
+
+export function ArtifactNode({ data, selected }: NodeProps<Node<NodeData, 'dep-artifact'>>) {
+  return (
+    <div
+      style={{ width: ARTIFACT_WIDTH, height: ARTIFACT_HEIGHT }}
+      className={cn(
+        'relative flex flex-col items-center justify-center border bg-card px-7 text-foreground',
+        rule,
+        selected && selectedRing
+      )}
+    >
+      <SideHandles />
+      <ArtifactGlyph />
+      <span className="text-xs text-muted-foreground">«artifact»</span>
+      <span className="max-w-full truncate text-sm font-semibold">{data.label}</span>
+      {data.reason && (
+        <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
+      )}
+    </div>
+  );
+}
