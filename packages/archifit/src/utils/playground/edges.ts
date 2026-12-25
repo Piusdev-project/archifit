@@ -1,18 +1,18 @@
 import type { Domain, EdgeData, EdgeKind, Navigability } from '@/types/playground';
 
-// 엣지 시각 + ELK 가중치 메타데이터. SVG stroke 는 CSS 변수 직접 참조.
+// Edge visuals + ELK weight metadata. SVG stroke refers to CSS variables directly.
 export interface EdgeMeta {
   kind: EdgeKind;
   domain: Domain;
-  // 한국어 의미명 (Property Panel · palette tooltip)
+  // Meaning name (Property Panel · palette tooltip)
   label: string;
-  // SVG stroke 색 — globals.css 의 CSS 변수 사용
+  // SVG stroke color, from CSS variables in globals.css
   stroke: string;
-  // SVG strokeDasharray. 미지정 시 실선.
+  // SVG strokeDasharray. Solid if unset.
   dash?: string;
-  // SVG markerEnd 종류 (diamond=채움/composition, diamond-open=빈/aggregation,
-  // fork=겹화살촉/여러 갈래로 나눔, join=막대에 닿는 화살촉/한곳에 모음,
-  // ball-socket=요구 쪽 socket 이 제공 쪽 공을 감싼 assembly, none=끝 표시 없음)
+  // SVG markerEnd type (diamond=filled/composition, diamond-open=hollow/aggregation,
+  // fork=double arrowhead/splits into branches, join=arrowhead into a bar/merges into one,
+  // ball-socket=assembly where the required socket wraps the provided ball, none=no end mark)
   marker:
     | 'arrow'
     | 'open'
@@ -23,19 +23,20 @@ export interface EdgeMeta {
     | 'join'
     | 'ball-socket'
     | 'none';
-  // ELK layered priority (높을수록 더 강한 정렬 영향)
+  // ELK layered priority (higher affects alignment more)
   weight: number;
   associationEnds?: true;
-  // 양 끝에 data.sourceCardinality · targetCardinality 의 Crow's foot 을 그린다.
+  // Draws the data.sourceCardinality · targetCardinality Crow's foot at both ends.
   cardinalityEnds?: true;
-  // marker 대신 양 끝에 data.sourceNavigability · targetNavigability 의 열린 화살촉이나 x 를 그린다.
-  // marker 는 값이 없을 때의 도착 쪽 모양이라 선 견본과 갤러리 그림이 쓴다.
+  // Draws the data.sourceNavigability · targetNavigability arrowhead or x at both ends, not marker.
+  // marker is the target look when unset, so line samples and gallery diagrams use it.
   navigabilityEnds?: true;
-  // 시퀀스 메시지. Lifeline 사이를 가로로 잇고 세로 위치는 data.order 가 정한다.
+  // Sequence message. Runs horizontally between Lifelines; data.order sets the vertical position.
   sequence?: true;
-  // 라벨을 data.label 대신 이 칸들로 만든다. 예: `event [guard] / action`, `설명 [기술]`
+  // Builds the label from these fields, not data.label. e.g. `event [guard] / action`, `description
+  // [technology]`
   labelFields?: ReadonlyArray<LabelField>;
-  // 라벨 앞에 늘 붙는 UML keyword. 예: «deploy»
+  // UML keyword always put before the label. e.g. «deploy»
   keyword?: string;
 }
 
@@ -51,7 +52,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'arrow',
     weight: 10,
   },
-  // 갈림길이라 빈 다이아몬드. 점선은 cycle 이 쓴다.
+  // A fork in the path, so a hollow diamond. Dashed is used by cycle.
   'lg-conditional': {
     kind: 'lg-conditional',
     domain: 'langgraph',
@@ -69,7 +70,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'arrow',
     weight: 2,
   },
-  // 도구 호출 — LLM 노드가 외부 tool 을 invoke 할 때
+  // Tool call: when an LLM node invokes an external tool
   'lg-tool-invoke': {
     kind: 'lg-tool-invoke',
     domain: 'langgraph',
@@ -78,7 +79,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'diamond',
     weight: 8,
   },
-  // 도구 결과 — tool 노드가 호출 결과를 LLM 으로 되돌릴 때
+  // Tool result: when a tool node returns the call result to the LLM
   'lg-tool-result': {
     kind: 'lg-tool-result',
     domain: 'langgraph',
@@ -87,7 +88,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'open',
     weight: 8,
   },
-  // 사이클 — retry / 자가 수정 루프 표현 (점선)
+  // Cycle: retry / self-correction loop (dashed)
   'lg-cycle': {
     kind: 'lg-cycle',
     domain: 'langgraph',
@@ -97,7 +98,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'arrow',
     weight: 4,
   },
-  // Fan-Out — 단일 노드에서 여러 병렬 분기로 분산
+  // Fan-Out: one node splits into parallel branches
   'lg-fan-out': {
     kind: 'lg-fan-out',
     domain: 'langgraph',
@@ -106,7 +107,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'fork',
     weight: 7,
   },
-  // Fan-In — 병렬 분기 결과를 단일 노드로 병합
+  // Fan-In: parallel branch results merge into one node
   'lg-fan-in': {
     kind: 'lg-fan-in',
     domain: 'langgraph',
@@ -115,7 +116,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'join',
     weight: 7,
   },
-  // Hand-Off — 에이전트 간 제어권 인계
+  // Hand-Off: passing control between agents
   'lg-handoff': {
     kind: 'lg-handoff',
     domain: 'langgraph',
@@ -124,7 +125,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'triangle',
     weight: 6,
   },
-  // Interrupt — human-in-loop 중단 게이트
+  // Interrupt: human-in-loop stop gate
   'lg-interrupt': {
     kind: 'lg-interrupt',
     domain: 'langgraph',
@@ -134,7 +135,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'arrow',
     weight: 5,
   },
-  // Stream — 토큰/이벤트 스트리밍 채널 (희미한 점선, 보조적 흐름 표기)
+  // Stream: token/event streaming channel (faint dashes, secondary flow)
   'lg-stream': {
     kind: 'lg-stream',
     domain: 'langgraph',
@@ -146,7 +147,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
   },
 
   // ===== Backend (4) =====
-  // UML dependency 와 같은 점선 열린 화살촉
+  // Same dashed open arrowhead as UML dependency
   'be-depends-on': {
     kind: 'be-depends-on',
     domain: 'backend',
@@ -173,7 +174,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'triangle',
     weight: 5,
   },
-  // 기다리지 않는 메시지라 infra-async 와 같은 점선
+  // A message with no waiting, so dashed like infra-async
   'be-publishes-to': {
     kind: 'be-publishes-to',
     domain: 'backend',
@@ -187,7 +188,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
   // ===== Infra (4) =====
   'infra-rest': {
     kind: 'infra-rest',
-    domain: 'infra-aws', // 도메인은 임의 (인프라 공통)
+    domain: 'infra-aws', // domain is arbitrary (shared infra)
     label: 'REST',
     stroke: 'var(--xyflow-accent)',
     marker: 'arrow',
@@ -257,7 +258,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     weight: 6,
     associationEnds: true,
   },
-  // realization — interface 를 구현하는 class (점선 + 빈 삼각형, inheritance 와 표기 구분)
+  // realization: a class implements an interface (dashed + hollow triangle, unlike inheritance)
   'uml-realization': {
     kind: 'uml-realization',
     domain: 'uml',
@@ -267,7 +268,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'triangle',
     weight: 5,
   },
-  // aggregation — 약한 소유(생명주기 독립). composition(채운 다이아) 과 빈 다이아로 대비
+  // aggregation: weak ownership (separate lifecycle). Hollow diamond vs composition's filled one
   'uml-aggregation': {
     kind: 'uml-aggregation',
     domain: 'uml',
@@ -316,7 +317,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     weight: 5,
     sequence: true,
   },
-  // 받는 Lifeline 의 머리 상자에 닿고, 그 Lifeline 은 이 행에서 시작한다.
+  // Reaches the head box of the receiving Lifeline, which starts at this row.
   'seq-create': {
     kind: 'seq-create',
     domain: 'sequence',
@@ -327,7 +328,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     weight: 5,
     sequence: true,
   },
-  // 받는 Lifeline 은 이 행에서 X 로 끝난다.
+  // The receiving Lifeline ends with an X at this row.
   'seq-destroy': {
     kind: 'seq-destroy',
     domain: 'sequence',
@@ -361,7 +362,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
   },
 
   // ===== Component (2) =====
-  // 요구하는 쪽에서 제공하는 쪽으로 긋는다. 라벨은 맞물린 interface 이름.
+  // Drawn from the requiring side to the providing side. The label is the joined interface name.
   'cmp-assembly': {
     kind: 'cmp-assembly',
     domain: 'component',
@@ -370,7 +371,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     marker: 'ball-socket',
     weight: 6,
   },
-  // Component 와 그 lollipop · socket 을 잇는 실선. 제공인지 요구인지는 끝의 모양이 말한다.
+  // Solid line from a Component to its lollipop · socket. The end shape says provided or required.
   'cmp-interface': {
     kind: 'cmp-interface',
     domain: 'component',
@@ -401,7 +402,8 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
   },
 
   // ===== ERD (2) =====
-  // 자식의 PK 가 부모의 PK 를 품으면 식별 관계(실선), FK 가 일반 컬럼이면 비식별 관계(점선).
+  // Identifying (solid) if the child's PK includes the parent's PK; non-identifying (dashed) if FK
+  // is a plain column.
   'erd-identifying': {
     kind: 'erd-identifying',
     domain: 'erd',
@@ -423,7 +425,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
   },
 
   // ===== C4 (1) =====
-  // 무엇을 하는지와 무엇으로 통신하는지를 `설명 [기술]` 로 적는다.
+  // Writes what it does and how it communicates as `description [technology]`.
   'c4-relationship': {
     kind: 'c4-relationship',
     domain: 'c4',
@@ -436,9 +438,9 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
   },
 };
 
-// 도메인 별로 사용 가능한 EdgeKind (Property Panel 의 kind select 옵션 구성용).
-// Infra 3 종은 AWS/GCP/Azure 모두 공유.
-// 범례의 줄. 쓰인 종류를 한 번씩, EDGE_META 의 순서로 낸다.
+// EdgeKinds available per domain (builds the kind select options in Property Panel).
+// AWS/GCP/Azure all share the 3 Infra kinds.
+// Legend rows. Each used kind once, in EDGE_META order.
 export function usedEdgeKinds(edges: ReadonlyArray<{ data: Pick<EdgeData, 'kind'> }>): EdgeKind[] {
   const used = new Set(edges.map((e) => e.data.kind));
   return (Object.keys(EDGE_META) as EdgeKind[]).filter((kind) => used.has(kind));
@@ -470,7 +472,7 @@ export const EDGE_KINDS_BY_DOMAIN: Record<Domain, EdgeKind[]> = {
     'uml-composition',
     'uml-aggregation',
   ],
-  // 디자인 패턴은 UML 클래스 관계를 그대로 사용한다.
+  // Design patterns use UML class relationships as is.
   'design-pattern': [
     'uml-association',
     'uml-inheritance',
@@ -488,7 +490,7 @@ export const EDGE_KINDS_BY_DOMAIN: Record<Domain, EdgeKind[]> = {
   c4: ['c4-relationship'],
 };
 
-// source 노드 도메인 → 기본 EdgeKind (drag-connect 시 적용)
+// source node domain → default EdgeKind (applied on drag-connect)
 export const DEFAULT_EDGE_KIND_BY_DOMAIN: Record<Domain, EdgeKind> = {
   langgraph: 'lg-data',
   backend: 'be-depends-on',
@@ -516,14 +518,14 @@ export function isNavigability(value: unknown): value is Navigability {
   return NAVIGABILITIES.includes(value as Navigability);
 }
 
-// [출발 쪽, 도착 쪽]. 빈 값의 기본은 EdgeData 의 sourceNavigability 주석을 따른다.
+// [source end, target end]. Defaults follow the sourceNavigability comment in EdgeData.
 export function navigabilityEnds(
   data: Pick<EdgeData, 'sourceNavigability' | 'targetNavigability'> | undefined
 ): [Navigability, Navigability] {
   return [data?.sourceNavigability ?? 'unspecified', data?.targetNavigability ?? 'navigable'];
 }
 
-// 칸마다 라벨에 들어가는 모양. 대괄호와 슬래시는 칸에 값이 있을 때만 붙는다.
+// Label shape per field. Brackets and slash are added only when the field has a value.
 const LABEL_FIELD_FORMAT: Record<LabelField, (text: string) => string> = {
   event: (t) => t,
   guard: (t) => `[${t}]`,
@@ -532,7 +534,8 @@ const LABEL_FIELD_FORMAT: Record<LabelField, (text: string) => string> = {
   technology: (t) => `[${t}]`,
 };
 
-// UML `event [guard] / action`, C4 `설명 [기술]`. 칸은 fields 순서로 잇고 빈 칸은 뺀다.
+// UML `event [guard] / action`, C4 `description [technology]`. Joins fields in order, skipping
+// empty ones.
 export function formatEdgeLabel(
   data: Pick<EdgeData, LabelField>,
   fields: ReadonlyArray<LabelField>
@@ -545,7 +548,7 @@ export function formatEdgeLabel(
     .join(' ');
 }
 
-// 캔버스 연결선 가운데에 뜨는 라벨. keyword 와 칸 라벨(또는 자유 라벨)을 잇는다.
+// Label at the middle of a canvas edge. Joins keyword and field label (or free label).
 export function edgeLabelText(data: EdgeData): string | undefined {
   const meta = EDGE_META[data.kind];
   const text = meta.labelFields ? formatEdgeLabel(data, meta.labelFields) : data.label;

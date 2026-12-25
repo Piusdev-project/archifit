@@ -1,4 +1,5 @@
-// Component diagram 의 크기. 노드 컴포넌트, 기하 계산, 참조 설계 배치가 같은 값을 쓴다.
+// Component diagram sizes. Node components, geometry, and reference design layout use the same
+// values.
 
 import type { GraphNode, InterfaceKind, NodeSide } from '@/types/playground';
 

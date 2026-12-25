@@ -1,4 +1,4 @@
-// 언어별 문구의 모양. 화면 라이브러리에 기대지 않아 부품 목록 같은 데이터 모듈도 함께 쓴다.
+// Shape of per-language text. No UI library dependency, so data modules like catalogs use it too.
 
 export const LOCALES = ['en', 'ko'] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -8,7 +8,7 @@ export type Localized = Readonly<Record<Locale, string>>;
 
 export type Translate = (text: Localized) => string;
 
-// 언어마다 함수 하나를 돌려써서 hook 의존성에 넣어도 바뀌지 않는다.
+// Reuses one function per language, so it stays stable as a hook dependency.
 const TRANSLATORS: Readonly<Record<Locale, Translate>> = {
   en: (text) => text.en,
   ko: (text) => text.ko,
@@ -18,7 +18,7 @@ export function translator(locale: Locale): Translate {
   return TRANSLATORS[locale];
 }
 
-// 값 안의 Localized 를 모두 문자열로 바꾼 모양
+// Shape with every Localized in the value replaced by a string
 export type Resolved<T> = T extends Localized
   ? string
   : T extends readonly (infer U)[]
@@ -27,7 +27,7 @@ export type Resolved<T> = T extends Localized
       ? { [K in keyof T]: Resolved<T[K]> }
       : T;
 
-// 글이 들어가는 칸마다 언어별 문구를 허용한 모양. 제품명처럼 두 언어가 같은 글은 문자열로 둔다.
+// Shape allowing per-language text in text fields. Same text in both (product names) is a string.
 export type Localizable<T> = T extends string
   ? string extends T
     ? T | Localized
@@ -52,7 +52,7 @@ export function localize<T>(value: T, locale: Locale): Resolved<T> {
   ) as Resolved<T>;
 }
 
-// 화면에 보일 수 있는 오류. message 는 영어라 로그와 AI 응답에 그대로 쓴다.
+// An error that can be shown on screen. message is English, so logs and AI responses use it as is.
 export class LocalizedError extends Error {
   constructor(readonly text: Localized) {
     super(text.en);
@@ -66,7 +66,7 @@ export function errorText(err: unknown): Localized {
   return { en: message, ko: message };
 }
 
-// 영어는 접두사 없이, 나머지 언어는 /ko 처럼 붙인다.
+// English has no prefix; other languages get one like /ko.
 export function localePath(path: string, locale: Locale): string {
   if (locale === DEFAULT_LOCALE) return path;
   return path === '/' ? `/${locale}` : `/${locale}${path}`;

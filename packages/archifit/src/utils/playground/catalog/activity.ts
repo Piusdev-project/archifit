@@ -1,6 +1,6 @@
 import type { CatalogItem } from '@/types/playground';
 
-// UML Activity diagram 부품: 동작, 제어 노드(시작, 끝, 분기), 동시 흐름 막대, 수행 주체별 구획.
+// UML Activity diagram parts: actions, control nodes (start, end, branch), concurrency bars, lanes.
 export const activityCatalog: CatalogItem[] = [
   {
     id: 'activity:action',

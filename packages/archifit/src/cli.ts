@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// skill 이 부르는 명령. 결과는 stdout 에 JSON 으로, 오류는 stderr 에 한 줄로 낸다.
+// The command the skill calls. Prints results to stdout as JSON, errors to stderr as one line.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';

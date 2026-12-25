@@ -1,6 +1,6 @@
 import type { CatalogItem } from '@/types/playground';
 
-// UML State Machine diagram 부품: 상태, pseudostate, 끝 상태, 하위 상태를 품는 상태.
+// UML State Machine diagram parts: states, pseudostates, final state, states holding substates.
 export const stateMachineCatalog: CatalogItem[] = [
   {
     id: 'state-machine:state',

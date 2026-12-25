@@ -1,23 +1,24 @@
-// C4 model 부품의 크기와 [유형] 줄. 노드 컴포넌트, 기하 계산, 참조 설계 배치가 같은 값을 쓴다.
+// Sizes and [type] line for C4 model parts. Node components, geometry, and reference design layout
+// use the same values.
 
 import type { C4BoundaryKind, C4ElementKind, GraphNode } from '@/types/playground';
 
 export const C4_ELEMENT_WIDTH = 220;
 export const C4_ELEMENT_HEIGHT = 130;
-// Person 은 몸통 위에 머리 원이 얹혀 그만큼 높다.
+// Person is taller by the head circle on top of the body.
 export const C4_HEAD_SIZE = 44;
 export const C4_HEAD_OVERLAP = 10;
 export const C4_PERSON_HEIGHT = C4_ELEMENT_HEIGHT + C4_HEAD_SIZE - C4_HEAD_OVERLAP;
-// Database 원통의 위아래 타원 세로 반지름.
+// Vertical radius of the Database cylinder's top and bottom ellipses.
 export const C4_DB_RY = 14;
 
-// [유형] 줄의 이름. 기술이 있으면 `[Container: Spring Boot]` 처럼 뒤에 붙는다.
+// Names for the [type] line. A technology is appended, as in `[Container: Spring Boot]`.
 const ELEMENT_TYPE: Record<C4ElementKind, string> = {
   'c4-person': 'Person',
   'c4-software-system': 'Software System',
   'c4-external-system': 'External System',
   'c4-container': 'Container',
-  // 데이터 저장소도 C4 에서는 Container 다. 모양만 원통으로 다르다.
+  // A data store is also a Container in C4. Only the cylinder shape differs.
   'c4-database': 'Container',
   'c4-component': 'Component',
 };
@@ -41,12 +42,12 @@ export function isC4BoundaryKind(value: unknown): value is C4BoundaryKind {
   return typeof value === 'string' && Object.hasOwn(BOUNDARY_TYPE, value);
 }
 
-// 모델 수준이 Container 인 element. 원통으로 그리는 Database 도 포함한다.
+// Elements at the Container level, including the Database drawn as a cylinder.
 export function isC4Container(kind: C4ElementKind): boolean {
   return ELEMENT_TYPE[kind] === 'Container';
 }
 
-// 원통 외곽선과 윗면 타원의 아랫부분(rim). 선 두께의 절반(inset)만큼 안으로 들여 잘리지 않게 한다.
+// Cylinder outline and lower half of the top ellipse (rim). Inset by half the stroke to not clip.
 export function c4CylinderPaths(
   width: number,
   height: number,

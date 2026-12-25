@@ -1,0 +1,44 @@
+name: english
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: english-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Titles, descriptions, and comments
+        if: ${{ github.event_name != 'push' }}
+        env:
+          TITLE: ${{ github.event.pull_request.title || github.event.issue.title }}
+          DESCRIPTION: ${{ github.event.pull_request.body || github.event.issue.body }}
+          COMMENT: ${{ github.event.comment.body || github.event.review.body }}
+        run: node scripts/check-english.mjs --env TITLE DESCRIPTION COMMENT
+      - name: Commit messages
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-english.mjs --commits "$RANGE"
+      - name: Files
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}
+        run: node --test scripts/check-english.test.mjs && node scripts/check-english.mjs

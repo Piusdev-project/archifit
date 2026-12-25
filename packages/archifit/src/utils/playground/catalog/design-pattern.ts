@@ -1,10 +1,10 @@
 import type { CatalogItem } from '@/types/playground';
 
-// GoF 디자인 패턴 — 생성(creational) · 구조(structural) · 행위(behavioral) 3 계열.
-// 한 노드로 패턴을 표기하고 UML 엣지로 참여 클래스와 연결한다. 전부 부품 목록에서 뺐다.
-// 노드는 일반 도메인 카드(rect)로 렌더되며 defaultTags 의 계열로 분류된다.
+// GoF design patterns in 3 families: creational, structural, behavioral.
+// One node marks a pattern; UML edges link participating classes. All are off the parts list.
+// Nodes render as ordinary domain cards (rect) and are grouped by the family in defaultTags.
 const patterns: CatalogItem[] = [
-  // ── 생성 패턴 ─────────────────────────────────────────────
+  // ── Creational patterns ─────────────────────────────────
   {
     id: 'design-pattern:singleton',
     domain: 'design-pattern',
@@ -54,7 +54,7 @@ const patterns: CatalogItem[] = [
     icon: 'Copy',
     defaultTags: ['creational'],
   },
-  // ── 구조 패턴 ─────────────────────────────────────────────
+  // ── Structural patterns ─────────────────────────────────
   {
     id: 'design-pattern:adapter',
     domain: 'design-pattern',
@@ -104,7 +104,7 @@ const patterns: CatalogItem[] = [
     icon: 'Network',
     defaultTags: ['structural'],
   },
-  // ── 행위 패턴 ─────────────────────────────────────────────
+  // ── Behavioral patterns ─────────────────────────────────
   {
     id: 'design-pattern:strategy',
     domain: 'design-pattern',

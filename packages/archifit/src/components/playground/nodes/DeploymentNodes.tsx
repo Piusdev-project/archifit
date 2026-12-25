@@ -27,7 +27,7 @@ function SideHandles() {
   );
 }
 
-// 앞면은 노드 크기 그대로고, 윗면과 옆면은 그 밖으로 NODE_DEPTH 만큼 그린다.
+// The front face is the node size; the top and side faces extend NODE_DEPTH outside it.
 function BoxFaces({ width, height }: { width: number; height: number }) {
   const d = NODE_DEPTH;
   return (
@@ -44,7 +44,7 @@ function BoxFaces({ width, height }: { width: number; height: number }) {
   );
 }
 
-// 이름 칸만 잡히고 안쪽은 통과시킨다(useFlowGraph 의 pointerEvents). 안에 놓인 부품이 이 노드에 배포된 것이다.
+// Only the name box is hit; inside passes through (useFlowGraph pointerEvents). Inner parts deploy.
 export function DeploymentNode({
   data,
   selected,

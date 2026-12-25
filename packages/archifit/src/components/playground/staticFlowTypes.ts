@@ -1,4 +1,4 @@
-// 읽기 전용 그림이 쓰는 노드와 선. 화면 상태 저장소를 가져오지 않는다.
+// Nodes and edges for read-only diagrams. Does not import the screen state stores.
 
 import { ActionNode, ActivityControlNode, ForkJoinNode, SwimlaneNode } from './nodes/ActivityNodes';
 import { C4BoundaryNode, C4ElementNode } from './nodes/C4Nodes';
@@ -12,7 +12,7 @@ import { StaticFrame } from './nodes/StaticFrame';
 import { UmlClassNode } from './nodes/UmlClassNode';
 import { SemanticEdge } from './edges';
 
-// React Flow 의 nodeTypes / edgeTypes 는 매 렌더 동일 객체여야 한다 (warning 방지).
+// React Flow nodeTypes / edgeTypes must be the same object every render (avoids a warning).
 export const STATIC_NODE_TYPES = {
   domain: DomainNode,
   'uml-class': UmlClassNode,

@@ -6,13 +6,13 @@ import type { FrameColor } from '@/types/playground';
 export interface FrameNodeData {
   label: string;
   color: FrameColor;
-  // 일반 노드를 드래그해 이 프레임에 완전히 포함될 때 true — 드롭 시 포함을 예고하는 하이라이트.
+  // True while a dragged node is fully inside this frame: highlight previewing containment on drop.
   isDropTarget?: boolean;
   [key: string]: unknown;
 }
 
-// 색 토큰 → 정적 Tailwind 클래스 매핑(동적 문자열은 Tailwind 가 추출 못 하므로 리터럴로 둔다).
-// 우측 속성 패널(FrameProperties)에서도 재사용한다.
+// Color token → static Tailwind class (literals, since Tailwind cannot extract dynamic strings).
+// The right property panel (FrameProperties) reuses it too.
 export const FRAME_COLOR: Record<FrameColor, { border: string; title: string; swatch: string }> = {
   neutral: {
     border: 'border-frame-neutral',
@@ -46,7 +46,7 @@ export const FRAME_COLOR: Record<FrameColor, { border: string; title: string; sw
   },
 };
 
-// 캔버스의 FrameNode 는 이름과 색을 바꾸는 버튼이 있어 모양만 따로 그린다.
+// The canvas FrameNode has rename and color buttons, so only the shape is drawn here separately.
 export function StaticFrame({ data }: NodeProps<Node<FrameNodeData, 'frame'>>) {
   const colors = FRAME_COLOR[data.color];
   return (

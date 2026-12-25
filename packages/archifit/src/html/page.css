@@ -1,4 +1,4 @@
-/* HTML 파일 한 장에 들어가는 스타일. 색과 노드 모양은 archifit.io 캔버스와 같다. */
+/* Styles for the single HTML file. Colors and node shapes match the archifit.io canvas. */
 
 @import 'tailwindcss' source('..');
 @import '@xyflow/react/dist/style.css';
@@ -46,7 +46,7 @@
   --color-success: var(--success);
   --color-error: var(--error);
   --color-creative: var(--creative);
-  /* Playground 프레임(구획) 색 팔레트 */
+  /* Playground frame (section) color palette */
   --color-frame-neutral: var(--frame-neutral);
   --color-frame-blue: var(--frame-blue);
   --color-frame-green: var(--frame-green);
@@ -55,9 +55,9 @@
   --color-frame-red: var(--frame-red);
 }
 
-/* ArchiFit 디자인 시스템: 설계 기준서.
-   라이트는 찬 회색 바탕 위 흰 판과 먹선, 다크는 슬레이트 상황판.
-   색은 장식이 아니라 뜻을 가진다: signal=주의, field-*=분야, xyflow-*=관계. */
+/* ArchiFit design system: a design reference sheet.
+   Light is white plates and ink lines on cool gray, dark is a slate status board.
+   Color carries meaning, not decoration: signal=caution, field-*=field, xyflow-*=relation. */
 
 :root {
   --radius: 3px;
@@ -82,23 +82,23 @@
   --input: #758a97;
   --ring: #7fb2d9;
 
-  /* 판의 외곽선, 머리띠·바닥띠 */
+  /* Plate outline, header and footer bands */
   --rule: #4a5e6b;
   --band: #17222a;
 
-  /* 신호: 순환·규칙 위반처럼 눈이 먼저 가야 하는 곳 */
+  /* Signal: where the eye must go first, like cycles and rule violations */
   --signal: #f0896f;
   --success: #8fc3a0;
   --error: #f0907c;
   --creative: #8fc3a0;
 
-  /* 분야 색: 노드가 어느 분야인지 */
+  /* Field colors: which field a node belongs to */
   --field-llm: #d9b45b;
   --field-cloud: #7fb2d9;
   --field-service: #8fc3a0;
   --field-class: #b9a3dc;
 
-  /* Playground 프레임 색 팔레트 */
+  /* Playground frame color palette */
   --frame-neutral: #9fb0b9;
   --frame-blue: #7fb2d9;
   --frame-green: #8fc3a0;
@@ -106,7 +106,7 @@
   --frame-purple: #b9a3dc;
   --frame-red: #f0896f;
 
-  /* 연결선: 선은 관계의 종류를 말한다 (edges.ts 가 키로 직접 참조) */
+  /* Edges: the line shows the relation type (edges.ts refers to these keys directly) */
   --xyflow-bg: #25343f;
   --xyflow-border: #4a5e6b;
   --xyflow-text: #e8edef;
@@ -142,23 +142,23 @@
   --input: #858f98;
   --ring: #2a5d8f;
 
-  /* 판의 외곽선, 머리띠·바닥띠 */
+  /* Plate outline, header and footer bands */
   --rule: #15191d;
   --band: #dce1e5;
 
-  /* 신호: 순환·규칙 위반처럼 눈이 먼저 가야 하는 곳 */
+  /* Signal: where the eye must go first, like cycles and rule violations */
   --signal: #c22e16;
   --success: #2c6e4b;
   --error: #a8112f;
   --creative: #2c6e4b;
 
-  /* 분야 색: 노드가 어느 분야인지 */
+  /* Field colors: which field a node belongs to */
   --field-llm: #8a5a00;
   --field-cloud: #2a5d8f;
   --field-service: #2c6e4b;
   --field-class: #69478f;
 
-  /* Playground 프레임 색 팔레트 */
+  /* Playground frame color palette */
   --frame-neutral: #5b646c;
   --frame-blue: #2a5d8f;
   --frame-green: #2c6e4b;
@@ -166,7 +166,7 @@
   --frame-purple: #69478f;
   --frame-red: #c22e16;
 
-  /* 연결선: 선은 관계의 종류를 말한다 (edges.ts 가 키로 직접 참조) */
+  /* Edges: the line shows the relation type (edges.ts refers to these keys directly) */
   --xyflow-bg: #ffffff;
   --xyflow-border: #c9cfd4;
   --xyflow-text: #15191d;

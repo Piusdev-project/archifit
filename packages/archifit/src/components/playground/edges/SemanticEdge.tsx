@@ -1,13 +1,13 @@
 'use client';
 
-// 단일 컴포넌트가 15 종 EdgeKind 를 모두 시각 분기.
-// stroke / dash / marker 는 EDGE_META 에서 직접 가져오고, 라벨은 EdgeLabelRenderer 로
-// mid-point 에 카드 형태로 표시(편집은 PropertyPanel 담당).
+// One component renders all 15 EdgeKinds distinctly.
+// stroke / dash / marker come straight from EDGE_META, and EdgeLabelRenderer shows the label
+// as a card at the mid-point (PropertyPanel handles editing).
 //
-// 마커 색이 globals.css 의 CSS 변수(--xyflow-primary 등)를 정확히 따라가도록 모든 마커는
-// 컴포넌트 내부에 <defs><marker/></defs> 로 inline 정의한다 (React Flow 빌트인 MarkerType
-// 도 ArrowClosed 인 경우에는 stroke 와 색이 자동으로 맞춰지긴 하지만, fill 까지 CSS 변수로
-// 강제하기 위해 자체 마커로 통일).
+// So marker colors follow the CSS variables in globals.css (--xyflow-primary etc.) exactly, every
+// marker is defined inline as <defs><marker/></defs> in the component (the React Flow built-in
+// MarkerType does match ArrowClosed color to the stroke, but custom markers are used throughout
+// to force the fill through CSS variables too).
 
 import {
   BaseEdge,
@@ -39,10 +39,10 @@ import type {
 
 import { CardinalityGlyph } from './CardinalityGlyph';
 
-// React Flow Edge 타입 별칭 — 'semantic' 타입의 엣지는 EdgeData 를 data 로 가진다.
+// React Flow Edge type alias: a 'semantic' edge carries EdgeData as data.
 type SemanticEdgeType = Edge<EdgeData, 'semantic'>;
 
-// 기본 fallback — data.kind 가 비어 있을 때 안전망.
+// Default fallback, a safety net when data.kind is empty.
 const DEFAULT_KIND: EdgeKind = 'lg-data';
 
 const SELF_DROP = 16;
@@ -114,7 +114,7 @@ function EndLabels({
   );
 }
 
-// 마커 정의: 종류마다 inline 으로 그려 색을 CSS 변수에 맞춤.
+// Marker definitions: drawn inline per type so colors follow CSS variables.
 function EdgeMarker({ id: markerId, meta }: { id: string; meta: EdgeMeta }) {
   const assembly = meta.marker === 'ball-socket';
   return (
@@ -130,11 +130,11 @@ function EdgeMarker({ id: markerId, meta }: { id: string; meta: EdgeMeta }) {
         markerUnits="userSpaceOnUse"
       >
         {meta.marker === 'arrow' && (
-          // 닫힌 화살촉: 채움.
+          // Closed arrowhead: filled.
           <path d="M 0 0 L 20 10 L 0 20 z" style={{ fill: meta.stroke, stroke: meta.stroke }} />
         )}
         {meta.marker === 'triangle' && (
-          // 속이 빈 삼각형: UML inheritance / Backend implements.
+          // Hollow triangle: UML inheritance / Backend implements.
           <path
             d="M 0 0 L 20 10 L 0 20 z"
             style={{
@@ -145,14 +145,14 @@ function EdgeMarker({ id: markerId, meta }: { id: string; meta: EdgeMeta }) {
           />
         )}
         {meta.marker === 'diamond' && (
-          // 채운 다이아몬드: UML composition.
+          // Filled diamond: UML composition.
           <path
             d="M 0 10 L 10 0 L 20 10 L 10 20 z"
             style={{ fill: meta.stroke, stroke: meta.stroke }}
           />
         )}
         {meta.marker === 'diamond-open' && (
-          // 속이 빈 다이아몬드: UML aggregation.
+          // Hollow diamond: UML aggregation.
           <path
             d="M 0 10 L 10 0 L 20 10 L 10 20 z"
             style={{
@@ -175,7 +175,7 @@ function EdgeMarker({ id: markerId, meta }: { id: string; meta: EdgeMeta }) {
           />
         )}
         {assembly && (
-          // 제공 쪽 공을 요구 쪽 socket 이 감싼다. 그 사이로 지나는 선은 배경색으로 가린다.
+          // The required socket wraps the provided ball. Background color hides the line between.
           <>
             <rect x={1.6} y={8.5} width={2.6} height={3} style={{ fill: 'var(--xyflow-bg)' }} />
             <path
@@ -191,7 +191,7 @@ function EdgeMarker({ id: markerId, meta }: { id: string; meta: EdgeMeta }) {
           </>
         )}
         {meta.marker === 'open' && (
-          // 열린 화살촉: 두 선만.
+          // Open arrowhead: two lines only.
           <path
             d="M 2 2 L 18 10 L 2 18"
             style={{
@@ -206,7 +206,7 @@ function EdgeMarker({ id: markerId, meta }: { id: string; meta: EdgeMeta }) {
   );
 }
 
-// Crow's foot 한쪽 끝. markerStart 에서는 auto-start-reverse 가 뒤집는다.
+// One Crow's foot end. On markerStart, auto-start-reverse flips it.
 function CardinalityMarker({
   id: markerId,
   cardinality,
@@ -234,7 +234,7 @@ function CardinalityMarker({
   );
 }
 
-// association 한쪽 끝. UML 2.5 는 찾아갈 수 있는 끝에 열린 화살촉, 없는 끝에 x 를 그린다.
+// One association end. UML 2.5 draws an open arrowhead on a navigable end, x on a non-navigable.
 function NavigabilityMarker({
   id: markerId,
   navigability,
@@ -266,7 +266,7 @@ function NavigabilityMarker({
   );
 }
 
-// 시퀀스 메시지. 끝점은 핸들이 아니라 두 Lifeline 의 중심선이고, 높이는 data.order 행에서 나온다.
+// Sequence message. Ends sit on the Lifeline center lines, not handles; height is data.order's row.
 function SequenceMessage({
   id,
   source,
@@ -292,7 +292,7 @@ function SequenceMessage({
   const half = ACTIVATION_WIDTH / 2;
   const isSelf = source === target;
   const dir = x2 >= x1 ? 1 : -1;
-  // create message 는 새 Lifeline 의 중심선이 아니라 머리 상자 옆면에 닿는다.
+  // A create message meets the side of the new Lifeline's head box, not its center line.
   const reach = meta.kind === 'seq-create' ? LIFELINE_WIDTH / 2 : half;
   const path = isSelf
     ? `M${x1 + half},${y} H${x1 + half + SELF_LOOP} V${y + SELF_DROP} H${x1 + half}`
@@ -347,9 +347,9 @@ export function SemanticEdge({
   data,
   selected,
 }: EdgeProps<SemanticEdgeType>) {
-  // kind 누락 시 fallback (런타임 안전망).
+  // Fallback when kind is missing (runtime safety net).
   const kind: EdgeKind = data?.kind ?? DEFAULT_KIND;
-  // 자동 정렬 경로는 그때 자리에서 양 끝 노드가 같이 움직였는지 보고 쓴다.
+  // The auto layout route is used only after checking both end nodes moved together since then.
   const route = data?.route;
   const sourceAt = useStore((s) => (route ? positionOf(s, source) : undefined));
   const targetAt = useStore((s) => (route ? positionOf(s, target) : undefined));
@@ -370,7 +370,7 @@ export function SemanticEdge({
   const [sourceX, sourceY] = toBorder(rawSourceX, rawSourceY, sourcePosition);
   const [targetX, targetY] = toBorder(rawTargetX, rawTargetY, targetPosition);
 
-  // 직각으로 꺾어 그린다. 같은 면을 공유하는 cycle/back-edge 만 바깥으로 돌린다.
+  // Drawn with right angles. Only a cycle/back-edge sharing the same side goes around outside.
   const isSelf = source === target;
   const shape = edgePath({
     self: isSelf,
@@ -385,13 +385,13 @@ export function SemanticEdge({
 
   const labelText = data ? edgeLabelText(data) : undefined;
 
-  // lg-stream 은 보조적 흐름(토큰/이벤트) 이라 본체 자체를 희미하게 깔아둔다.
+  // lg-stream is a secondary flow (tokens/events), so the line itself is drawn faint.
   const isStream = kind === 'lg-stream';
 
-  // 선택 시 strokeWidth +1.
+  // strokeWidth +1 when selected.
   const baseStrokeWidth = selected ? 3 : 2;
 
-  // 마커는 unique id 로 (kind, selected) 별 색상 분리 보장.
+  // Unique marker ids keep colors separate per (kind, selected).
   const markerId = `semantic-edge-${kind}-${selected ? 'sel' : 'idle'}-${id}`;
 
   const edgeStyle: CSSProperties = {
@@ -402,9 +402,9 @@ export function SemanticEdge({
     fill: 'none',
   };
 
-  // 선택 marquee — 본체 path 뒤에 굵은 ring 색 path 를 깔아 halo 처럼 보이게 한다.
-  // pointer-events 는 none 으로 두어 클릭은 본체 path 와 interaction path 가 받는다.
-  // lg-stream 은 보조 흐름이라 halo 를 미묘하게 줄여 시각 노이즈를 막는다.
+  // Selection marquee: a thick ring-colored path under the main path looks like a halo.
+  // pointer-events is none, so the main path and the interaction path receive clicks.
+  // lg-stream is a secondary flow, so its halo is slightly smaller to avoid visual noise.
   const haloStyle: CSSProperties = {
     stroke: 'var(--ring)',
     strokeWidth: isStream ? 5 : 7,
@@ -457,7 +457,7 @@ export function SemanticEdge({
         stroke={meta.stroke}
       />
 
-      {/* 선택 시 halo — 본체보다 먼저 그려져 뒤로 깔린다 (SVG paint order). */}
+      {/* Halo when selected: drawn before the main path so it sits behind (SVG paint order). */}
       {selected && <path d={shape.path} style={haloStyle} />}
 
       <BaseEdge
@@ -475,7 +475,7 @@ export function SemanticEdge({
         </EdgeLabelRenderer>
       )}
 
-      {/* 인라인 라벨 — 편집은 PropertyPanel 에서 처리하고, 여기는 표시만. */}
+      {/* Inline label: display only. PropertyPanel handles editing. */}
       {labelText && (
         <EdgeLabelRenderer>
           <div

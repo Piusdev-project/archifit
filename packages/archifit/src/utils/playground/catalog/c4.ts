@@ -1,6 +1,6 @@
 import type { CatalogItem } from '@/types/playground';
 
-// C4 model 부품. 같은 시스템을 Context, Container, Component 수준으로 확대해 그린다.
+// C4 model parts. Draws one system zoomed in at Context, Container, and Component levels.
 export const c4Catalog: CatalogItem[] = [
   {
     id: 'c4:person',

@@ -1,6 +1,6 @@
 import type { CatalogItem } from '@/types/playground';
 
-// UML Class diagram — v1 은 Class 다이어그램 5 종만.
+// UML Class diagram: v1 has only the 5 Class diagram parts.
 export const umlCatalog: CatalogItem[] = [
   {
     id: 'uml:class',

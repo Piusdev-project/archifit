@@ -1,5 +1,5 @@
-// 시퀀스 다이어그램의 순수 계산. 세로 위치는 메시지 행(order)에서만 나오고,
-// 노드 좌표는 Lifeline 의 가로 위치와 공통 윗변만 뜻한다.
+// Pure calculations for sequence diagrams. Vertical position comes only from the message row
+// (order). Node coordinates give only Lifeline x positions and the shared top.
 
 import type {
   EdgeKind,
@@ -39,7 +39,7 @@ export function isMessageKind(kind: EdgeKind): boolean {
   return EDGE_META[kind].sequence === true;
 }
 
-// 행 r 의 메시지가 Lifeline 윗변에서 떨어진 거리.
+// Distance of the message on row r from the Lifeline top.
 export function rowOffset(row: number): number {
   return LIFELINE_HEAD + (row + 1) * ROW_HEIGHT;
 }
@@ -52,7 +52,7 @@ export function fragmentHeight(operands: ReadonlyArray<FragmentOperand>): number
   return operands.reduce((sum, o) => sum + o.rows, 0) * ROW_HEIGHT;
 }
 
-// UML 2.5 가 operand 를 하나만 허용하는 operator 는 one, 여러 칸으로 나누는 operator 는 many.
+// one: operators UML 2.5 allows one operand. many: operators split into several.
 export const OPERAND_ARITY: Record<FragmentOperator, 'one' | 'many'> = {
   alt: 'many',
   opt: 'one',
@@ -64,7 +64,7 @@ export const OPERAND_ARITY: Record<FragmentOperator, 'one' | 'many'> = {
 
 export const FRAGMENT_OPERATORS = Object.keys(OPERAND_ARITY) as FragmentOperator[];
 
-// 연산자 꼬리표. loop 는 반복 횟수를 loop(min,max) 로, 둘이 같으면 loop(n) 으로 적는다.
+// Operator tag. loop shows its count as loop(min,max), or loop(n) if both are equal.
 export function fragmentTag({
   operator,
   loop,
@@ -79,8 +79,8 @@ export interface MessageRow {
   order?: number;
 }
 
-// Lifeline 이 살아 있는 행 구간. create message 를 받은 행에서 머리 상자가 생기고,
-// destroy message 를 받은 행에서 X 로 끝난다. 받은 적이 없으면 그 끝은 열려 있다.
+// Rows where a Lifeline is alive. The head appears at the create message row and ends with an X
+// at the destroy message row. Without one, that end stays open.
 export function lifelineSpan(
   messages: Iterable<MessageRow>,
   lifeline: string
@@ -114,7 +114,7 @@ export function nextOrder(edges: ReadonlyArray<GraphEdge>): number {
   return max + 1;
 }
 
-// order 가 없는 메시지에 배열 순서대로 마지막 행 다음 번호를 붙인다.
+// Numbers messages with no order after the last row, in array order.
 export function assignMissingOrders(edges: GraphEdge[]): GraphEdge[] {
   let next = nextOrder(edges);
   return edges.map((e) =>
@@ -124,7 +124,7 @@ export function assignMissingOrders(edges: GraphEdge[]): GraphEdge[] {
   );
 }
 
-// 바로 위(-1) 또는 아래(+1) 메시지와 행을 맞바꾼다. 바꿀 상대가 없으면 null.
+// Swaps rows with the message just above (-1) or below (+1). null if there is none.
 export function swapWithNeighbor(
   edges: ReadonlyArray<GraphEdge>,
   id: string,
@@ -145,8 +145,8 @@ export function swapWithNeighbor(
 
 const centerX = (n: GraphNode) => n.position.x + LIFELINE_WIDTH / 2;
 
-// Lifeline 을 끌 때 함께 옮길 Activation. 프레임처럼 저장된 소속 없이 드래그 시작 때 위치로 정하고,
-// 이미 선택된 것은 다중 드래그가 따로 옮기므로 뺀다. 같은 가로 위치의 다른 다이어그램 것은 세로 구간으로 거른다.
+// Activations to move with a dragged Lifeline. Like frames, no stored membership: decided from
+// positions at drag start, minus selected ones. Vertical range excludes other diagrams at same x.
 export function carriedActivations(
   nodes: ReadonlyArray<GraphNode>,
   lifeline: GraphNode,
@@ -167,8 +167,8 @@ export function carriedActivations(
     .map((n) => n.id);
 }
 
-// Activation 과 Fragment, 놓이는 Lifeline 이 따르는 Lifeline: 세로로 겹치는 것 가운데 왼쪽 끝(Activation 과 Lifeline 은 가운데)이
-// 가장 가까운 것. 겹치는 것이 없으면 전체에서 고른다.
+// The Lifeline an Activation, Fragment, or dropped Lifeline follows: among those overlapping
+// vertically, the nearest by left edge (center for Activation, Lifeline). If none, among all.
 function anchorOf(n: GraphNode, lifelines: ReadonlyArray<LifelineNode>): LifelineNode {
   const x =
     n.type === 'seq-activation'
@@ -186,9 +186,9 @@ function anchorOf(n: GraphNode, lifelines: ReadonlyArray<LifelineNode>): Lifelin
   );
 }
 
-// 캔버스의 시퀀스 부품을 다이어그램별로 나눈다. 메시지로 이어진 Lifeline 끼리 한 다이어그램이고,
-// 메시지가 없는 Lifeline 은 윗변이 같은 가장 가까운 Lifeline 을 따른다.
-// Activation 과 Fragment 는 따르는 Lifeline 의 다이어그램에 든다.
+// Splits sequence parts by diagram. Lifelines linked by messages form one diagram, and a Lifeline
+// with no message follows the nearest Lifeline with the same top.
+// Activations and Fragments join the diagram of the Lifeline they follow.
 export function sequenceDiagrams(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>
@@ -227,7 +227,7 @@ export function sequenceDiagrams(
   return [...diagrams.values()];
 }
 
-// source 와 target 이 든 다이어그램의 Lifeline 과 메시지. 새 행 번호, Lifeline 길이, 순서 바꾸기는 이 안에서만 센다.
+// Lifelines and messages of the source/target diagram. Row numbers, length, and swaps stay inside.
 export function messageScope(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
@@ -243,8 +243,8 @@ export function messageScope(
   return { lifelines, messages };
 }
 
-// 놓거나 끄는 Lifeline 이 윗변과 길이를 맞출 Lifeline. 다른 Lifeline 과 메시지로 이어져 있으면 그 다이어그램의
-// 것이고, 아니면 놓인 자리 옆의 것(세로로 겹치는 것 가운데 가로로 가장 가까운 것)이다.
+// Lifeline whose top and length a dropped or dragged Lifeline matches. If linked by messages, one
+// in its diagram; otherwise the one beside the drop spot (nearest in x among vertical overlaps).
 export function lifelineAnchor(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
@@ -263,8 +263,8 @@ export function lifelineAnchor(
   return others.find((o) => lifelines.has(o.id));
 }
 
-// 한 다이어그램 안에서 Lifeline 은 지금의 좌우 순서대로 같은 간격에 세우고, Activation 과 Fragment 는
-// 가장 가까운 Lifeline 을 따라 같은 거리만큼 옮긴다. 메시지 행은 건드리지 않는다.
+// Within a diagram, Lifelines keep their order at equal spacing. Activations and Fragments move
+// the same distance as their nearest Lifeline. Message rows do not change.
 export function layoutSequence(
   nodes: ReadonlyArray<GraphNode>
 ): Record<string, { x: number; y: number }> {

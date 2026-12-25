@@ -2,7 +2,7 @@
 
 Diagrams from Claude Code and Codex that open on an editable canvas.
 
-[한국어](README.ko.md)
+[Korean](README.ko.md)
 
 ![A support agent drawn by ArchiFit](docs/images/example.png)
 

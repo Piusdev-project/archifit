@@ -15,7 +15,7 @@ import { deploymentCatalog } from './deployment';
 import { erdCatalog } from './erd';
 import { c4Catalog } from './c4';
 
-// 전체 palette 카탈로그 (frozen)
+// The whole palette catalog (frozen)
 export const CATALOG: ReadonlyArray<CatalogItem> = Object.freeze([
   ...langgraphCatalog,
   ...backendCatalog,
@@ -33,7 +33,7 @@ export const CATALOG: ReadonlyArray<CatalogItem> = Object.freeze([
   ...c4Catalog,
 ]);
 
-// id → item 빠른 조회용 인덱스
+// Index for fast id → item lookup
 const CATALOG_INDEX: ReadonlyMap<string, CatalogItem> = new Map(
   CATALOG.map((item) => [item.id, item])
 );
@@ -42,12 +42,12 @@ export function getCatalogItem(id: string): CatalogItem | undefined {
   return CATALOG_INDEX.get(id);
 }
 
-// 부품 목록에 보이는 부품만 담는다.
+// Only parts shown in the parts list.
 export function listByDomain(domain: Domain): CatalogItem[] {
   return CATALOG.filter((item) => item.domain === domain && !item.retired);
 }
 
-// 도메인 → provider 매핑 (Infra 도메인에서 사용). 'aws' 등 자동 부여.
+// Domain → provider mapping (used by Infra domains). Assigns 'aws' etc. automatically.
 export function defaultProviderFor(domain: Domain): Provider | undefined {
   switch (domain) {
     case 'infra-aws':
@@ -61,7 +61,7 @@ export function defaultProviderFor(domain: Domain): Provider | undefined {
   }
 }
 
-// 도메인 메타데이터. 표시 순서 = 배열 순서.
+// Domain metadata. Display order = array order.
 export const DOMAIN_META: readonly DomainMeta[] = Object.freeze([
   { id: 'langgraph', label: 'LangGraph / Agent', tone: 'primary' },
   { id: 'backend', label: 'Backend / Layered', tone: 'accent' },
@@ -83,7 +83,7 @@ export const DOMAIN_META_BY_ID: ReadonlyMap<Domain, DomainMeta> = new Map(
   DOMAIN_META.map((m) => [m.id, m])
 );
 
-// 보이는 부품이 하나라도 있는 도메인
+// Domains with at least one visible part
 export const VISIBLE_DOMAINS: readonly DomainMeta[] = DOMAIN_META.filter(
   (m) => listByDomain(m.id).length > 0
 );

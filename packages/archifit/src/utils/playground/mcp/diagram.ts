@@ -1,5 +1,5 @@
-// AI 가 보낸 다이어그램 설명을 캔버스 스냅샷으로 바꾸고, 캔버스를 AI 가 읽을 모양으로 줄인다.
-// store 를 건드리지 않는 순수 함수만 둔다. 캔버스에 넣는 일은 tools.ts 가 한다.
+// Turns a diagram description from the AI into a canvas snapshot, and shrinks the canvas into a
+// form the AI reads. Only pure functions that leave the store alone. tools.ts puts it on canvas.
 
 import type {
   Domain,
@@ -44,10 +44,10 @@ type Args = Record<string, unknown>;
 type Direction = 'DOWN' | 'RIGHT';
 
 const ORIGIN = { x: 50, y: 50 };
-// Fragment 가 양 끝 Lifeline 밖으로 나오는 폭
+// How far a Fragment extends past its outer Lifelines
 const FRAGMENT_MARGIN = 10;
 
-// ---- 인자 읽기 ----
+// ---- Reading arguments ----
 
 function isRecord(value: unknown): value is Args {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -85,7 +85,7 @@ const NODE_FIELDS = ['id', 'part', 'label', 'description', 'parent', 'row', 'spa
 const EDGE_FIELDS = ['from', 'to', 'kind', 'label', 'data'];
 const FRAME_FIELDS = ['id', 'label', 'color', 'parent'];
 
-// 모르는 칸을 그냥 버리면 관계 수 같은 정보가 빠진 그림이 말없이 나온다.
+// Silently dropping unknown fields would draw a diagram that lacks info such as cardinality.
 function onlyFields(specs: Args[], key: string, fields: string[]): Args[] {
   for (const spec of specs) {
     const unknown = Object.keys(spec).filter((k) => !fields.includes(k));
@@ -117,7 +117,7 @@ export function readDirection(args: Args, fallback: Direction): Direction {
   return args.direction;
 }
 
-// ---- 부품 목록 ----
+// ---- Parts list ----
 
 const COLUMN_HINT = 'columns: [{ name, type, pk: boolean, fk: boolean }]';
 const MEMBER_HINT =
@@ -125,7 +125,7 @@ const MEMBER_HINT =
 const SIZE_HINT = 'Use it as the parent of other nodes. It resizes to fit.';
 const C4_HINT = 'technology: name of the technology';
 
-// 모양마다 data 에 더 넣을 수 있는 칸
+// Extra data fields each shape accepts
 const DATA_HINT: Partial<Record<NodeShape, string>> = {
   'class-box': MEMBER_HINT,
   entity: COLUMN_HINT,
@@ -151,7 +151,7 @@ const DATA_HINT: Partial<Record<NodeShape, string>> = {
   'c4-container-boundary': SIZE_HINT,
 };
 
-// 선 종류마다 뜻이 있는 data 칸.
+// data fields that mean something for each edge kind.
 const EDGE_HINT: Partial<Record<EdgeKind, string>> = {
   'lg-conditional': 'routerCondition: branch condition, routerKey: state field it reads',
   'lg-cycle': 'maxIterations: integer of 1 or more (required), breakWhen: exit condition',
@@ -204,7 +204,7 @@ export function listParts(args: Args) {
   };
 }
 
-// ---- 읽기 ----
+// ---- Read ----
 
 export function describeDiagram(
   snap: PlaygroundSnapshot,
@@ -231,7 +231,7 @@ export function describeDiagram(
   };
 }
 
-// ---- 쓰기 ----
+// ---- Write ----
 
 interface Draft {
   nodes: GraphNode[];
@@ -241,13 +241,13 @@ interface Draft {
 
 export interface DiagramChange {
   snapshot: PlaygroundSnapshot;
-  // AI 가 붙인 id → 캔버스 id
+  // AI id → canvas id
   ids: Record<string, string>;
-  // 새로 그렸거나 고친 노드와 프레임
+  // Newly drawn or changed nodes and frames
   touched: string[];
 }
 
-// 새 부품의 AI id 를 캔버스 id 로 바꾼다. 새 id 가 아니면 이미 캔버스에 있는 id 로 본다.
+// Maps a new part's AI id to a canvas id. Other ids are taken as already on the canvas.
 class Names {
   readonly ids = new Map<string, string>();
   constructor(private readonly known: ReadonlySet<string>) {}
@@ -265,7 +265,7 @@ class Names {
     return id;
   }
 
-  // 검증 오류에 나온 캔버스 id 를 AI 가 아는 id 로 되돌린다.
+  // Maps canvas ids in validation errors back to ids the AI knows.
   readable(message: string): string {
     return [...this.ids].reduce((m, [name, id]) => m.replaceAll(id, name), message);
   }
@@ -283,7 +283,7 @@ function makeNode(spec: Args, id: string, x: number): GraphNode {
   const part = required(spec, 'part', 'A nodes item');
   const item = getCatalogItem(part);
   if (!item) throw new Error(`Unknown part: ${part}. Use a part value from the parts list.`);
-  // row 와 span 은 자리를 잡는 데만 쓴다. placeOnLifeline 이 읽는다.
+  // row and span only set the position. placeOnLifeline reads them.
   const data = { ...extra(spec) };
   delete data.row;
   delete data.span;
@@ -298,13 +298,13 @@ function makeNode(spec: Args, id: string, x: number): GraphNode {
     provider: defaultProviderFor(item.domain),
     variant: item.defaultVariant,
   };
-  // Lifeline 은 적은 순서대로 LANE_GAP 간격으로 서고, 나머지는 arrange 가 자리를 잡는다.
+  // Lifelines stand LANE_GAP apart in the order given; arrange places the rest.
   const node = buildNode(item, id, { x, y: 0 }, base, [], []);
   Object.assign(node.data, data, { catalogId: base.catalogId, domain: base.domain });
   return node;
 }
 
-// parent 로 이어진 소속에 고리가 있으면 arrange 가 그 부품들을 놓지 못한다.
+// A cycle in parent membership would keep arrange from placing those parts.
 function checkParents(parentOf: ReadonlyMap<string, string>): void {
   for (const start of parentOf.keys()) {
     const seen = new Set<string>();
@@ -315,7 +315,7 @@ function checkParents(parentOf: ReadonlyMap<string, string>): void {
   }
 }
 
-// 새 부품과 선을 draft 에 더하고 소속을 parentOf 에 적는다.
+// Adds new parts and edges to the draft and records membership in parentOf.
 function addParts(draft: Draft, args: Args, names: Names, parentOf: Map<string, string>): void {
   const frameSpecs = onlyFields(records(args, 'frames'), 'frames', FRAME_FIELDS);
   const nodeSpecs = onlyFields(records(args, 'nodes'), 'nodes', NODE_FIELDS);
@@ -351,7 +351,7 @@ function addParts(draft: Draft, args: Args, names: Names, parentOf: Map<string, 
   addEdges(draft, onlyFields(records(args, 'edges'), 'edges', EDGE_FIELDS), names);
 
   const nodeById = new Map(draft.nodes.map((n) => [n.id, n]));
-  // 새 Lifeline 의 윗변은 이어진 다이어그램의 윗변을 따른다.
+  // A new Lifeline's top follows the top of the diagram it connects to.
   for (const id of created.keys()) {
     const node = nodeById.get(id)!;
     if (!isLifeline(node)) continue;
@@ -426,7 +426,7 @@ function addEdges(draft: Draft, specs: Args[], names: Names): void {
     });
   }
   draft.edges.push(...added);
-  // 어느 다이어그램의 몇 번째 행인지는 이번에 넣은 선까지 모두 이어진 뒤에 정해진다.
+  // Which row of which diagram is known only after all edges added now are connected.
   for (const edge of added) {
     if (!isMessageKind(edge.data.kind) || edge.data.order !== undefined) continue;
     edge.data.order = nextOrder(
@@ -435,7 +435,7 @@ function addEdges(draft: Draft, specs: Args[], names: Names): void {
   }
 }
 
-// 메시지와 Activation 이 Lifeline 아래로 넘치지 않게 같은 다이어그램의 Lifeline 을 늘린다.
+// Lengthens the diagram's Lifelines so messages and Activations do not run past them.
 function growLifelines(draft: Draft): void {
   for (const node of draft.nodes) {
     if (!isLifeline(node)) continue;
@@ -458,7 +458,7 @@ function growLifelines(draft: Draft): void {
   }
 }
 
-// 불러오기와 같은 검증을 거친다.
+// Goes through the same checks as loading.
 function validate(draft: Draft, current: PlaygroundSnapshot, names: Names): PlaygroundSnapshot {
   try {
     return parseSnapshot(
@@ -497,7 +497,7 @@ const rectsOf = (snap: PlaygroundSnapshot) => [
   ...(snap.frames ?? []).map(getFrameRect),
 ];
 
-// 새 그림만 따로 정렬한다. 캔버스에 있던 것과 합치는 일은 mergeDrawing 이 한다.
+// Lays out only the new drawing. mergeDrawing combines it with the canvas.
 export async function buildDrawing(args: Args, direction: Direction): Promise<DiagramChange> {
   const names = new Names(new Set());
   const draft: Draft = { nodes: [], edges: [], frames: [] };
@@ -509,7 +509,7 @@ export async function buildDrawing(args: Args, direction: Direction): Promise<Di
   return { snapshot, ids: Object.fromEntries(names.ids), touched: [...names.ids.values()] };
 }
 
-// 그린 것을 캔버스에 놓는다. replace 가 아니면 있던 것과 겹치지 않는 빈자리로 옮긴다.
+// Puts the drawing on the canvas. Unless replace, moves it to an empty spot.
 export function mergeDrawing(
   current: PlaygroundSnapshot,
   drawing: PlaygroundSnapshot,
@@ -527,7 +527,7 @@ export function mergeDrawing(
       ...current.nodes,
       ...drawing.nodes.map((n) => ({ ...n, position: move(n.position) }) as GraphNode),
     ],
-    // 경로(route)는 양 끝 노드가 함께 움직이면 따라 옮겨 그려진다.
+    // A route moves along when both end nodes move together.
     edges: [...current.edges, ...drawing.edges],
     frames: [
       ...(current.frames ?? []),
@@ -536,8 +536,8 @@ export function mergeDrawing(
   };
 }
 
-// 캔버스에 있는 것을 고치고, 지우고, 이어서 더한다.
-// 노드를 더했거나 relayout 이 true 일 때만 다시 정렬해 사용자가 잡아 둔 자리를 지킨다.
+// Edits, deletes, then adds on the canvas.
+// Lays out again only if a node was added or relayout is true, keeping the user's positions.
 export async function editDiagram(
   current: PlaygroundSnapshot,
   args: Args,
@@ -587,7 +587,7 @@ export async function editDiagram(
   const gone = new Set<string>(remove);
   const existing = new Set([...draft.nodes, ...draft.edges, ...draft.frames].map((x) => x.id));
   for (const id of gone) if (!existing.has(id)) throw new Error(`Unknown id: ${id}`);
-  // 담고 있던 것을 지우면 안의 부품은 바깥 부모로 올라간다.
+  // Deleting a holder moves its parts up to the outer parent.
   for (const [id, parent] of [...parentOf]) {
     let up: string | undefined = parent;
     while (up && gone.has(up)) up = parentOf.get(up);
@@ -613,7 +613,7 @@ export async function editDiagram(
       ...(current.frames ?? []).map((f) => [f.id, getFrameRect(f)] as const),
     ]);
     await layout(snapshot, parentOf, origin, direction, sizes);
-    // 다시 정렬하면 모두 움직이므로 전체를 보여 준다.
+    // A new layout moves everything, so show all of it.
     touched.push(...[...snapshot.nodes, ...(snapshot.frames ?? [])].map((x) => x.id));
   }
   return {

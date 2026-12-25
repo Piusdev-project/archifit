@@ -1,7 +1,7 @@
 import { buildDrawing } from '../diagram';
 
 describe('buildDrawing', () => {
-  it('Fragment 의 row 와 span 은 노드에 적든 data 에 적든 같은 자리에 놓인다', async () => {
+  it('places a Fragment the same with row and span on the node or in data', async () => {
     const place = { row: 2, span: 3 };
     const draw = async (spec: object) => {
       const { snapshot } = await buildDrawing(
@@ -24,7 +24,7 @@ describe('buildDrawing', () => {
     expect(await draw({ data: place })).toEqual(direct);
   });
 
-  it('버려질 칸은 어디에 적어야 하는지 알린다', async () => {
+  it('says where to write a field that would be dropped', async () => {
     const nodes = ['a', 'b'].map((id) => ({ id, part: 'erd:entity' }));
     const cardinality = { sourceCardinality: 'one', targetCardinality: 'many' };
     await expect(

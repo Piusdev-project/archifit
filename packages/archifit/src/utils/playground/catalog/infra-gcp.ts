@@ -1,7 +1,7 @@
 import type { CatalogItem } from '@/types/playground';
 
-// GCP 대표 서비스 13 종. palette 선택 시 provider 'gcp' 자동 설정.
-// AWS 카탈로그와 카테고리 대칭(compute·storage·data(sql/nosql)·messaging·edge) 유지.
+// 13 representative GCP services. Picking one from the palette sets provider 'gcp'.
+// Categories mirror the AWS catalog (compute, storage, data(sql/nosql), messaging, edge).
 export const infraGcpCatalog: CatalogItem[] = [
   {
     id: 'infra-gcp:gce',

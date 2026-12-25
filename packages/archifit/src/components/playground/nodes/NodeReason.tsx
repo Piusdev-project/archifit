@@ -6,9 +6,9 @@ import {
   REASON_WIDTH,
 } from '@/utils/playground/layout';
 
-// 노드에서 뻗는 지시선과 이유 글. 노드에 붙어 함께 움직인다.
-// 노드 크기 계산에 들어가지 않도록 절대 위치로 띄우고, 클릭은 캔버스로 통과시킨다.
-// 크기는 layout.reasonFootprint 가 자동 정렬에 넘기는 자리와 같아야 한다.
+// Leader line and reason text extending from a node. Attached to the node and moves with it.
+// Absolutely positioned to stay out of the node size, and clicks pass through to the canvas.
+// The size must match the room layout.reasonFootprint gives to auto layout.
 export function NodeReason({
   text,
   drop = REASON_DROP,
@@ -30,7 +30,7 @@ export function NodeReason({
   );
 
   if (side === 'right') {
-    // 지시선이 제목 첫 줄 가운데를 가리킨다. 노드가 낮으면 노드 가운데에서 뻗는다.
+    // Leader points at the middle of the title's first line, or of the node if the node is short.
     return (
       <div
         className="pointer-events-none absolute left-full flex"

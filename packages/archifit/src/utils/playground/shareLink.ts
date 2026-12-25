@@ -1,5 +1,6 @@
-// 그림을 담은 링크. `/open?src=<유입>#v=1&d=<그림>` 이고, 그림은 # 뒤에 있어 서버로 가지 않는다.
-// 이미 퍼진 링크는 고칠 수 없다. v=1 을 읽는 코드는 형식이 바뀌어도 남겨 둔다.
+// A link that holds a diagram: `/open?src=<source>#v=1&d=<diagram>`. It is after #, so it never
+// reaches the server.
+// Shared links cannot be changed. Keep the code that reads v=1 even if the format changes.
 
 import { localePath, type Locale, type Localized } from '@/i18n/localized';
 import type { FrameNode, GraphEdge, GraphNode, PlaygroundSnapshot } from '@/types/playground';
@@ -10,11 +11,11 @@ import { parseSnapshot } from './persistence';
 
 const VERSION = '1';
 
-// 링크에서 d 값의 최대 글자 수
+// Maximum characters of the d value in a link
 export const MAX_DATA_LENGTH = 16_000;
-// 압축을 풀었을 때의 최대 크기. 작은 링크가 큰 데이터로 부푸는 것을 막는다.
+// Maximum size after decompression. Stops a small link from inflating into huge data.
 const MAX_JSON_BYTES = 1_000_000;
-// 좌표와 크기, 개수가 넘을 수 없는 값
+// Limit for coordinates, sizes, and counts
 const MAX_COORDINATE = 1_000_000;
 const MAX_COUNT = 1_000;
 
@@ -64,7 +65,7 @@ export interface Diagram {
   frames: FrameNode[];
 }
 
-// 화면에 보이지 않는 State Schema 와 도구 목록은 담지 않고, 그 도구를 가리키는 이름도 뺀다.
+// Leaves out State Schema and the tool list, which are not shown, and names that refer to them.
 function compact({ nodes, edges, frames }: Diagram): PlaygroundSnapshot {
   const ids = new Map(nodes.map((n, i) => [n.id, `n${i}`]));
   const snapshot = {
@@ -121,7 +122,7 @@ function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 }
 
-/** `#` 뒤에 붙일 값. 한도를 넘으면 too-large 로 던진다. */
+/** Value to put after `#`. Throws too-large past the limit. */
 export async function encodeDiagram(diagram: Diagram): Promise<string> {
   const json = new TextEncoder().encode(JSON.stringify(compact(diagram)));
   if (json.length > MAX_JSON_BYTES) throw new ShareLinkError('too-large');
@@ -130,7 +131,7 @@ export async function encodeDiagram(diagram: Diagram): Promise<string> {
   return `v=${VERSION}&d=${data}`;
 }
 
-// 링크를 누른 자리. canvas 는 캔버스에서 복사한 링크다.
+// Where the link was clicked. canvas is a link copied from the canvas.
 export type LinkSource = 'canvas' | 'html' | 'reply' | 'footer';
 
 export async function shareUrl(
@@ -146,7 +147,7 @@ export function hasDiagram(hash: string): boolean {
   return new URLSearchParams(hash.replace(/^#/, '')).has('d');
 }
 
-// 그리다가 화면을 멈출 만한 값을 거른다. 개수로 쓰이는 칸은 더 작게 잡는다.
+// Filters values that could freeze the screen when drawn. Fields used as counts get lower limits.
 function isDrawable(value: unknown, key = ''): boolean {
   if (typeof value === 'number') {
     const max = key === 'rows' || key === 'regions' || key === 'order' ? MAX_COUNT : MAX_COORDINATE;
@@ -175,7 +176,7 @@ export async function decodeDiagram(hash: string): Promise<Diagram> {
     if (nodes.length + frames.length === 0 || !isDrawable({ nodes, edges, frames })) {
       throw new ShareLinkError('broken');
     }
-    // 이미 퍼진 링크에는 도구 이름이 들어 있을 수 있다.
+    // Already shared links may contain tool names.
     for (const n of nodes) delete n.data.llm?.boundTools;
     return { nodes, edges, frames };
   } catch (err) {
@@ -183,7 +184,7 @@ export async function decodeDiagram(hash: string): Promise<Diagram> {
   }
 }
 
-// 이유 글까지 포함한 그림의 범위
+// Bounds of the diagram, including reason text
 export function diagramBounds({ nodes, frames }: Pick<Diagram, 'nodes' | 'frames'>): Rect {
   return boundsOf([
     ...nodes.flatMap((n) => [getNodeRect(n), reasonRect(n) ?? []].flat()),

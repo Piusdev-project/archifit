@@ -1,4 +1,4 @@
-// 그림을 HTML 파일 한 장으로 만든다. 노드와 선은 캔버스와 같은 컴포넌트로 그린다.
+// Turns a diagram into one HTML file. Nodes and edges use the same components as the canvas.
 
 import { ConnectionMode, ReactFlow, type Node, type Position } from '@xyflow/react';
 import { Box, Maximize, Minus, Moon, Plus, SquarePen, Sun } from 'lucide-react';
@@ -27,10 +27,10 @@ import { takeLabels } from './xyflow-shim';
 const FRAME_TITLE_HEIGHT = 28;
 const HANDLE = 9;
 const CAPSULE_HEIGHT = 40;
-// 선 둘레에 두는 자리. 라벨 높이의 절반보다 조금 넓다.
+// Room around an edge. A little more than half the label height.
 const EDGE_ROOM = 16;
 
-// 핸들은 테두리 안쪽 모서리를 기준으로 놓인다. 여기 없는 종류는 테두리가 1px 이다.
+// Handles are placed from the inner border corner. Types not listed here have a 1px border.
 const BORDER: Record<string, number> = {
   'act-bar': 0,
   'act-control': 0,
@@ -45,15 +45,15 @@ const NOTICE =
 
 export interface PageOptions {
   title: string;
-  // 그림에 쓴 언어. 고정 문구는 locale 을 따른다.
+  // Language used in the diagram. Fixed text follows locale.
   lang: string;
   locale: Locale;
-  // 링크에 담지 못할 만큼 큰 그림이면 없다.
+  // Absent when the diagram is too big to fit in a link.
   editUrl?: string;
   footerUrl?: string;
 }
 
-// 브라우저가 재어 주는 크기와 핸들 자리를 미리 넣어, 첫 렌더에서 선까지 그려지게 한다.
+// Pre-fills the sizes and handle positions the browser measures, so edges draw on first render.
 function measured(node: Node, source: GraphNode | undefined): Node {
   const { width, height } = source
     ? getNodeRect(source)
@@ -136,7 +136,7 @@ function pageData(nodes: GraphNode[], edges: GraphEdge[], frames: Diagram['frame
         return found ? [[id, [[...found.nodeIds], [...found.edgeIds]]]] : [];
       })
     );
-  // 노드 바깥으로 돌아가는 선과 그 라벨도 화면 안에 들어오게 한다.
+  // Keeps edges that loop outside nodes, and their labels, inside the view.
   const bounds = boundsOf([
     diagramBounds({ nodes, frames }),
     ...edges.flatMap(({ data: { route } }) =>
@@ -186,7 +186,7 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
   const { title, lang, locale, editUrl, footerUrl } = options;
   const t = translator(locale);
   const { edges, frames } = diagram;
-  // 쓰인 종류는 아래 범례가 모두 보여 주므로 그림 안에 놓인 범례는 뺀다.
+  // The legend below shows every type in use, so legends placed in the diagram are dropped.
   const nodes = diagram.nodes.filter((n) => n.type !== 'legend');
   const card = (target: HighlightTarget | null) => (
     <ExplanationCard
@@ -201,7 +201,7 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
     ...nodes.map((n) => ({ type: 'node' as const, id: n.id })),
     ...edges.map((e) => ({ type: 'edge' as const, id: e.id })),
   ];
-  // </script> 로 끊기지 않게 한다.
+  // Keeps </script> from cutting it off.
   const data = JSON.stringify(pageData(nodes, edges, frames)).replace(/</g, '\\u003c');
 
   const page = renderToStaticMarkup(

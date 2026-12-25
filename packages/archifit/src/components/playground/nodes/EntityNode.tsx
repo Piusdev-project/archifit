@@ -17,7 +17,7 @@ import { NodeReason } from './NodeReason';
 
 const rule = 'border-rule dark:border-field-class';
 
-// IE 표기: 머리에 테이블명, 구분선 위에 PK, 아래에 나머지 컬럼.
+// IE notation: table name in the head, PK above the divider, other columns below.
 export function EntityNode({ data, selected }: NodeProps<Node<EntityNodeData, 'erd-entity'>>) {
   const [keys, rest] = splitColumns(data.columns);
   return (

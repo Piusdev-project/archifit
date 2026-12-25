@@ -55,7 +55,7 @@ export function ActionNode({ data, selected }: NodeProps<Node<NodeData, 'act-act
   );
 }
 
-// 이름 없이 모양으로 읽는 제어 노드: 채운 원, 겹원, X 원, 마름모.
+// Control nodes read by shape alone: filled circle, double circle, X circle, diamond.
 export function ActivityControlNode({
   data,
   selected,
@@ -115,8 +115,8 @@ export function ForkJoinNode({ data, selected }: NodeProps<Node<ForkJoinNodeData
   );
 }
 
-// 이름 칸만 잡히고, 안쪽은 동작과 연결선을 가리지 않게 통과시킨다(useFlowGraph 의 pointerEvents).
-// 흐름은 lane 이 아니라 안의 동작에 이어지므로 핸들이 없다.
+// Only the name box is hit; actions and edges inside pass through (useFlowGraph pointerEvents).
+// Flows connect to the actions inside, not to the lane, so there are no handles.
 export function SwimlaneNode({
   data,
   selected,

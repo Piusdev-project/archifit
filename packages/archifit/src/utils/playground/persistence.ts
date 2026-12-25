@@ -34,7 +34,7 @@ import { isCardinality, parseColumns } from './erd';
 import { isC4BoundaryKind, isC4ElementKind } from './c4';
 import { parseAssociationEnd, parseMembers } from './uml';
 
-// localStorage 키 (v1 단일 문서).
+// localStorage key (v1 single document).
 export const STORAGE_KEY = 'archifit:playground:v1';
 
 const EDGE_KIND_VALUES = Object.keys(EDGE_META) as EdgeKind[];
@@ -45,7 +45,7 @@ const FRAMEWORK_VALUES: ReadonlyArray<Framework> = ['spring', 'nestjs', 'django'
 
 const PROVIDER_VALUES: ReadonlyArray<Provider> = ['aws', 'gcp', 'azure', 'generic'];
 
-// StateSchemaField / ToolDefinition union 의 runtime 검증용 리터럴 배열
+// Literal arrays for runtime checks of the StateSchemaField / ToolDefinition unions
 const STATE_FIELD_TYPE_VALUES: ReadonlyArray<StateFieldType> = [
   'string',
   'number',
@@ -75,7 +75,7 @@ const FRAME_COLOR_VALUES: ReadonlyArray<FrameColor> = [
   'red',
 ];
 
-// 외부 객체에서 키 존재 여부를 안전하게 좁힌다.
+// Safely narrows whether a key exists on an outside object.
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -155,7 +155,7 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === 'string');
 }
 
-// 현재 nodes/edges/frames/stateSchema/toolLibrary 로부터 직렬화 스냅샷 생성. mutable 카피.
+// Builds a serialized snapshot from nodes/edges/frames/stateSchema/toolLibrary. A mutable copy.
 export function exportSnapshot(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
@@ -165,7 +165,7 @@ export function exportSnapshot(
 ): PlaygroundSnapshot {
   return {
     version: 2,
-    // 외부 mutate 차단을 위해 JSON 라운드트립으로 깊은 복제.
+    // Deep copy by JSON round trip to block outside mutation.
     nodes: JSON.parse(JSON.stringify(nodes)) as GraphNode[],
     edges: JSON.parse(JSON.stringify(edges)) as GraphEdge[],
     stateSchema: JSON.parse(JSON.stringify(stateSchema)) as StateSchemaField[],
@@ -174,7 +174,7 @@ export function exportSnapshot(
   };
 }
 
-// 외부에서 들어온 raw JSON 을 검증해 PlaygroundSnapshot 으로 좁힌다. 실패 시 한국어 에러 throw.
+// Validates raw JSON from outside into a PlaygroundSnapshot. Throws a readable error on failure.
 export function parseSnapshot(raw: unknown): PlaygroundSnapshot {
   if (!isRecord(raw)) {
     throw new LocalizedError({
@@ -201,24 +201,24 @@ export function parseSnapshot(raw: unknown): PlaygroundSnapshot {
     });
   }
 
-  // 노드 검증.
+  // Check nodes.
   const nodeIds = new Set<string>();
   const nodes: GraphNode[] = raw.nodes.map((item, index) => parseNode(item, index, nodeIds));
 
-  // 엣지 검증 — source/target 이 노드 id 셋에 존재해야 함.
+  // Check edges: source/target must be in the node id set.
   const edgeIds = new Set<string>();
   const edges: GraphEdge[] = raw.edges.map((item, index) =>
     parseEdge(item, index, nodeIds, edgeIds)
   );
 
-  // 304d40eb 이전 저장본은 sourceHandle / targetHandle 이 누락된 채로 들어온다.
-  // 그대로 RF 로 넘기면 첫 핸들(='top')로 모두 fallback 해서 모든 엣지가
-  // top → top 으로 보이는 회귀가 생긴다. 노드 상대 위치로 가장 가까운 면을
-  // 추정해 한 번 채워주면, 이후 autosave 가 정상값으로 덮어쓴다.
+  // Saves from before 304d40eb lack sourceHandle / targetHandle.
+  // Passed to RF as is, all fall back to the first handle ('top'), and every edge looks
+  // top to top. Fill in the nearest sides once from relative node positions,
+  // and the next autosave stores the right values.
   const nodeById = new Map(nodes.map((n) => [n.id, n] as const));
   const migrated = assignMissingOrders(edges.map((edge) => migrateEdgeHandles(edge, nodeById)));
 
-  // stateSchema / toolLibrary 는 v0.2 이후 도입 — 누락이면 빈 배열로 복원 (backward compat)
+  // stateSchema / toolLibrary arrived after v0.2: restore as empty if missing (backward compat)
   const stateSchemaIds = new Set<string>();
   const stateSchema: StateSchemaField[] = Array.isArray(raw.stateSchema)
     ? raw.stateSchema.map((item, index) => parseStateField(item, index, stateSchemaIds))
@@ -229,7 +229,7 @@ export function parseSnapshot(raw: unknown): PlaygroundSnapshot {
     ? raw.toolLibrary.map((item, index) => parseTool(item, index, toolIds))
     : [];
 
-  // frames 는 옵셔널 — 누락이면 빈 배열로 복원 (backward compat)
+  // frames is optional: restore as empty if missing (backward compat)
   const frameIds = new Set<string>();
   const frames: FrameNode[] = Array.isArray(raw.frames)
     ? raw.frames.map((item, index) => parseFrame(item, index, frameIds))
@@ -238,8 +238,8 @@ export function parseSnapshot(raw: unknown): PlaygroundSnapshot {
   return { version: 2, nodes, edges: migrated, stateSchema, toolLibrary, frames };
 }
 
-// 두 노드의 상대 위치로 source/target 핸들 한 쌍을 추정한다.
-// 가로 거리가 더 크면 좌/우, 세로 거리가 더 크면 상/하 면을 선택한다.
+// Guesses a source/target handle pair from the relative position of two nodes.
+// Larger horizontal distance picks left/right, larger vertical picks top/bottom.
 export function pickClosestHandlePair(
   source: GraphNode,
   target: GraphNode
@@ -259,8 +259,8 @@ export function pickClosestHandlePair(
     : { sourceHandle: 'top', targetHandle: 'bottom' };
 }
 
-// 핸들이 한쪽이라도 비어 있으면 위치 기반 추정값으로 채운다. 이미 값이 있으면
-// 그대로 유지 — 사용자가 의도해서 선택한 핸들을 덮어쓰지 않는다.
+// Fills an empty handle with a position-based guess. Existing values stay,
+// so a handle the user chose is not overwritten.
 export function migrateEdgeHandles(
   edge: GraphEdge,
   nodeById: ReadonlyMap<string, GraphNode>
@@ -281,7 +281,7 @@ export function migrateEdgeHandles(
   };
 }
 
-// 형식이 틀린 칸은 그 칸만 버린다. 남는 칸이 없으면 undefined 다.
+// Drops only the malformed fields. undefined if none remain.
 function parseLlm(value: unknown): NodeData['llm'] {
   if (!isRecord(value)) return undefined;
   const llm: NonNullable<NodeData['llm']> = {};
@@ -486,7 +486,7 @@ function parseNode(raw: unknown, index: number, nodeIds: Set<string>): GraphNode
       };
     }
     if (raw.type === 'sm-composite') {
-      // regions 가 없는 옛 파일은 영역 하나로 연다.
+      // Old files without regions open with one region.
       const regions = data.regions ?? 1;
       if (!isRowCount(regions)) {
         throw new LocalizedError({
@@ -645,9 +645,9 @@ function parseEdge(
     });
   }
 
-  // kind / label 외 EdgeData 의 부가 메타데이터(라우터 조건·사이클·도구·스트림 등)도
-  // 보존한다 — JSON 복사/붙여넣기·import/export 가 조건부·사이클 엣지 정보를 잃지 않도록.
-  // 옵셔널 enrichment 라 타입이 어긋나면 throw 하지 않고 조용히 누락한다(label 만 기존대로 엄격).
+  // Also keeps EdgeData metadata besides kind / label (router condition, cycle, tool, stream, etc.)
+  // so JSON copy/paste and import/export do not lose conditional or cycle edge info.
+  // This enrichment is optional: a wrong type is dropped silently, not thrown (label stays strict).
   const d = raw.data;
   const kind = raw.data.kind as EdgeKind;
   if (
@@ -698,7 +698,7 @@ function parseEdge(
     ...(isRoute(d.route) ? { route: d.route } : {}),
   };
 
-  // sourceHandle / targetHandle 은 옵션 — null 또는 'top'/'right'/'bottom'/'left' 같은 문자열
+  // sourceHandle / targetHandle are optional: null or a string like 'top'/'right'/'bottom'/'left'
   if (
     raw.sourceHandle !== undefined &&
     raw.sourceHandle !== null &&
@@ -903,7 +903,7 @@ function parseFrame(raw: unknown, index: number, ids: Set<string>): FrameNode {
   };
 }
 
-// localStorage 읽기. SSR / 비활성 환경에서는 null. 깨진 데이터는 조용히 null.
+// Reads localStorage. null in SSR or when disabled. Broken data is silently null.
 export function loadFromLocalStorage(): PlaygroundSnapshot | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -912,22 +912,22 @@ export function loadFromLocalStorage(): PlaygroundSnapshot | null {
     const parsed: unknown = JSON.parse(raw);
     return parseSnapshot(parsed);
   } catch {
-    // 깨진 저장본은 호출자가 인지할 필요 없음 — 빈 캔버스로 시작.
+    // The caller need not know about a broken save: start with an empty canvas.
     return null;
   }
 }
 
-// localStorage 저장. SSR 에서는 no-op.
+// Saves to localStorage. No-op in SSR.
 export function saveToLocalStorage(snapshot: PlaygroundSnapshot): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
   } catch {
-    // quota 초과 등은 무시 — UX 차단 안 함.
+    // Ignore quota errors and the like, so the UX is not blocked.
   }
 }
 
-// 파일 다운로드용 기본 파일명: playground-YYYYMMDD-HHmm.json (로컬 시간).
+// Default download filename: playground-YYYYMMDD-HHmm.json (local time).
 function defaultFilename(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -939,7 +939,7 @@ function defaultFilename(): string {
   return `playground-${yyyy}${mm}${dd}-${hh}${mi}.json`;
 }
 
-// 브라우저 download 트리거. SSR 에서는 no-op.
+// Triggers a browser download. No-op in SSR.
 export function downloadSnapshotFile(snapshot: PlaygroundSnapshot, filename?: string): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const json = JSON.stringify(snapshot, null, 2);
@@ -954,7 +954,7 @@ export function downloadSnapshotFile(snapshot: PlaygroundSnapshot, filename?: st
   URL.revokeObjectURL(url);
 }
 
-// Import 파일 읽기 → 검증된 스냅샷 반환. JSON syntax 에러는 안내 문구를 붙여 다시 던진다.
+// Reads an import file into a validated snapshot. Rethrows JSON syntax errors with a message.
 export async function readSnapshotFile(file: File): Promise<PlaygroundSnapshot> {
   const text = await file.text();
   let parsed: unknown;

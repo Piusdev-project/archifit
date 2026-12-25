@@ -1,4 +1,4 @@
-// HTML 파일 안에서 도는 스크립트. 확대와 이동, 강조, 설명 카드를 맡는다.
+// Script that runs inside the HTML file: zoom and pan, highlight, and explanation cards.
 
 import { getViewportForBounds } from '@xyflow/system';
 import { select } from 'd3-selection';
@@ -21,10 +21,10 @@ const viewport = $('.react-flow__viewport');
 const cardHost = $('[data-card]').firstElementChild as HTMLElement;
 const dimming = document.head.appendChild(document.createElement('style'));
 
-// ---- 확대와 이동 ----
+// ---- Zoom and pan ----
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-// 사용자가 움직인 뒤에는 창 크기가 바뀌어도 보던 자리를 지킨다.
+// After the user moves the view, window resizes keep that view.
 let moved = false;
 const surface = select(canvas);
 const zoomer = zoom<HTMLElement, unknown>()
@@ -56,10 +56,10 @@ document.addEventListener('click', (e) => {
   else moving().call(zoomer.scaleBy, action === 'in' ? 1.2 : 1 / 1.2);
 });
 
-// 초점을 받은 요소를 보이려고 브라우저가 스스로 스크롤하면 좌표가 어긋난다.
+// The browser scrolling on its own to show a focused element would skew coordinates.
 canvas.addEventListener('scroll', (e) => (e.target as Element).scrollTo(0, 0), true);
 
-// ---- 강조 ----
+// ---- Highlight ----
 
 const BACKDROP = '.react-flow__node-frame,.react-flow__node-seq-fragment';
 
@@ -137,7 +137,7 @@ const toggle = (target: HighlightTarget | null) => pin(same(target, pinned) ? nu
 for (const area of [canvas, $('[data-legend]')]) {
   area.addEventListener('mouseover', (e) => hover(targetOf(e.target)));
   area.addEventListener('mouseleave', () => hover(null));
-  // 마우스로 눌러 생긴 초점은 보지 않는다. 손을 떼고 나가도 강조가 남기 때문이다.
+  // Ignores focus from a mouse press. Otherwise the highlight stays after the pointer leaves.
   area.addEventListener('focusin', (e) => {
     if ((e.target as Element).matches(':focus-visible')) hover(targetOf(e.target));
   });
@@ -156,14 +156,14 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') pin(null);
 });
 
-// ---- 설명 카드와 테마 ----
+// ---- Explanation card and theme ----
 
 function center(id: string) {
   moved = true;
   moving().call(zoomer.translateTo, ...data.centers[id]);
 }
 
-// 키보드로 옮겨 간 노드가 화면 밖이면 데려온다.
+// Brings a keyboard-focused node into view when it is off screen.
 canvas.addEventListener('focusin', (e) => {
   const el = e.target as HTMLElement;
   if (!el.matches('.react-flow__node:focus-visible')) return;
@@ -188,7 +188,7 @@ cardHost.addEventListener('click', (e) => {
   pin({ type: 'node', id });
 });
 
-// React Flow 도 자기 요소에 테마 class 를 따로 갖는다.
+// React Flow also keeps its own theme class on its element.
 function setTheme(theme: string) {
   document.documentElement.className = theme;
   $('.react-flow').classList.remove('light', 'dark');

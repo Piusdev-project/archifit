@@ -1,8 +1,8 @@
 import type { Cardinality } from '@/types/playground';
 import { CARDINALITY_GLYPH } from '@/utils/playground/erd';
 
-// Crow's foot 기호. 26x20 칸의 오른쪽 끝(x=26)이 엔티티 테두리다.
-// 엔티티에 붙은 기호가 최대(막대=1, 갈퀴=N), 그 바깥이 최소(원=0, 막대=1)다.
+// Crow's foot glyph. The right end (x=26) of the 26x20 box is the entity border.
+// The mark at the entity is the max (bar=1, foot=N), the outer one the min (circle=0, bar=1).
 export function CardinalityGlyph({
   cardinality,
   stroke,

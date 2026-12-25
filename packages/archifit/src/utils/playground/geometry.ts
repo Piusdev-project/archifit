@@ -1,6 +1,6 @@
-// Playground 기하 유틸 — 프레임 생성(snug-include) · 프리셋 충돌 회피 배치 ·
-// 프레임 자식 멤버십 계산에 쓰는 순수 함수 모음.
-// 모든 좌표는 RF 표준대로 top-left 기준(Rect.x/y = 좌상단).
+// Playground geometry utils: pure functions for frame creation (snug-include), preset placement
+// without collisions, and frame child membership.
+// All coordinates are top-left based, per the RF standard (Rect.x/y = top-left).
 
 import type { FrameNode, GraphNode } from '@/types/playground';
 
@@ -29,7 +29,7 @@ export interface Rect {
 const CAPSULE_HEIGHT = 40;
 const TERMINAL_WIDTH = 140;
 
-// 설명 없는 구조 노드는 캡슐로 그린다. 캡슐이 아니면 null.
+// A structural node without description is drawn as a capsule. null if not a capsule.
 export function capsuleSize(
   catalogId: string,
   description: string | undefined
@@ -39,7 +39,7 @@ export function capsuleSize(
   return { width: terminal ? TERMINAL_WIDTH : DEFAULT_NODE_WIDTH, height: CAPSULE_HEIGHT };
 }
 
-// DomainNode 의 픽셀 크기(store 에 크기가 없으므로 layout 과 동일 출처 사용).
+// Pixel size of DomainNode (the store has no size, so uses the same source as layout).
 function domainNodeSize({ catalogId, description }: GraphNode['data']) {
   const capsule = capsuleSize(catalogId, description);
   if (capsule) return capsule;
@@ -50,12 +50,12 @@ function domainNodeSize({ catalogId, description }: GraphNode['data']) {
   };
 }
 
-// 안에 놓인 부품을 감싸는 노드(Composite state, Swimlane). 카탈로그의 contains 로 정한다.
+// Node that wraps parts placed inside (Composite state, Swimlane). Set by contains in the catalog.
 export function isContainerNode(node: GraphNode): boolean {
   return getCatalogItem(node.data.catalogId)?.contains === true;
 }
 
-// 노드의 AABB(top-left 기준).
+// AABB of a node (top-left based).
 export function getNodeRect(node: GraphNode): Rect {
   const { width, height } =
     node.type === 'uml-class'
@@ -78,12 +78,12 @@ export function getNodeRect(node: GraphNode): Rect {
   return { x: node.position.x, y: node.position.y, width, height };
 }
 
-// 두 사각형이 겹치는지 — 맞닿은 경계(touch)는 겹침으로 보지 않는다(strict).
+// Whether two rects overlap. Touching edges do not count (strict).
 export function rectsIntersect(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-// outer 가 inner 를 완전히 포함하는지.
+// Whether outer fully contains inner.
 export function rectContains(outer: Rect, inner: Rect): boolean {
   return (
     inner.x >= outer.x &&
@@ -93,7 +93,7 @@ export function rectContains(outer: Rect, inner: Rect): boolean {
   );
 }
 
-// 두 사각형을 모두 감싸는 최소 사각형.
+// Smallest rect around both rects.
 export function rectUnion(a: Rect, b: Rect): Rect {
   const minX = Math.min(a.x, b.x);
   const minY = Math.min(a.y, b.y);
@@ -102,7 +102,7 @@ export function rectUnion(a: Rect, b: Rect): Rect {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
-// 여러 사각형의 합집합 bounding box. 빈 배열이면 0 크기.
+// Union bounding box of several rects. Size 0 for an empty array.
 export function boundsOf(rects: ReadonlyArray<Rect>): Rect {
   if (rects.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
   let minX = Infinity;
@@ -118,7 +118,7 @@ export function boundsOf(rects: ReadonlyArray<Rect>): Rect {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
-// 사각형을 사방으로 by 만큼 확장.
+// Expands a rect by `by` on all sides.
 function inflate(rect: Rect, by: number): Rect {
   return {
     x: rect.x - by,
@@ -128,8 +128,8 @@ function inflate(rect: Rect, by: number): Rect {
   };
 }
 
-// snug-include — 드래그한 사각형에 노드가 걸치면 그 노드를 완전히 포함하도록 확장.
-// 확장으로 새 노드가 걸릴 수 있어 변화가 없을 때까지 반복(guard 로 무한루프 방어).
+// snug-include: if the dragged rect touches a node, expand to contain that node fully.
+// Expanding may hit new nodes, so repeat until stable (guard against infinite loops).
 export function expandRectToContainIntersecting(rect: Rect, nodeRects: ReadonlyArray<Rect>): Rect {
   let current = rect;
   let changed = true;
@@ -147,18 +147,19 @@ export function expandRectToContainIntersecting(rect: Rect, nodeRects: ReadonlyA
   return current;
 }
 
-// 사각형에 완전히 포함되는 노드 id — 프레임 자식 멤버십(드래그 동반 이동)용.
+// Ids of nodes fully inside the rect, for frame child membership (moving together on drag).
 export function nodeIdsInsideRect(rect: Rect, nodes: ReadonlyArray<GraphNode>): string[] {
   return nodes.filter((n) => rectContains(rect, getNodeRect(n))).map((n) => n.id);
 }
 
-// 프레임의 AABB(top-left 기준).
+// AABB of a frame (top-left based).
 export function getFrameRect(frame: FrameNode): Rect {
   return { x: frame.position.x, y: frame.position.y, width: frame.width, height: frame.height };
 }
 
-// 고른 것을 끌 때 함께 옮길 노드·프레임. 고른 프레임은 안에 완전히 든 노드와 프레임을 데려가고,
-// 프레임과 그 안쪽을 함께 골라도 각 id 는 한 번만 담아 두 번 옮기지 않는다.
+// Nodes and frames to move when dragging a selection. A selected frame takes the nodes and frames
+// fully
+// inside it. Selecting a frame and its contents keeps each id once, so nothing moves twice.
 export function moveGroupOf(
   nodes: ReadonlyArray<GraphNode>,
   frames: ReadonlyArray<FrameNode>,
@@ -177,23 +178,23 @@ export function moveGroupOf(
   return { nodeIds: [...nodeIds], frameIds: [...frameIds] };
 }
 
-// outers 중 하나라도 inner 를 완전히 포함하면 true.
-// 프레임 멤버십("완전 포함")을 여러 프레임에 대해 한 번에 판정하는 단일 기준 — 프레임
-// 삭제 시 동반 삭제 대상(노드·중첩 프레임)을 컴포넌트 종류와 무관하게 모으는 데 쓴다.
+// true if any of outers fully contains inner.
+// The single rule for frame membership ("fully contains") across frames. Used to gather what is
+// deleted with a frame (nodes, nested frames), whatever the component kind.
 export function rectContainedByAny(inner: Rect, outers: ReadonlyArray<Rect>): boolean {
   return outers.some((o) => rectContains(o, inner));
 }
 
 export interface FindFreeRegionOptions {
-  // 후보 사이 확보할 여백.
+  // Margin to keep between candidates.
   gap?: number;
-  // occupied 가 비었을 때의 기준 원점.
+  // Origin used when occupied is empty.
   startNear?: { x: number; y: number };
 }
 
-// size 크기 사각형을 occupied(기존 노드/프레임)와 겹치지 않게 놓을 좌상단을 찾는다.
-// 콘텐츠 좌측 정렬로 위→아래 스캔하다가 빈 행을 채택, 끝까지 막히면 콘텐츠 아래에 배치
-// (콘텐츠 최하단보다 아래라 항상 free). 프리셋 반복 삽입 시 겹침 버그를 막는다.
+// Finds a top-left spot for a size rect that avoids occupied (existing nodes/frames).
+// Scans top to bottom, left-aligned with content, and takes an empty row; if all blocked, places it
+// below the content (lower than everything, so always free). Prevents overlap on repeated presets.
 export function findFreeRegion(
   size: { width: number; height: number },
   occupied: ReadonlyArray<Rect>,
@@ -213,13 +214,13 @@ export function findFreeRegion(
       return { x, y };
     }
   }
-  // fallback — 콘텐츠 전체 아래(항상 충돌 없음).
+  // fallback: below all content (never collides).
   return { x: b.x, y: b.y + b.height + gap };
 }
 
-// 노드 rect 를 완전히 포함하는 프레임 중 가장 작은(가장 안쪽) 프레임 id.
-// 드래그 중 드롭 타깃 하이라이트용 — 멤버십(프레임 드래그 시작 시점의 nodeIdsInsideRect)과
-// 동일한 "완전 포함" 기준이라 하이라이트 ⟺ 실제 포함이 일치한다. 포함 프레임이 없으면 null.
+// Id of the smallest (innermost) frame that fully contains the node rect.
+// For the drop target highlight while dragging. Uses the same "fully contains" rule as membership
+// (nodeIdsInsideRect at frame drag start), so highlight ⟺ actual containment. null if none.
 export function findContainingFrameId(
   nodeRect: Rect,
   frames: ReadonlyArray<FrameNode>

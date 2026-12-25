@@ -1,4 +1,4 @@
-// skill 이 쓰는 한 파일짜리 생성기를 만든다. 설치한 사람이 node 만으로 돌릴 수 있게 모두 담는다.
+// Builds the single-file generator the skill uses. It bundles everything, so node alone runs it.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -57,7 +57,7 @@ const cli = await build({
   ],
 });
 
-// 번들에 들어간 패키지의 라이선스를 모은다.
+// Collects the licenses of the bundled packages.
 const roots = new Set(
   [...Object.keys(runtime.metafile.inputs), ...Object.keys(cli.metafile.inputs)].flatMap(
     (file) => file.match(/^.*node_modules\/(?:@[^/]+\/)?[^/]+/) ?? []

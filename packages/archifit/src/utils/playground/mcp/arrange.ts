@@ -1,4 +1,5 @@
-// 자동 정렬은 소속을 좌표로 읽는다. 좌표 없이 소속만 아는 그림에 서로 겹치지 않는 첫 자리를 잡아 준다.
+// Auto layout reads membership from coordinates. Gives a diagram that has membership but no
+// coordinates a first placement without overlaps.
 
 import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
@@ -19,7 +20,7 @@ export type ParentOf = ReadonlyMap<string, string>;
 
 const area = (r: Rect) => r.width * r.height;
 
-// 지금 좌표에서 읽은 소속. 여럿이 감싸면 가장 작은 쪽이 부모다.
+// Membership read from current coordinates. The smallest of several holders is the parent.
 export function readParents(
   nodes: ReadonlyArray<GraphNode>,
   frames: ReadonlyArray<FrameNode>
@@ -40,8 +41,8 @@ export function readParents(
   return parents;
 }
 
-// 부모 안에 자식을 옆으로 늘어놓고 부모를 그만큼 키운다. 넘긴 노드와 프레임의 좌표를 직접 바꾼다.
-// 시퀀스 다이어그램은 안의 상대 위치가 뜻을 가지므로 한 덩어리로 옮긴다.
+// Lays children side by side in the parent and grows it. Mutates the given node and frame coords.
+// A sequence diagram moves as one block, since relative positions inside it carry meaning.
 export function arrange(
   graph: { nodes: GraphNode[]; edges: GraphEdge[]; frames: FrameNode[] },
   parentOf: ParentOf,
@@ -51,7 +52,7 @@ export function arrange(
     id: string;
     x: number;
     parent: string | undefined;
-    // 왼쪽 위를 옮기고 차지한 크기를 돌려준다.
+    // Moves the top left and returns the size taken.
     place: (x: number, y: number) => { width: number; height: number };
   };
   const units: Unit[] = [];

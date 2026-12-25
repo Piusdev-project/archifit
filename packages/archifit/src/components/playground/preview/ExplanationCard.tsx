@@ -43,7 +43,7 @@ function NodeButton({
   );
 }
 
-/** 고정한 노드나 선의 설명. 범례 항목을 고정했을 때는 뜨지 않는다. */
+/** Explanation of the pinned node or edge. Not shown when a legend item is pinned. */
 export function ExplanationCard({ target, nodes, edges, onPickNode, onClose }: Props) {
   const t = useT();
   const nodeOf = (id: string) => nodes.find((n) => n.id === id);

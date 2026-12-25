@@ -18,13 +18,13 @@ import { NodeReason } from './NodeReason';
 const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
 const rule = 'border-rule dark:border-field-class';
 
-// 색 대신 테두리로 읽는다. 설계 대상은 굵은 실선, 바깥 시스템은 점선에 바랜 바탕이다.
+// Read by border, not color. The system in scope is bold solid; external ones are dashed and faded.
 const ELEMENT_BOX: Record<C4ElementKind, string> = {
   'c4-person': 'rounded-t-[40px] rounded-b-md border bg-card',
   'c4-software-system': 'rounded-md border-2 bg-card',
   'c4-external-system': 'rounded-md border border-dashed bg-muted',
   'c4-container': 'rounded-md border bg-card',
-  // 테두리 대신 뒤에 깐 원통 SVG 가 모양을 그린다. 글은 윗면 타원 아래부터 놓는다.
+  // A cylinder SVG behind draws the shape instead of a border. Text starts below the top ellipse.
   'c4-database': 'pt-7',
   'c4-component': 'rounded-sm border bg-card',
 };
@@ -40,7 +40,7 @@ function SideHandles() {
   );
 }
 
-// 이름, [유형: 기술], 설명 세 줄. C4 표기의 상자 안 순서를 따른다.
+// Three lines: name, [type: technology], description. Follows the order inside a C4 notation box.
 export function C4ElementNode({
   data,
   selected,
@@ -105,7 +105,7 @@ export function C4ElementNode({
   );
 }
 
-// 이름 칸만 잡히고 안쪽은 통과시킨다(useFlowGraph 의 pointerEvents). 안에 놓인 element 가 이 경계에 속한다.
+// Only the name box is hit; inside passes through (useFlowGraph pointerEvents). Inner ones belong.
 export function C4BoundaryNode({
   data,
   selected,

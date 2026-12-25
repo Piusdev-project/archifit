@@ -23,25 +23,25 @@ import {
 } from './geometry';
 import { isSequenceNode, layoutSequence, sequenceDiagrams } from './sequence';
 
-// ELK layered 알고리즘 호출 옵션.
+// Options for the ELK layered algorithm.
 export interface LayoutOptions {
   direction: 'DOWN' | 'RIGHT';
-  // 감싸는 부품이 줄지 않을 크기. 없으면 지금 크기이고, 있으면 여기 없는 부품은 내용에 맞춰 줄어든다.
+  // Minimum holder sizes. Defaults to current sizes; unlisted parts shrink to fit content.
   minSizes?: ReadonlyMap<string, { width: number; height: number }>;
 }
 
-// 기본 노드 크기 — class-box(UML) 만 살짝 더 길게.
-// geometry.ts 등 다른 모듈에서도 동일 크기를 써야 하므로 export 한다.
+// Default node size. Only class-box (UML) is a little taller.
+// Exported because geometry.ts and other modules must use the same sizes.
 export const DEFAULT_NODE_WIDTH = 200;
 export const DEFAULT_NODE_HEIGHT = 80;
 export const CLASS_BOX_NODE_HEIGHT = 100;
-// 이유 글(NodeReason)이 노드 왼쪽 끝에서 떨어진 거리와 폭.
+// Distance of the reason text (NodeReason) from the node's left edge, and its width.
 export const REASON_LEFT = 20;
 export const REASON_WIDTH = 240;
-// 지시선 기본 길이와, 오른쪽에 붙을 때 지시선이 가리키는 제목 첫 줄 가운데 높이.
+// Default leader line length, and the middle of the title's first line it points at on the right.
 export const REASON_DROP = 28;
 export const REASON_TITLE_MID = 10;
-// NodeReason 의 글자 크기와 줄 높이. 제목 15px·leading-snug, 본문 14px·leading-normal.
+// NodeReason font and line sizes. Title 15px with leading-snug, body 14px with leading-normal.
 const REASON_TITLE_PX = 15;
 const REASON_BODY_PX = 14;
 const REASON_LINE = 21;
@@ -65,7 +65,7 @@ export function classBoxHeight(members: UmlMembers): number {
   return Math.max(CLASS_BOX_NODE_HEIGHT, natural);
 }
 
-// 줄 수를 넉넉히 센다. 한글은 1em, 나머지 글자는 0.6em, 띄어쓰기는 0.3em 으로 잡고 낱말 단위로 넘긴다.
+// Overestimates lines: Hangul 1em, other characters 0.6em, spaces 0.3em, wrapped by word.
 function lineCount(text: string, px: number): number {
   let lines = 1;
   let x = 0;
@@ -91,7 +91,7 @@ function reasonTextHeight(text: string): number {
   );
 }
 
-// 노드 왼쪽 위를 원점으로 한 이유 글 자리(지시선 포함). NodeReason 이 그리는 자리와 같다.
+// Reason text area (with leader) from the node's top left. Same spot where NodeReason draws it.
 export function reasonFootprint(
   size: { width: number; height: number },
   text: string,
@@ -99,7 +99,7 @@ export function reasonFootprint(
   drop: number = REASON_DROP
 ): Rect {
   const height = reasonTextHeight(text);
-  // 지시선 끝의 점(지름 8px)까지 넣는다.
+  // Includes the dot (8px across) at the end of the leader.
   if (side === 'bottom') {
     return {
       x: REASON_LEFT - 4,
@@ -121,15 +121,15 @@ export function reasonRect(node: GraphNode): Rect | null {
 
 type Direction = LayoutOptions['direction'];
 
-// 흐름 축과 그 옆(교차) 축.
+// Flow axis and the axis beside it (cross).
 const AXIS = {
   DOWN: { flow: 'y', cross: 'x', flowSize: 'height', crossSize: 'width' },
   RIGHT: { flow: 'x', cross: 'y', flowSize: 'width', crossSize: 'height' },
 } as const;
 
-// 방향마다 고르는 면. out/in 은 흐름을 따라 마주 보는 면, after/before 는 교차 축의 뒤·앞 면이다.
-// 이유 글은 흐름을 비켜 after 쪽에 붙고, 정렬 경로 없이 거꾸로 가는 연결선은 before 쪽으로 돌린다.
-// Swimlane 은 교차 축으로 나란히 붙으므로 이유 글을 흐름 끝에 단다.
+// Sides per direction. out/in face each other along the flow; after/before are on the cross axis.
+// Reason text goes on the after side, clear of the flow. Backward edges with no route use before.
+// Swimlanes sit side by side on the cross axis, so they put reason text at the flow end.
 const SIDES: Record<
   Direction,
   {
@@ -159,13 +159,13 @@ const SIDES: Record<
   },
 };
 
-// ELK 바깥 라벨 자리. 라벨 크기만큼 노드 둘레 여백이 잡혀 이유 글이 다른 부품과 겹치지 않는다.
+// ELK outside label spot. It reserves a margin of label size so reason text overlaps nothing.
 const LABEL_PLACEMENT: Record<ReasonSide, string> = {
   bottom: 'OUTSIDE V_BOTTOM H_LEFT',
   right: 'OUTSIDE V_TOP H_RIGHT H_PRIORITY',
 };
 
-// 정렬이 바꾸는 노드 데이터: 감싸는 부품의 크기, 이유 글 자리, Fork/Join 막대 방향.
+// Node data that layout changes: holder size, reason side, Fork/Join bar orientation.
 export interface NodePatch {
   width?: number;
   height?: number;
@@ -174,18 +174,18 @@ export interface NodePatch {
   orientation?: BarOrientation;
 }
 
-// 자동 정렬 한 번의 결과. 프레임 사각형은 감싸는 부품에만 있다.
+// Result of one auto layout. Only holders have a frame rectangle.
 export interface LayoutResult {
   positions: Record<string, { x: number; y: number }>;
   nodeData: Record<string, NodePatch>;
   frames: Record<string, Rect>;
-  // 정렬된 자리에서 다시 고른 연결선 양 끝 면.
+  // Edge end sides picked again from the laid out positions.
   handles: Record<string, { sourceHandle: NodeSide; targetHandle: NodeSide }>;
-  // 연결선의 정렬 경로. 층을 건너뛰거나 거꾸로 가도 사이 층의 노드와 이유 글, 다른 라벨을 비켜 간다.
+  // Edge routes. Even when skipping layers or going back, they avoid nodes, reasons, and labels.
   routes: Record<string, EdgeRoute>;
 }
 
-// 정렬 결과를 그래프에 써넣는다. 넘긴 객체를 직접 바꾼다.
+// Writes the layout result into the graph. Mutates the given objects.
 export function applyLayoutResult(
   graph: { nodes: GraphNode[]; edges: GraphEdge[]; frames: FrameNode[] },
   { positions, nodeData, frames, handles, routes }: LayoutResult
@@ -217,15 +217,15 @@ interface Part {
   reason?: string;
 }
 
-// ELK 에 넘기는 한 칸. 시퀀스 부품은 전용 배치를 마친 뒤 부모와 다이어그램이 같은 것끼리 한 덩어리로 옮긴다.
-// 같은 부모 아래 Swimlane 들은 pool 한 덩어리로 묶어 전용 배치(layoutPool)를 거친다.
+// A box given to ELK. Sequence parts are laid out first, then moved as one block per parent and
+// diagram. Swimlanes under one parent form one pool block with its own layout (layoutPool).
 type LayoutBox =
   | ({ kind: 'node' } & Part)
   | { kind: 'sequence'; id: string; rect: Rect; memberIds: string[] }
   | ({ kind: 'frame' | 'container' } & Part)
   | { kind: 'pool'; id: string; rect: Rect; lanes: Part[]; members: (Part & { lane: string })[] };
 
-// 감싸는 부품의 안쪽 여백(ELK padding). contains 노드는 머리 칸만큼 위를 더 비운다.
+// Inner padding of a holder (ELK padding). contains nodes leave extra room on top for the header.
 const PAD = 24;
 const HEAD = 56;
 const PADDING: Record<'frame' | 'container', string> = {
@@ -233,7 +233,7 @@ const PADDING: Record<'frame' | 'container', string> = {
   container: `[top=${HEAD},left=${PAD},bottom=${PAD},right=${PAD}]`,
 };
 const NODE_SPACING = 60;
-// 내용에 맞춰 줄일 때도 이름이 들어갈 크기
+// Size that still fits the name when shrinking to content
 const HOLDER_MIN = { width: 200, height: 120 };
 
 interface ElkLabel {
@@ -280,7 +280,7 @@ const shift = <T extends Point>(r: T, by: Point): T => ({
   y: r.y + by.y,
 });
 
-// 정렬 방향에 맞춘 크기. Fork/Join 막대는 흐름을 가로지르도록 눕히거나 세운다.
+// Orientation for the direction. Fork/Join bars lie across the flow.
 function orientationFor(direction: Direction): BarOrientation {
   return direction === 'DOWN' ? 'horizontal' : 'vertical';
 }
@@ -295,10 +295,10 @@ function reasonLabels(part: Part, side: ReasonSide): ElkLabel[] | undefined {
   const f = reasonFootprint(part.rect, part.reason, side);
   return [
     {
-      // text 가 비면 ELK 가 라벨을 없는 셈 치고 자리를 잡지 않는다.
+      // With empty text, ELK treats the label as absent and reserves no space.
       id: `${part.id}:reason`,
       text: part.reason,
-      // 아래에 붙는 라벨은 ELK 가 노드 왼쪽 끝에 맞추므로 지시선까지의 거리를 폭에 더한다.
+      // ELK aligns a bottom label to the node's left edge, so add the leader offset to the width.
       width: side === 'bottom' ? f.x + f.width : f.width,
       height: f.height,
       layoutOptions: { 'elk.nodeLabels.placement': LABEL_PLACEMENT[side] },
@@ -314,13 +314,13 @@ function layeredOptions(direction: Direction): Record<string, string> {
     'elk.spacing.nodeNode': String(NODE_SPACING),
     'elk.spacing.labelNode': '0',
     'elk.layered.crossingMinimization.semiInteractive': 'true',
-    // 거꾸로 가는 선도 나가는 면에서 나와 노드 옆으로 돌아 들어오는 면으로 들어가, 앞으로 가는 선과 겹치지 않는다.
+    // Backward edges also leave the out side, loop back to the in side, and avoid forward ones.
     'elk.layered.feedbackEdges': 'true',
   };
 }
 
-// 정렬 전 위치로 감싸는 관계를 정한다. 프레임 멤버십과 같은 "완전 포함" 기준이고,
-// 여럿이 감싸면 가장 작은 쪽이 부모다.
+// Containment comes from positions before layout. Same "fully inside" rule as frame membership,
+// and the smallest of several holders is the parent.
 function buildBoxes(
   nodes: ReadonlyArray<GraphNode>,
   frames: ReadonlyArray<FrameNode>,
@@ -353,7 +353,7 @@ function buildBoxes(
     const parent = holderOf(rect);
     if (isSequenceNode(n)) {
       const moved = { ...rect, ...sequence[n.id] };
-      // 시퀀스 부품의 이유 글은 덩어리 안에서 그대로 따라가므로 덩어리 크기에 넣는다.
+      // Reason text of sequence parts moves with the block, so it counts in the block size.
       const reason = reasonRect({ ...n, position: moved });
       const rects = reason ? [moved, reason] : [moved];
       const key = `${parent}:${diagramOf.get(n.id)}`;
@@ -387,7 +387,8 @@ function buildBoxes(
     }
   }
 
-  // 부모가 같은 Swimlane 들은 pool 로 묶는다. 안에 감싸는 부품이나 시퀀스가 있으면 일반 계층 배치에 맡긴다.
+  // Swimlanes with the same parent form a pool. With holders or sequences inside, use the normal
+  // hierarchical layout.
   const lanesByParent = new Map<string | null, Part[]>();
   for (const n of containers.filter((c) => c.type === 'act-partition')) {
     const parent = parentOf.get(n.id) ?? null;
@@ -413,9 +414,9 @@ function buildBoxes(
   return { boxes, parentOf, boxOf };
 }
 
-// Swimlane 전용 배치. 안의 부품을 lane 없이 한 번 층으로 배치해 흐름 축 자리를 얻고,
-// 교차 축으로는 lane 마다 띠를 나눠 나란히 붙인다. 같은 lane 에서 같은 층에 놓인 부품은 옆 줄로 비킨다.
-// 층을 여럿 건너는 연결선도 도착 쪽 lane 에서 줄 하나를 받아 그 줄을 따라가고, 라벨은 그 줄 위에 놓인다.
+// Swimlane layout. Lays out all parts once in layers without lanes to get flow axis positions,
+// then gives each lane a band on the cross axis. Parts in one lane and layer move to side rows.
+// An edge across several layers gets a row in the target lane, follows it, and has its label there.
 async function layoutPool(
   elk: Elk,
   pool: Extract<LayoutBox, { kind: 'pool' }>,
@@ -427,7 +428,7 @@ async function layoutPool(
   const ids = new Set(pool.members.map((m) => m.id));
   const laid = (await elk.layout({
     id: pool.id,
-    // 연결되지 않은 묶음도 같은 층에 맞춰야 층 사이 빈 칸이 모든 lane 을 가로지른다.
+    // Unconnected groups must share layers so the gaps between layers cross every lane.
     layoutOptions: { ...layeredOptions(direction), 'elk.separateConnectedComponents': 'false' },
     children: pool.members.map((m) => ({
       id: m.id,
@@ -455,8 +456,8 @@ async function layoutPool(
     ];
   });
 
-  // 층은 부품과 라벨이 흐름 축으로 차지하는 띠다. 띠 사이 빈 칸은 모든 lane 에서 비어 있어
-  // 선이 교차 축으로 건너도 아무것도 지나지 않는다.
+  // A layer is a band that parts and labels take on the flow axis. Gaps between bands are empty in
+  // every lane, so an edge crossing there on the cross axis passes through nothing.
   const bands: [number, number][] = [];
   const occupied = [...members.map((m) => m.foot), ...flowEdges.flatMap((e) => e.label ?? [])];
   for (const r of occupied.sort((p, q) => p[a.flow] - q[a.flow])) {
@@ -465,13 +466,13 @@ async function layoutPool(
     else bands.push([r[a.flow], end(r)]);
   }
   const bandOf = (r: Rect) => bands.findIndex(([s, e]) => r[a.flow] >= s && r[a.flow] < e);
-  // 띠 i 바로 뒤 빈 칸의 가운데. 마지막 띠 뒤와 첫 띠 앞은 lane 여백 안이다.
+  // Middle of the gap after band i. After the last and before the first it is inside lane padding.
   const gapAfter = (i: number) =>
     i + 1 < bands.length ? (bands[i][1] + bands[i + 1][0]) / 2 : bands[i][1] + PAD / 2;
   const gapBefore = (i: number) => (i > 0 ? gapAfter(i - 1) : bands[0][0] - PAD / 2);
 
-  // 선은 출발 뒤 빈 칸(from)과 도착 앞 빈 칸(to)에서만 교차 축으로 꺾는다. 그 사이에 층이 있거나
-  // 거꾸로 가는 선은 도착 쪽 lane 에 줄(corridor)을 받아, 그 줄에서 겹치는 부품이 없게 한다.
+  // Edges turn to the cross axis only in the gaps after the source and before the target.
+  // With layers between, or going back, an edge gets a free row (corridor) in the target lane.
   const paths = flowEdges.flatMap((e) => {
     const [i, j] = [bandOf(e.source.foot), bandOf(e.target.foot)];
     if (i === j) return [];
@@ -487,13 +488,14 @@ async function layoutPool(
       const ends = [from, to, ...(e.label ? [e.label[a.flow], end(e.label)] : [])];
       const node = e.label ?? { x: 0, y: 0, width: 0, height: 0 };
       if (!e.label) node[a.cross] = (centerOf(e.source.node) + centerOf(e.target.node)) / 2;
-      // 빈 칸에서 맞닿는 줄끼리 같은 줄을 쓰지 않도록 1px 씩 넓힌다.
+      // Widen by 1px so rows that meet in a gap do not share a row.
       const span: [number, number] = [Math.min(...ends) - 1, Math.max(...ends) + 1];
       corridor = { id: `${e.id}:path`, lane: e.target.lane, node, foot: node, span };
     }
     return [{ ...e, from, to, corridor }];
   });
-  // 같은 lane 의 같은 층에 놓인 부품은 흐름 축 자리가 달라도 옆 줄로 비켜, 선이 층 안에서 다른 부품을 지나지 않는다.
+  // Parts in one lane and layer move to side rows even with different flow positions, so no edge
+  // passes through another part inside a layer.
   const items = [
     ...members.map((m) => ({ ...m, span: bands[bandOf(m.foot)] })),
     ...paths.flatMap((p) => p.corridor ?? []),
@@ -502,7 +504,7 @@ async function layoutPool(
   const [flowHead, crossHead] = direction === 'DOWN' ? [HEAD, PAD] : [PAD, HEAD];
   const span = boundsOf(occupied);
   const flowLength = flowHead + span[a.flowSize] + PAD;
-  // 이유 글의 교차 축 크기는 노드 크기와 무관하다.
+  // The cross axis size of reason text does not depend on node size.
   const laneReasonSize = (lane: Part) =>
     lane.reason ? reasonFootprint({ width: 0, height: 0 }, lane.reason, sides.laneReason) : null;
 
@@ -560,7 +562,7 @@ async function layoutPool(
   for (const e of paths) {
     const [s, t] = [e.source, e.target].map((m) => centerOf({ ...m.node, ...positions[m.id] }));
     const c = e.corridor && centerOf({ ...e.corridor.node, ...positions[e.corridor.id] });
-    // 세 점이 한 줄에 놓이면 가운데 꺾임을 지운다.
+    // Drop the middle bend when three points are in a line.
     const points: Point[] = [];
     for (const p of [
       point(end(e.source.node), s),
@@ -588,8 +590,8 @@ async function layoutPool(
   return { size, lanes, positions, routes };
 }
 
-// ELK 는 라벨 상자를 가장 가까운 선분 옆에 붙인다. 붙은 쪽과 선을 마주한 변의 가운데를 남겨
-// 글이 바뀌어도 상자가 선에서 같은 거리에 붙게 한다. 선이 상자를 지나면 상자 가운데를 남긴다.
+// ELK puts a label box beside the nearest segment. Keep the middle of the side facing the line, so
+// the box stays the same distance away when text changes. If the line crosses it, keep the center.
 function labelSpot(r: Rect, points: Point[]): NonNullable<EdgeRoute['label']> {
   const c = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   const distance = (a: Point, b: Point) => {
@@ -617,9 +619,9 @@ function labelSpot(r: Rect, points: Point[]): NonNullable<EdgeRoute['label']> {
   return c;
 }
 
-// 정렬 경로가 없는 연결선의 양 끝 면. 흐름을 따라 앞뒤면 마주 보는 면,
-// 같은 층이면 교차 축으로 마주 보는 면, 거꾸로 가면 둘 다 before 면으로 돌린다.
-// 한쪽이 다른 쪽을 감싸면 면이 정해지지 않으므로 그대로 둔다.
+// End sides for edges with no route. Along the flow they face each other, in one layer they face
+// on the cross axis, and backward edges use the before side on both ends.
+// If one node holds the other, no side applies, so leave it.
 export function facingHandles(
   source: Rect,
   target: Rect,
@@ -640,7 +642,7 @@ export function facingHandles(
     : { sourceHandle: sides.before, targetHandle: sides.after };
 }
 
-// 점이 사각형의 어느 변 위에 있는지. 변 위가 아니면 null.
+// Which side of the rectangle the point is on. null if on none.
 function sideAt(r: Rect, p: Point): NodeSide | null {
   const near = (u: number, v: number) => Math.abs(u - v) < 1;
   const withinX = p.x >= r.x - 1 && p.x <= r.x + r.width + 1;
@@ -662,19 +664,19 @@ function routeHandles(
   return sourceHandle && targetHandle ? { sourceHandle, targetHandle } : null;
 }
 
-// 감싸는 부품을 ELK 계층 노드(children)로 넘겨 한 번에 배치한다. 경계를 넘는 연결선도
-// 한 그래프 안에서 교차 최소화에 반영된다. 이유 글은 노드 바깥 라벨로 넘겨 자리를 비워 둔다.
+// Holders go to ELK as hierarchy nodes (children) in one pass. Edges across boundaries count in
+// crossing minimization of the same graph. Reason text is an outside label that reserves room.
 export async function autoLayout(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
   frames: ReadonlyArray<FrameNode>,
   options: LayoutOptions
 ): Promise<LayoutResult> {
-  // 범례는 그래프 밖의 설명이라 사용자가 둔 자리에 남긴다.
+  // The legend explains from outside the graph, so it stays where the user put it.
   nodes = nodes.filter((n) => n.type !== 'legend');
   const { direction } = options;
   const sides = SIDES[direction];
-  // Lifeline 이 없는 Activation·Fragment 는 어느 다이어그램에도 들지 않으므로 제자리를 기본값으로 둔다.
+  // Activations and Fragments with no Lifeline belong to no diagram, so they keep their position.
   const diagrams = sequenceDiagrams(nodes, edges);
   const sequence = Object.assign(
     Object.fromEntries(nodes.filter(isSequenceNode).map((n) => [n.id, n.position])),
@@ -684,8 +686,8 @@ export async function autoLayout(
   const { boxes, parentOf, boxOf } = buildBoxes(nodes, frames, sequence, diagramOf, direction);
   const layered = layeredOptions(direction);
 
-  // 엣지마다 EDGE_META.weight 를 ELK priority 로 전달. 시퀀스와 pool 안쪽 연결선은 node id 그대로도 쓴다.
-  // 라벨은 크기만큼 층 사이에 자리를 잡도록 가운데 라벨로 넘긴다.
+  // Passes each edge's EDGE_META.weight as ELK priority. Sequence and pool edges also use node ids.
+  // Labels are passed as center labels so they get room between layers.
   const toElkEdge = (edge: GraphEdge, source: string, target: string): ElkEdge => {
     const text = edgeLabelText(edge.data);
     return {
@@ -706,7 +708,7 @@ export async function autoLayout(
     return [toElkEdge(edge, source, target)];
   });
 
-  // 동적 import: elkjs 를 클라이언트 번들과 테스트 cold-start 에서 분리한다.
+  // Dynamic import keeps elkjs out of the client bundle and the test cold start.
   const ELK = (await import('elkjs/lib/elk.bundled.js')).default;
   const elk = new ELK() as Elk;
 
@@ -733,7 +735,7 @@ export async function autoLayout(
           id: box.id,
           children,
           labels: reasonLabels(box, sides.reason),
-          // 감싸는 부품은 안쪽에 맞춰 커지기만 하고 사용자가 잡은 크기보다 줄지 않는다.
+          // Holders only grow to fit, never below the size the user set.
           layoutOptions: {
             ...layered,
             'elk.padding': PADDING[box.kind],
@@ -774,7 +776,7 @@ export async function autoLayout(
   };
   walk(laid, 0, 0);
 
-  // ELK 원점이 아니라 정렬 전 자리에 둬서 화면 밖으로 튀지 않게 한다.
+  // Place at the old position, not the ELK origin, so nothing jumps off screen.
   const before = boundsOf(roots.map((b) => b.rect));
   const after = boundsOf(roots.map((b) => placed.get(b.id)!));
   const offset = { x: before.x - after.x, y: before.y - after.y };
@@ -857,8 +859,8 @@ export async function autoLayout(
       return [n.id, getNodeRect(moved)];
     })
   );
-  // ELK 경로가 있으면 손잡이는 경로가 노드에 닿는 면이다. 거꾸로 가는 선도 ELK 가 층 사이 빈 길로 잇는다.
-  // 경로가 없는 선은 정렬된 자리에서 면을 고른다.
+  // With an ELK route, handles are where it meets the nodes. ELK routes backward edges too.
+  // Edges with no route pick sides from the laid out positions.
   const routed = new Map(laid.edges.map((e) => [e.id, e]));
   for (const e of edges) {
     if (e.source === e.target || EDGE_META[e.data.kind].sequence) continue;
