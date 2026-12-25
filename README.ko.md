@@ -31,6 +31,26 @@ codex plugin marketplace add Piusdev-project/archifit
 codex plugin add archifit@piusdev
 ```
 
+## 업데이트
+
+새 버전이 나오면 에이전트가 그림을 그린 뒤 알려 주고, 업데이트할지 묻습니다. 직접 하려면 다음을 실행하세요.
+
+**Claude Code**
+
+```
+claude plugin marketplace update piusdev
+claude plugin update archifit@piusdev
+```
+
+그다음 `/reload-plugins`를 실행합니다. 자동으로 업데이트하려면 `/plugin`의 **Marketplaces**에서 `piusdev`를 고르고 auto-update를 켜세요.
+
+**Codex**
+
+```
+codex plugin marketplace upgrade piusdev
+codex plugin add archifit@piusdev
+```
+
 ## 사용
 
 평소 말로 부탁하면 됩니다.
@@ -46,6 +66,7 @@ codex plugin add archifit@piusdev
 - 그림은 링크의 `#` 뒤에 담깁니다. 브라우저는 이 부분을 서버로 보내지 않습니다.
 - 링크를 받은 사람은 그림 내용을 모두 볼 수 있습니다. 비밀번호, 키, 내부 주소는 넣지 마세요.
 - 플러그인은 사용 기록을 모으지 않습니다. archifit.io는 쿠키에 동의한 방문만 세고, 그림은 받지 않습니다.
+- 그림을 그릴 때 하루에 한 번까지 GitHub에서 최신 버전 번호를 읽습니다. 사용자나 그림에 대한 정보는 보내지 않습니다. 끄려면 `ARCHIFIT_NO_UPDATE_CHECK=1`을 설정하세요.
 
 ## 생성기 직접 실행
 

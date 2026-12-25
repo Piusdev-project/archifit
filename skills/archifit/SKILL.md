@@ -86,6 +86,15 @@ One diagram can mix parts from several domains, for example an API from `backend
 
 Anyone who gets the link can read the whole diagram. Never put passwords, keys, tokens, internal hostnames, or IP addresses in it. Use role names such as "Orders DB". If the user's source contains such values, leave them out and say so.
 
+## Updates
+
+About once a day `draw` looks for a newer version, and its output has `update` when there is one. Then add one line above the link: name the `installed` and `latest` versions and offer to update. Never update unless the user agrees.
+
+- **Claude Code**: `claude plugin marketplace update piusdev && claude plugin update archifit@piusdev`, then tell the user to run `/reload-plugins`.
+- **Codex**: `codex plugin marketplace upgrade piusdev && codex plugin add archifit@piusdev`, then tell the user to start a new session.
+
+If the user does not want the check, tell them to set `ARCHIFIT_NO_UPDATE_CHECK=1`.
+
 ## Other cases
 
 - **The user edited the diagram on the canvas** and wants the file updated: they copy the link there, and `ARCHIFIT draw '<link>' -o <name>.html` turns it into HTML.

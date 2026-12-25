@@ -1,0 +1,73 @@
+import { existsSync, mkdtempSync, readFileSync, utimesSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import { findUpdate } from '@/update';
+
+const DAY = 86_400_000;
+const answer = (version: string) => vi.fn(async () => Response.json({ version }));
+
+describe('update check', () => {
+  let stamp: string;
+  beforeEach(() => {
+    stamp = join(mkdtempSync(join(tmpdir(), 'archifit-')), 'cache/checked');
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['0.2.9', '0.2.10', true],
+    ['0.2.9', '1.0.0', true],
+    ['0.2.9', '0.2.9', false],
+    ['0.2.10', '0.2.9', false],
+  ])('installed %s, published %s: reports an update = %s', async (installed, latest, expected) => {
+    vi.stubGlobal('fetch', answer(latest));
+    expect(await findUpdate(installed, stamp)).toEqual(
+      expected ? { installed, latest } : undefined
+    );
+  });
+
+  it('asks at most once a day', async () => {
+    const fetch = answer('9.0.0');
+    vi.stubGlobal('fetch', fetch);
+    await findUpdate('0.1.0', stamp);
+    expect(await findUpdate('0.1.0', stamp)).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    const yesterday = new Date(Date.now() - DAY - 1000);
+    utimesSync(stamp, yesterday, yesterday);
+    expect(await findUpdate('0.1.0', stamp)).toBeDefined();
+  });
+
+  it('stays silent when the check fails, and waits a day before the next one', async () => {
+    const fetch = vi.fn(async () => {
+      throw new TypeError('fetch failed');
+    });
+    vi.stubGlobal('fetch', fetch);
+    expect(await findUpdate('0.1.0', stamp)).toBeUndefined();
+    expect(await findUpdate('0.1.0', stamp)).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes no request and writes no file when turned off', async () => {
+    const fetch = answer('9.0.0');
+    vi.stubGlobal('fetch', fetch);
+    vi.stubEnv('ARCHIFIT_NO_UPDATE_CHECK', '1');
+    expect(await findUpdate('0.1.0', stamp)).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(existsSync(stamp)).toBe(false);
+  });
+});
+
+// The check compares the version built into the generator with the one in plugin.json.
+it('gives the package and both plugins the same version', () => {
+  const root = resolve(import.meta.dirname, '../../../..');
+  const [npm, claude, codex] = [
+    'packages/archifit/package.json',
+    '.claude-plugin/plugin.json',
+    '.codex-plugin/plugin.json',
+  ].map((file) => JSON.parse(readFileSync(join(root, file), 'utf8')).version);
+  expect([claude, codex]).toEqual([npm, npm]);
+});
