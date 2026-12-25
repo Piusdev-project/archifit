@@ -1,10 +1,30 @@
 {
   "name": "archifit",
   "version": "0.1.0",
-  "private": true,
-  "description": "Diagrams that open on an editable canvas",
+  "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
   "license": "MIT",
+  "homepage": "https://archifit.io",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Piusdev-project/archifit.git",
+    "directory": "packages/archifit"
+  },
+  "keywords": [
+    "diagram",
+    "architecture",
+    "langgraph",
+    "uml",
+    "erd",
+    "c4",
+    "sequence-diagram"
+  ],
   "type": "module",
+  "bin": {
+    "archifit": "bin/archifit.mjs"
+  },
+  "files": [
+    "bin"
+  ],
   "packageManager": "pnpm@10.26.2",
   "engines": {
     "node": ">=20.12"
@@ -13,7 +33,8 @@
     "build": "node build.mjs",
     "typecheck": "tsc",
     "test": "vitest run",
-    "format": "prettier --write src build.mjs"
+    "format": "prettier --write src build.mjs",
+    "prepack": "node build.mjs && mkdir -p bin && cp ../../skills/archifit/scripts/archifit.mjs ../../skills/archifit/scripts/THIRD_PARTY_NOTICES.md bin/ && cp ../../LICENSE ."
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.1.18",
