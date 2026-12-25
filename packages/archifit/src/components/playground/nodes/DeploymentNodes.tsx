@@ -63,7 +63,9 @@ export function DeploymentNode({
         {data.nodeKind === 'execution-environment' && (
           <span className="text-xs text-muted-foreground">«executionEnvironment»</span>
         )}
-        <span className="truncate text-sm font-semibold">{data.label}</span>
+        <span data-node-label className="truncate text-sm font-semibold">
+          {data.label}
+        </span>
       </div>
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
@@ -100,7 +102,9 @@ export function ArtifactNode({ data, selected }: NodeProps<Node<NodeData, 'dep-a
       <SideHandles />
       <ArtifactGlyph />
       <span className="text-xs text-muted-foreground">«artifact»</span>
-      <span className="max-w-full truncate text-sm font-semibold">{data.label}</span>
+      <span data-node-label className="max-w-full truncate text-sm font-semibold">
+        {data.label}
+      </span>
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
       )}

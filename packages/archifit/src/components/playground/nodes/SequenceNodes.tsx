@@ -67,7 +67,9 @@ export function LifelineNode({
         <Handle id="right" type="source" position={Position.Right} />
         <Handle id="bottom" type="source" position={Position.Bottom} />
         <Handle id="left" type="source" position={Position.Left} />
-        <span className="truncate text-sm font-semibold">{data.label}</span>
+        <span data-node-label className="truncate text-sm font-semibold">
+          {data.label}
+        </span>
       </div>
       <span
         aria-hidden

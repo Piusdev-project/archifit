@@ -47,7 +47,9 @@ export function ActionNode({ data, selected }: NodeProps<Node<NodeData, 'act-act
       )}
     >
       <SideHandles />
-      <span className="truncate text-sm font-semibold">{data.label}</span>
+      <span data-node-label className="truncate text-sm font-semibold">
+        {data.label}
+      </span>
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
       )}
@@ -133,7 +135,9 @@ export function SwimlaneNode({
           rule
         )}
       >
-        <span className="truncate text-sm font-semibold">{data.label}</span>
+        <span data-node-label className="truncate text-sm font-semibold">
+          {data.label}
+        </span>
       </div>
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />

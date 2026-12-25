@@ -92,6 +92,7 @@ export function UmlClassNode({ data, selected }: NodeProps<UmlClassNodeType>) {
             )}
           />
           <span
+            data-node-label
             className={cn(
               'text-sm font-semibold line-clamp-1',
               data.catalogId === 'uml:abstract-class' && 'italic',

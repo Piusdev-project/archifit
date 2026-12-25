@@ -113,6 +113,7 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
 
         <Icon size={16} className={cn('shrink-0', iconClass)} />
         <span
+          data-node-label
           className={cn(
             'text-sm font-semibold line-clamp-1 flex-1',
             filled ? 'text-background' : 'text-foreground'
@@ -192,6 +193,7 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
       <div className="flex items-center gap-2">
         <Icon size={16} className={cn('shrink-0', iconClass)} />
         <span
+          data-node-label
           className={cn(
             'text-sm font-semibold line-clamp-1 flex-1',
             filled ? 'text-background' : 'text-foreground'

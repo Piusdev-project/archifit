@@ -55,7 +55,9 @@ export function StateNode({ data, selected }: NodeProps<Node<StateNodeData, 'sm-
         style={{ height: STATE_HEADER }}
         className="flex shrink-0 items-center justify-center px-3"
       >
-        <span className="truncate text-sm font-semibold">{data.label}</span>
+        <span data-node-label className="truncate text-sm font-semibold">
+          {data.label}
+        </span>
       </div>
       {rows.length > 0 && (
         <div className={cn('border-t px-3', rule)} style={{ paddingBlock: ACTIVITY_PADDING_Y }}>
@@ -139,7 +141,9 @@ export function CompositeStateNode({
           data.emphasis ? 'bg-foreground text-background dark:bg-field-class' : 'bg-card'
         )}
       >
-        <span className="truncate text-sm font-semibold">{data.label}</span>
+        <span data-node-label className="truncate text-sm font-semibold">
+          {data.label}
+        </span>
       </div>
       {regionDividers(data.height, data.regions).map((y) => (
         <span
