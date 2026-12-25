@@ -67,6 +67,8 @@ pnpm test
 
 `pnpm build` rewrites `skills/archifit/scripts/archifit.mjs`. Commit it with your change.
 
+The npm package also has import entry points. They exist for archifit.io and can change in any release.
+
 ## Credits
 
 [archify](https://github.com/tt-a1i/archify) and [diagram-design](https://github.com/cathrynlavery/diagram-design) shaped how the diagrams read. ArchiFit is built on [React Flow](https://reactflow.dev), [ELK](https://github.com/kieler/elkjs), and [Lucide](https://lucide.dev). Licenses are in [THIRD_PARTY_NOTICES.md](skills/archifit/scripts/THIRD_PARTY_NOTICES.md).

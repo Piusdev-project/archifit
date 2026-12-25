@@ -1,3 +1,5 @@
+'use client';
+
 import { X } from 'lucide-react';
 
 import { useT } from '@/i18n/useT';

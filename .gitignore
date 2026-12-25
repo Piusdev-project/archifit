@@ -3,3 +3,4 @@ dist/
 .DS_Store
 packages/archifit/bin/
 packages/archifit/LICENSE
+packages/archifit/lib/
