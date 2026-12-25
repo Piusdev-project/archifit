@@ -1,3 +1,5 @@
+'use client';
+
 import { createContext, useContext } from 'react';
 
 import { DEFAULT_LOCALE, translator, type Locale, type Translate } from './localized';

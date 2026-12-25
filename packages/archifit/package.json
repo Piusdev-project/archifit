@@ -1,6 +1,6 @@
 {
   "name": "archifit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
   "license": "MIT",
   "homepage": "https://archifit.io",
@@ -19,11 +19,127 @@
     "sequence-diagram"
   ],
   "type": "module",
+  "sideEffects": false,
   "bin": {
     "archifit": "bin/archifit.mjs"
   },
+  "exports": {
+    "./activity": {
+      "types": "./lib/utils/playground/activity.d.ts",
+      "default": "./lib/utils/playground/activity.js"
+    },
+    "./buildNode": {
+      "types": "./lib/utils/playground/buildNode.d.ts",
+      "default": "./lib/utils/playground/buildNode.js"
+    },
+    "./c4": {
+      "types": "./lib/utils/playground/c4.d.ts",
+      "default": "./lib/utils/playground/c4.js"
+    },
+    "./catalog": {
+      "types": "./lib/utils/playground/catalog/index.d.ts",
+      "default": "./lib/utils/playground/catalog/index.js"
+    },
+    "./component": {
+      "types": "./lib/utils/playground/component.d.ts",
+      "default": "./lib/utils/playground/component.js"
+    },
+    "./deployment": {
+      "types": "./lib/utils/playground/deployment.d.ts",
+      "default": "./lib/utils/playground/deployment.js"
+    },
+    "./diagram": {
+      "types": "./lib/utils/playground/mcp/diagram.d.ts",
+      "default": "./lib/utils/playground/mcp/diagram.js"
+    },
+    "./edgePath": {
+      "types": "./lib/utils/playground/edgePath.d.ts",
+      "default": "./lib/utils/playground/edgePath.js"
+    },
+    "./edges": {
+      "types": "./lib/utils/playground/edges.d.ts",
+      "default": "./lib/utils/playground/edges.js"
+    },
+    "./erd": {
+      "types": "./lib/utils/playground/erd.d.ts",
+      "default": "./lib/utils/playground/erd.js"
+    },
+    "./flow": {
+      "types": "./lib/utils/playground/flow.d.ts",
+      "default": "./lib/utils/playground/flow.js"
+    },
+    "./geometry": {
+      "types": "./lib/utils/playground/geometry.d.ts",
+      "default": "./lib/utils/playground/geometry.js"
+    },
+    "./highlight": {
+      "types": "./lib/utils/playground/highlight.d.ts",
+      "default": "./lib/utils/playground/highlight.js"
+    },
+    "./layout": {
+      "types": "./lib/utils/playground/layout.d.ts",
+      "default": "./lib/utils/playground/layout.js"
+    },
+    "./locale": {
+      "types": "./lib/i18n/useT.d.ts",
+      "default": "./lib/i18n/useT.js"
+    },
+    "./localized": {
+      "types": "./lib/i18n/localized.d.ts",
+      "default": "./lib/i18n/localized.js"
+    },
+    "./persistence": {
+      "types": "./lib/utils/playground/persistence.d.ts",
+      "default": "./lib/utils/playground/persistence.js"
+    },
+    "./react/CardinalityGlyph": {
+      "types": "./lib/components/playground/edges/CardinalityGlyph.d.ts",
+      "default": "./lib/components/playground/edges/CardinalityGlyph.js"
+    },
+    "./react/EdgeLineSample": {
+      "types": "./lib/components/playground/edges/EdgeLineSample.d.ts",
+      "default": "./lib/components/playground/edges/EdgeLineSample.js"
+    },
+    "./react/ExplanationCard": {
+      "types": "./lib/components/playground/preview/ExplanationCard.d.ts",
+      "default": "./lib/components/playground/preview/ExplanationCard.js"
+    },
+    "./react/StaticFrame": {
+      "types": "./lib/components/playground/nodes/StaticFrame.d.ts",
+      "default": "./lib/components/playground/nodes/StaticFrame.js"
+    },
+    "./react/catalogIcons": {
+      "types": "./lib/components/playground/nodes/catalogIcons.d.ts",
+      "default": "./lib/components/playground/nodes/catalogIcons.js"
+    },
+    "./react/flowTypes": {
+      "types": "./lib/components/playground/staticFlowTypes.d.ts",
+      "default": "./lib/components/playground/staticFlowTypes.js"
+    },
+    "./sequence": {
+      "types": "./lib/utils/playground/sequence.d.ts",
+      "default": "./lib/utils/playground/sequence.js"
+    },
+    "./shareLink": {
+      "types": "./lib/utils/playground/shareLink.d.ts",
+      "default": "./lib/utils/playground/shareLink.js"
+    },
+    "./stateMachine": {
+      "types": "./lib/utils/playground/stateMachine.d.ts",
+      "default": "./lib/utils/playground/stateMachine.js"
+    },
+    "./types": {
+      "types": "./lib/types/playground.d.ts",
+      "default": "./lib/types/playground.js"
+    },
+    "./uml": {
+      "types": "./lib/utils/playground/uml.d.ts",
+      "default": "./lib/utils/playground/uml.js"
+    }
+  },
   "files": [
-    "bin"
+    "bin",
+    "lib"
   ],
   "packageManager": "pnpm@10.26.2",
   "engines": {
@@ -31,10 +147,43 @@
   },
   "scripts": {
     "build": "node build.mjs",
+    "build:lib": "rm -rf lib && tsc -p tsconfig.lib.json && tsc-alias -p tsconfig.lib.json --resolve-full-paths",
     "typecheck": "tsc",
     "test": "vitest run",
     "format": "prettier --write src build.mjs",
-    "prepack": "node build.mjs && mkdir -p bin && cp ../../skills/archifit/scripts/archifit.mjs ../../skills/archifit/scripts/THIRD_PARTY_NOTICES.md bin/ && cp ../../LICENSE ."
+    "prepack": "node build.mjs && pnpm build:lib && mkdir -p bin && cp ../../skills/archifit/scripts/archifit.mjs ../../skills/archifit/scripts/THIRD_PARTY_NOTICES.md bin/ && cp ../../LICENSE ."
+  },
+  "peerDependencies": {
+    "@xyflow/react": "^12.10.0",
+    "clsx": "^2.1.1",
+    "elkjs": "^0.11.1",
+    "lucide-react": ">=0.562.0 <1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^3.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@xyflow/react": {
+      "optional": true
+    },
+    "clsx": {
+      "optional": true
+    },
+    "elkjs": {
+      "optional": true
+    },
+    "lucide-react": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "tailwind-merge": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.1.18",
@@ -58,6 +207,7 @@
     "react-dom": "19.2.3",
     "tailwind-merge": "3.4.0",
     "tailwindcss": "4.1.18",
+    "tsc-alias": "^1.9.12",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
   }

@@ -71,6 +71,3 @@ export function localePath(path: string, locale: Locale): string {
   if (locale === DEFAULT_LOCALE) return path;
   return path === '/' ? `/${locale}` : `/${locale}${path}`;
 }
-
-// 방문자가 직접 고른 언어를 담는 쿠키
-export const LOCALE_COOKIE = 'archifit-locale';

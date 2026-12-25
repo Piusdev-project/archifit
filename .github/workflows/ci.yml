@@ -40,3 +40,5 @@ jobs:
       - name: The committed generator matches the source
         run: git diff --exit-code -- ../../skills
       - run: pnpm test
+      - name: Every import entry point loads in Node
+        run: pnpm build:lib && node check-exports.mjs
