@@ -1,4 +1,6 @@
 import { edgeLabelText } from '../../edges';
+import { boundsOf, rectsIntersect } from '../../geometry';
+import { reasonRect } from '../../layout';
 import { buildDrawing, editDiagram } from '../diagram';
 
 describe('buildDrawing', () => {
@@ -23,6 +25,54 @@ describe('buildDrawing', () => {
     expect(direct.position.y).toBeGreaterThan(top.position.y);
     expect(direct.data.width).toBeGreaterThan(top.data.width!);
     expect(await draw({ data: place })).toEqual(direct);
+  });
+
+  describe('a backward edge', () => {
+    const draw = async (direction: 'DOWN' | 'RIGHT', reason?: string) => {
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: ['a', 'b', 'c', 'd'].map((id) => ({
+            id,
+            part: 'langgraph:llm-call',
+            label: id,
+            description: 'Step',
+            data: { reason },
+          })),
+          edges: [
+            { from: 'a', to: 'b' },
+            { from: 'b', to: 'c' },
+            { from: 'c', to: 'd' },
+            { from: 'd', to: 'b', kind: 'lg-cycle', label: 'retry' },
+          ],
+        },
+        direction
+      );
+      const loop = snapshot.edges.find((e) => e.data.kind === 'lg-cycle')!;
+      return { nodes: snapshot.nodes, loop };
+    };
+
+    it.each([
+      ['RIGHT', ['top', 'bottom']],
+      ['DOWN', ['left', 'right']],
+    ] as const)('draws an arc beside the flow in %s', async (direction, sides) => {
+      const { loop } = await draw(direction);
+      expect(sides).toContain(loop.sourceHandle);
+      expect(loop.targetHandle).toBe(loop.sourceHandle);
+      expect(loop.data.route!.points).toHaveLength(4);
+    });
+
+    it.each(['RIGHT', 'DOWN'] as const)('stays out of reason text in %s', async (direction) => {
+      const { nodes, loop } = await draw(direction, 'Why\nIt checks the answer before it is sent.');
+      const lines = loop.data
+        .route!.points.slice(1)
+        .map((p, i) =>
+          boundsOf([p, loop.data.route!.points[i]!].map((q) => ({ ...q, width: 0, height: 0 })))
+        );
+      for (const node of nodes) {
+        const reason = reasonRect(node)!;
+        expect(lines.filter((line) => rectsIntersect(line, reason))).toEqual([]);
+      }
+    });
   });
 
   it('says where to write a field that would be dropped', async () => {
