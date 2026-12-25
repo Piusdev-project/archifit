@@ -16,8 +16,10 @@ import {
 } from '@/utils/playground/shareLink';
 
 import { renderPage } from './html/render';
+import { findUpdate } from './update';
 
 const SITE = 'https://archifit.io';
+declare const VERSION: string;
 
 const USAGE = `Usage:
   archifit parts [domain]              List domains, or the parts and edge kinds of one domain
@@ -87,7 +89,9 @@ async function main() {
   const [command, target] = positionals;
   if (command === 'parts') return listParts(target ? { domain: target } : {});
   if (command === 'draw' && target && values.out) {
-    return draw(target, values.out, values.lang, !values['no-footer']);
+    const result = await draw(target, values.out, values.lang, !values['no-footer']);
+    const update = await findUpdate(VERSION);
+    return update ? { ...result, update } : result;
   }
   throw new Error(USAGE);
 }

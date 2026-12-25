@@ -7,5 +7,5 @@
     "outDir": "lib"
   },
   "include": ["src"],
-  "exclude": ["src/**/__tests__", "src/html", "src/cli.ts"]
+  "exclude": ["src/**/__tests__", "src/html", "src/cli.ts", "src/update.ts"]
 }

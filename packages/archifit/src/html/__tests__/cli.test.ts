@@ -5,16 +5,20 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { version } from '../../../package.json';
+
 import { decodeDiagram } from '@/utils/playground/shareLink';
 
 const CLI = resolve(import.meta.dirname, '../../../../../skills/archifit/scripts/archifit.mjs');
 const dir = mkdtempSync(join(tmpdir(), 'archifit-'));
+const OFFLINE = { ARCHIFIT_NO_UPDATE_CHECK: '1' };
 
-const run = (args: string[], input?: object) =>
+const run = (args: string[], input?: object, node: string[] = [], env: object = OFFLINE) =>
   JSON.parse(
-    execFileSync('node', [CLI, ...args], {
+    execFileSync('node', [...node, CLI, ...args], {
       input: JSON.stringify(input ?? {}),
       encoding: 'utf8',
+      env: { ...process.env, ...env },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
   );
@@ -78,6 +82,18 @@ describe('archifit command', () => {
     expect(result.link).toBeUndefined();
     expect(existsSync(result.json)).toBe(true);
     expect(html).not.toContain(EDIT.en);
+  });
+
+  it('adds the newer version to the result', () => {
+    const fake = `globalThis.fetch = async () => Response.json({ version: '999.0.0' })`;
+    const { update, link } = run(
+      ['draw', '-', '-o', join(dir, 'update.html')],
+      SMALL,
+      ['--import', `data:text/javascript,${encodeURIComponent(fake)}`],
+      { ARCHIFIT_NO_UPDATE_CHECK: '', HOME: dir, USERPROFILE: dir }
+    );
+    expect(update).toEqual({ installed: version, latest: '999.0.0' });
+    expect(link).toBeDefined();
   });
 
   it.each([

@@ -12,6 +12,8 @@ You need Node.js 20.12 or later. [SKILL.md](https://github.com/Piusdev-project/a
 
 To have Claude Code or Codex draw for you, [install the plugin](https://github.com/Piusdev-project/archifit#install) instead.
 
+At most once a day, `draw` reads the latest version number from GitHub and adds `update` to its output when there is a newer one. Set `ARCHIFIT_NO_UPDATE_CHECK=1` to turn it off.
+
 The link carries the whole diagram, so leave out passwords, keys, and internal addresses.
 
 MIT. Licenses of the bundled packages are in `bin/THIRD_PARTY_NOTICES.md`.

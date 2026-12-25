@@ -32,7 +32,10 @@ const cli = await build({
   format: 'esm',
   target: 'node20',
   jsx: 'automatic',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    VERSION: JSON.stringify(require('./package.json').version),
+  },
   banner: {
     js: "import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);",
   },
