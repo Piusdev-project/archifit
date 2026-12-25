@@ -11,7 +11,9 @@ Korean is allowed only in:
 - The body of a Markdown file whose front matter has `lang: ko`.
 - Values of a `ko:` key in code. They are the product's Korean UI text.
 
-Run `node scripts/check-english.mjs` before you commit. The `english-gate` check runs it on files, commit messages, and the text of issues and pull requests.
+Run `node scripts/check-english.mjs` before you commit. The `english-gate` check runs it on files, commit messages, and pull request text, and `main` requires it to pass. `english-discussion` runs it on issues, reviews, and comments by maintainers.
+
+Visitors may open issues and comment in any language. Never ask them to rewrite. Reply in English, and start with a short English summary of what they wrote.
 
 ## Public repository
 

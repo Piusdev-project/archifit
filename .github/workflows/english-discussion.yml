@@ -1,0 +1,42 @@
+name: english-discussion
+
+# Kept apart from english-gate: a run skipped here must not replace that required check.
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+  pull_request_review:
+    types: [submitted, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: english-discussion
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      AUTHOR: ${{ (github.event.comment || github.event.review || github.event.issue).user.login }}
+      TITLE: ${{ github.event_name == 'issues' && github.event.issue.title || '' }}
+      TEXT: ${{ (github.event.comment || github.event.review || github.event.issue).body }}
+    steps:
+      # Visitors may write in any language. author_association hides private organization members,
+      # so this asks for the author's permission instead.
+      - id: author
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$AUTHOR/permission" --jq .permission || echo none)
+          echo "$AUTHOR: $role"
+          echo "role=$role" >> "$GITHUB_OUTPUT"
+      - if: ${{ contains(fromJSON('["admin", "write"]'), steps.author.outputs.role) }}
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - if: ${{ contains(fromJSON('["admin", "write"]'), steps.author.outputs.role) }}
+        run: node scripts/check-english.mjs --env TITLE TEXT
