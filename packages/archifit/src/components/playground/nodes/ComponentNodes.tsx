@@ -65,7 +65,9 @@ export function ComponentNode({
       <SideHandles />
       <ComponentGlyph />
       <span className="text-xs text-muted-foreground">«component»</span>
-      <span className="max-w-full truncate text-sm font-semibold">{data.label}</span>
+      <span data-node-label className="max-w-full truncate text-sm font-semibold">
+        {data.label}
+      </span>
       {data.ports.map((side) => (
         <span
           key={side}
@@ -130,6 +132,7 @@ export function InterfaceNode({
         )}
       </svg>
       <span
+        data-node-label
         className={cn(
           'absolute left-1/2 -translate-x-1/2 text-xs font-semibold whitespace-nowrap text-foreground',
           attached === 'bottom' ? 'bottom-full mb-1' : 'top-full mt-1'

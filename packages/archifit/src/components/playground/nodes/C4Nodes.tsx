@@ -81,7 +81,7 @@ export function C4ElementNode({
           data.c4Kind === 'c4-person' && 'pt-3'
         )}
       >
-        <span className="max-w-full truncate text-sm font-semibold text-foreground">
+        <span data-node-label className="max-w-full truncate text-sm font-semibold text-foreground">
           {data.label}
         </span>
         <span className="max-w-full truncate text-[11px] text-muted-foreground">
@@ -117,7 +117,9 @@ export function C4BoundaryNode({
     >
       <SideHandles />
       <div className="pointer-events-auto flex items-baseline gap-2 px-3 pt-2">
-        <span className="truncate text-sm font-semibold text-foreground">{data.label}</span>
+        <span data-node-label className="truncate text-sm font-semibold text-foreground">
+          {data.label}
+        </span>
         <span className="shrink-0 text-[11px] text-muted-foreground">
           {c4TypeLine(data.boundary)}
         </span>

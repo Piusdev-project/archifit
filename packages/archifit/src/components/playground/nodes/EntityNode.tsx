@@ -38,7 +38,9 @@ export function EntityNode({ data, selected }: NodeProps<Node<EntityNodeData, 'e
         style={{ height: ENTITY_HEADER }}
         className={cn('flex shrink-0 items-center justify-center border-b bg-muted px-3', rule)}
       >
-        <span className="truncate text-sm font-semibold text-foreground">{data.label}</span>
+        <span data-node-label className="truncate text-sm font-semibold text-foreground">
+          {data.label}
+        </span>
       </div>
       <Columns columns={keys} className={cn('border-b', rule)} />
       <Columns columns={rest} className="flex-1" />
