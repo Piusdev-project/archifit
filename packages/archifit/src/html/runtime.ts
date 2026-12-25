@@ -2,7 +2,7 @@
 
 import { getViewportForBounds } from '@xyflow/system';
 import { select } from 'd3-selection';
-import { zoom, zoomIdentity, type D3ZoomEvent } from 'd3-zoom';
+import { zoom, zoomIdentity, zoomTransform, type D3ZoomEvent } from 'd3-zoom';
 import 'd3-transition';
 
 import type { HighlightTarget } from '@/utils/playground/highlight';
@@ -11,6 +11,8 @@ import { DATA_ID, type PageData } from './pageData';
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 2;
+// The React Flow default for panOnScrollSpeed.
+const PAN_SPEED = 0.5;
 
 const $ = <T extends Element = HTMLElement>(selector: string) =>
   document.querySelector<T & HTMLElement>(selector)!;
@@ -29,11 +31,30 @@ let moved = false;
 const surface = select(canvas);
 const zoomer = zoom<HTMLElement, unknown>()
   .scaleExtent([MIN_ZOOM, MAX_ZOOM])
+  .filter((e: MouseEvent) =>
+    e.type === 'wheel' ? e.ctrlKey || e.metaKey : !e.ctrlKey && !e.button
+  )
   .on('zoom', ({ transform, sourceEvent }: D3ZoomEvent<HTMLElement, unknown>) => {
     if (sourceEvent) moved = true;
     viewport.style.transform = `translate(${transform.x}px,${transform.y}px) scale(${transform.k})`;
   });
 surface.call(zoomer);
+
+// Same as the ArchiFit canvas: scrolling pans, pinching (sent with ctrlKey) and Cmd/Ctrl + scrolling zoom.
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const speed = (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 20 : 1) * PAN_SPEED;
+    // Shift + wheel can arrive as deltaY outside macOS.
+    const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+    const { k } = zoomTransform(canvas);
+    moved = true;
+    surface.call(zoomer.translateBy, (-dx * speed) / k, (-dy * speed) / k);
+  },
+  { passive: false }
+);
 
 const moving = () => surface.transition().duration(still.matches ? 0 : 300);
 
