@@ -10,8 +10,8 @@ import type {
 } from '@/types/playground';
 
 import { barSize } from './activity';
-import { arcBackEdges } from './backEdges';
-import { edgeLabelSize } from './edgePath';
+import { arcBackEdges, crossingCount } from './backEdges';
+import { edgeLabelSize, SELF_LOOP } from './edgePath';
 import { EDGE_META, edgeLabelText } from './edges';
 import {
   boundsOf,
@@ -166,6 +166,36 @@ const LABEL_PLACEMENT: Record<ReasonSide, string> = {
   right: 'OUTSIDE V_TOP H_RIGHT H_PRIORITY',
 };
 
+const LOOP_PLACEMENT: Record<NodeSide, string> = {
+  top: 'OUTSIDE V_TOP H_CENTER',
+  bottom: 'OUTSIDE V_BOTTOM H_CENTER',
+  left: 'OUTSIDE V_CENTER H_LEFT',
+  right: 'OUTSIDE V_CENTER H_RIGHT',
+};
+
+const loopSide = (e: GraphEdge) => (e.sourceHandle ?? 'bottom') as NodeSide;
+
+// Size of a self-loop with its label
+function loopSize(e: GraphEdge): { width: number; height: number } {
+  const { width, height } = edgeLabelSize(edgeLabelText(e.data) ?? '');
+  const upright = loopSide(e) === 'top' || loopSide(e) === 'bottom';
+  return upright ? { width, height: height + SELF_LOOP } : { width: width + SELF_LOOP, height };
+}
+
+// Area beside the node that a self-loop and its label take
+export function loopRect(e: GraphEdge, node: Rect): Rect {
+  const size = loopSize(e);
+  const side = loopSide(e);
+  const middle = {
+    x: node.x + (node.width - size.width) / 2,
+    y: node.y + (node.height - size.height) / 2,
+  };
+  if (side === 'top') return { ...size, ...middle, y: node.y - size.height };
+  if (side === 'bottom') return { ...size, ...middle, y: node.y + node.height };
+  if (side === 'left') return { ...size, ...middle, x: node.x - size.width };
+  return { ...size, ...middle, x: node.x + node.width };
+}
+
 // Node data that layout changes: holder size, reason side, Fork/Join bar orientation.
 export interface NodePatch {
   width?: number;
@@ -309,7 +339,14 @@ function reasonLabels(part: Part, side: ReasonSide): ElkLabel[] | undefined {
   ];
 }
 
-function layeredOptions(direction: Direction): Record<string, string> {
+// Canvas area of a common laptop screen
+const SCREEN = { width: 1200, height: 700 };
+// Below this zoom, node text is too small to read once the drawing fits the screen.
+const READABLE_ZOOM = 0.5;
+// Wrapped lines take longer to follow, so wrapping has to enlarge the drawing at least this much.
+const WRAP_GAIN = 1.2;
+
+function layeredOptions(direction: Direction, wrap = false): Record<string, string> {
   return {
     'elk.algorithm': 'layered',
     'elk.direction': direction,
@@ -321,6 +358,12 @@ function layeredOptions(direction: Direction): Record<string, string> {
     'elk.layered.crossingMinimization.semiInteractive': 'true',
     // Backward edges also leave the out side, loop back to the in side, and avoid forward ones.
     'elk.layered.feedbackEdges': 'true',
+    ...(wrap && {
+      'elk.layered.wrapping.strategy': 'MULTI_EDGE',
+      // The default way of moving cuts to a legal spot crashes on some nested graphs.
+      'elk.layered.wrapping.validify.strategy': 'LOOK_BACK',
+      'elk.aspectRatio': String(SCREEN.width / SCREEN.height),
+    }),
   };
 }
 
@@ -677,6 +720,38 @@ export async function autoLayout(
   frames: ReadonlyArray<FrameNode>,
   options: LayoutOptions
 ): Promise<LayoutResult> {
+  const first = await layoutOnce(nodes, edges, frames, options);
+  if (first.zoom >= READABLE_ZOOM) return first.result;
+
+  // Too small to read: drop the empty space that holders keep from their old size, then wrap.
+  const tight = { ...options, minSizes: options.minSizes ?? new Map() };
+  const shrunk = options.minSizes ? first : await layoutOnce(nodes, edges, frames, tight);
+  if (shrunk.zoom >= READABLE_ZOOM) return shrunk.result;
+
+  // ELK's wrapping can throw on nested graphs. The unwrapped drawing is still correct then.
+  const wrapped = await layoutOnce(nodes, edges, frames, tight, true).catch(() => null);
+  const lines = ({ result }: Laid) => Object.values(result.routes).map((r) => r.points);
+  const better =
+    wrapped &&
+    wrapped.zoom >= shrunk.zoom * WRAP_GAIN &&
+    lines(wrapped).length >= lines(shrunk).length &&
+    crossingCount(lines(wrapped)) <= crossingCount(lines(shrunk));
+  return (better ? wrapped : shrunk).result;
+}
+
+interface Laid {
+  result: LayoutResult;
+  // Zoom at which the whole drawing fits the screen
+  zoom: number;
+}
+
+async function layoutOnce(
+  nodes: ReadonlyArray<GraphNode>,
+  edges: ReadonlyArray<GraphEdge>,
+  frames: ReadonlyArray<FrameNode>,
+  options: LayoutOptions,
+  wrap = false
+): Promise<Laid> {
   // The legend explains from outside the graph, so it stays where the user put it.
   nodes = nodes.filter((n) => n.type !== 'legend');
   const { direction } = options;
@@ -689,7 +764,7 @@ export async function autoLayout(
   );
   const diagramOf = new Map(diagrams.flatMap((d, i) => d.map((n) => [n.id, i])));
   const { boxes, parentOf, boxOf } = buildBoxes(nodes, frames, sequence, diagramOf, direction);
-  const layered = layeredOptions(direction);
+  const layered = layeredOptions(direction, wrap);
 
   // Passes each edge's EDGE_META.weight as ELK priority. Sequence and pool edges also use node ids.
   // Labels are passed as center labels so they get room between layers.
@@ -726,6 +801,17 @@ export async function autoLayout(
     pools.set(box.id, laid);
   }
 
+  // A wrapped line can pass right beside a node, so its self-loops need their own room.
+  const loopLabels = (id: string): ElkLabel[] =>
+    edges
+      .filter((e) => e.source === id && e.target === id)
+      .map((e) => ({
+        id: `${e.id}:loop`,
+        text: 'loop',
+        ...loopSize(e),
+        layoutOptions: { 'elk.nodeLabels.placement': LOOP_PLACEMENT[loopSide(e)] },
+      }));
+
   const childrenOf = (parent: string | null) => boxes.filter((b) => parentOf.get(b.id) === parent);
   const toElk = (box: LayoutBox): ElkNode => {
     switch (box.kind) {
@@ -742,10 +828,15 @@ export async function autoLayout(
           labels: reasonLabels(box, sides.reason),
           // Holders only grow to fit, never below the size the user set.
           layoutOptions: {
-            ...layered,
+            // Only the outermost flow wraps. Folding the inside of a part too makes it hard to follow.
+            ...(parentOf.get(box.id) === null ? layered : layeredOptions(direction)),
             'elk.padding': PADDING[box.kind],
             'elk.nodeSize.constraints': 'MINIMUM_SIZE',
-            'elk.nodeSize.minimum': `(${min.width}, ${min.height})`,
+            // With INCLUDE_CHILDREN, ELK reads this pair the other way round in a DOWN layout.
+            'elk.nodeSize.minimum':
+              direction === 'DOWN'
+                ? `(${min.height}, ${min.width})`
+                : `(${min.width}, ${min.height})`,
           },
         };
       }
@@ -754,7 +845,7 @@ export async function autoLayout(
           id: box.id,
           width: box.rect.width,
           height: box.rect.height,
-          labels: reasonLabels(box, sides.reason),
+          labels: [...(reasonLabels(box, sides.reason) ?? []), ...(wrap ? loopLabels(box.id) : [])],
         };
       case 'sequence':
       case 'pool':
@@ -929,11 +1020,20 @@ export async function autoLayout(
       blocked: [
         ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
         ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
+        ...edges
+          .filter((e) => e.source === e.target && !EDGE_META[e.data.kind].sequence)
+          .map((e) => loopRect(e, rectOf.get(e.source)!)),
         ...frameRects.map((r) => ({ ...r, y: r.y - FRAME_TITLE, height: FRAME_TITLE })),
         ...holderRects.map((r) => ({ ...r, height: HEAD })),
       ],
       holders: [...frameRects, ...holderRects],
     }
   );
-  return result;
+
+  const size = boundsOf([
+    ...movedNodes.map(getNodeRect),
+    ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
+    ...frameRects,
+  ]);
+  return { result, zoom: Math.min(SCREEN.width / size.width, SCREEN.height / size.height) };
 }

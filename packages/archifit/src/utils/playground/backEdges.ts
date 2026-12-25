@@ -56,6 +56,9 @@ function crossings(points: Point[], others: Point[][]): number {
   );
 }
 
+export const crossingCount = (lines: Point[][]): number =>
+  lines.reduce((sum, line, i) => sum + crossings(line, lines.slice(i + 1)), 0);
+
 export function labelRect({ label }: EdgeRoute, text: string): Rect | null {
   if (!label) return null;
   const { width, height } = edgeLabelSize(text);
