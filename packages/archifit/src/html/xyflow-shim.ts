@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 
-// 빌드에서 '@xyflow/react' 대신 들어간다. 'xyflow-original' 이 진짜 패키지다.
+// Replaces '@xyflow/react' at build time. 'xyflow-original' is the real package.
 export * from 'xyflow-original';
 
-// 서버 렌더링에는 portal 을 붙일 곳이 없어 선 라벨이 사라진다. 모아 두었다가 따로 렌더한다.
+// Server rendering has no portal target, so edge labels vanish. Collect and render them separately.
 const labels: ReactNode[] = [];
 
 export function EdgeLabelRenderer({ children }: { children: ReactNode }) {

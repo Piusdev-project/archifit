@@ -1,4 +1,4 @@
-// 카탈로그 부품으로 노드를 만든다. 캔버스와 AI 그리기가 함께 쓴다.
+// Builds a node from a catalog part. Used by both the canvas and AI drawing.
 
 import type { CatalogItem, GraphEdge, GraphNode, NodeData } from '@/types/playground';
 
@@ -6,7 +6,7 @@ import { DEFAULT_ROWS, lifelineAnchor, type LifelineNode } from './sequence';
 import { emptyActivities } from './stateMachine';
 import { emptyMembers } from './uml';
 
-// jsdom / node 환경 모두에서 안전한 uuid 생성기.
+// uuid generator safe in both jsdom and node.
 export function uuid(): string {
   const cryptoRef = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   if (cryptoRef?.randomUUID) {
@@ -15,7 +15,7 @@ export function uuid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-// 카탈로그 shape 가 노드 모양(type)과 그 모양에만 있는 데이터를 정한다.
+// The catalog shape sets the node shape (type) and the data only that shape has.
 export function buildNode(
   item: CatalogItem,
   id: string,

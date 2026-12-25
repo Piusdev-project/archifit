@@ -1,8 +1,8 @@
 'use client';
 
-// LangGraph · Backend · Infra(AWS/GCP/Azure) 공용 도메인 노드.
-// catalogId 로 CatalogItem 을 조회해 아이콘과 라벨을 결정하고,
-// 도메인 톤(primary/accent/creative/muted) 으로 테두리와 강조 색을 분기한다.
+// Domain node shared by LangGraph, Backend, and Infra (AWS/GCP/Azure).
+// Looks up the CatalogItem by catalogId for the icon and label, and
+// picks border and accent colors by domain tone (primary/accent/creative/muted).
 
 import { useMemo } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
@@ -16,15 +16,15 @@ import type { Domain, NodeData } from '@/types/playground';
 import { CATALOG_ICONS } from './catalogIcons';
 import { NodeReason } from './NodeReason';
 
-// React Flow Node 타입 별칭 — 'domain' 타입의 노드는 NodeData 를 data 로 가진다.
+// React Flow Node type alias: a 'domain' node carries NodeData as data.
 type DomainNodeType = Node<NodeData, 'domain'>;
 
-// 도메인 별 스타일 묶음. 판과 먹선은 공통이고 위쪽 띠와 아이콘이 분야를 말한다.
+// Per-domain style sets. Plate and ink lines are shared; the top band and icon show the field.
 interface DomainStyleSpec {
   container: string;
   band: string;
   icon: string;
-  // 판단이 일어나는 자리: 라이트는 먹, 다크는 분야 색으로 채운다.
+  // Where decisions happen: filled with ink in light, the field color in dark.
   fill: string;
 }
 
@@ -65,32 +65,32 @@ function getDomainStyle(domain: Domain): DomainStyleSpec {
   }
 }
 
-// 칩 공통 모양. 색은 띠가 맡으므로 칩은 중립으로 둔다.
+// Common chip shape. The band carries color, so chips stay neutral.
 const CHIP = 'rounded-sm border border-border px-1.5 text-xs leading-4 text-foreground';
 
 export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
-  // 카탈로그 조회는 catalogId 가 바뀌지 않는 한 한 번만.
+  // Looks up the catalog only when catalogId changes.
   const catalogItem = useMemo(() => getCatalogItem(data.catalogId), [data.catalogId]);
 
-  // 도메인은 NodeData 에 명시되어 있어 카탈로그 누락 시에도 색 분기는 안전.
+  // domain is set on NodeData, so color selection is safe even without a catalog entry.
   const style = getDomainStyle(data.domain);
 
-  // 아이콘은 카탈로그 메타에서 가져오고, 누락 시 경고 아이콘으로 fallback.
+  // The icon comes from catalog metadata, falling back to a warning icon.
   const Icon = catalogItem ? (CATALOG_ICONS[catalogItem.icon] ?? Box) : AlertTriangle;
 
-  // 카탈로그 누락 시 fallback 스타일(경고 톤).
+  // Fallback style (warning tone) when the catalog entry is missing.
   const isMissing = !catalogItem;
   const containerClass = isMissing ? 'border-destructive' : style.container;
   const filled = data.emphasis === true && !isMissing;
   const iconClass = isMissing ? 'text-destructive' : filled ? 'text-background' : style.icon;
 
-  // 노드 표현 축: 구조(structural) 노드는 설명이 없을 때만 캡슐로, 그 외는 카드로 렌더.
+  // Node form: a structural node is a capsule only without a description; all others are cards.
   const capsule = capsuleSize(data.catalogId, data.description);
 
-  // 컴파일된 서브그래프는 점선 테두리로 구분한다.
+  // A compiled subgraph has a dashed border.
   const isSubgraph = catalogItem?.id === 'langgraph:subgraph';
 
-  // 구조 노드는 캡슐 단일 행이므로 핸들만 공통으로 렌더하고 칩은 생략.
+  // A structural node is a single-row capsule: render only the shared handles, no chips.
   if (capsule) {
     return (
       <div
@@ -101,11 +101,11 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
           'flex items-center gap-2',
           containerClass,
           isSubgraph && 'border-dashed',
-          // Figma 스타일 — 점선 outline + offset 으로 선택 marquee 느낌.
+          // Figma style: dashed outline + offset, like a selection marquee.
           selected && 'outline outline-dashed outline-offset-4 outline-ring'
         )}
       >
-        {/* 사방 4 핸들 — 캡슐 노드도 동일하게 4 면 연결을 허용. */}
+        {/* 4 handles, one per side: capsule nodes connect on all four sides too. */}
         <Handle id="top" type="source" position={Position.Top} />
         <Handle id="right" type="source" position={Position.Right} />
         <Handle id="bottom" type="source" position={Position.Bottom} />
@@ -128,29 +128,29 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
     );
   }
 
-  // Backend 도메인의 framework 칩 (generic 은 표시하지 않음).
+  // framework chip for the Backend domain (generic is hidden).
   const showFrameworkChip =
     data.domain === 'backend' && data.framework && data.framework !== 'generic';
 
-  // Infra 도메인의 provider 칩 (generic 은 표시하지 않음).
+  // provider chip for the Infra domain (generic is hidden).
   const isInfra =
     data.domain === 'infra-aws' || data.domain === 'infra-gcp' || data.domain === 'infra-azure';
   const showProviderChip = isInfra && data.provider && data.provider !== 'generic';
 
-  // variant 칩 — 카탈로그에 variants 가 정의되어 있고 노드가 특정 variant 를 가지고 있을 때만 노출.
+  // variant chip: shown only when the catalog defines variants and the node has one.
   const showVariantChip = Boolean(
     data.variant && catalogItem?.variants && catalogItem.variants.length > 0
   );
-  // variant value → label 매핑 (없으면 value 그대로 노출).
+  // Maps variant value → label (shows the value if none).
   const variantLabel =
     catalogItem?.variants?.find((v) => v.value === data.variant)?.label ?? data.variant;
 
-  // LLM 모델 티어 칩 — small/medium/large → S/M/L 한 글자 칩.
+  // LLM model tier chip: small/medium/large → one letter S/M/L.
   const modelTier = data.llm?.modelTier;
   const tierLetter =
     modelTier === 'small' ? 'S' : modelTier === 'medium' ? 'M' : modelTier === 'large' ? 'L' : null;
 
-  // 실제 LLM 사용 여부 — 노드의 명시값이 우선, 없으면 카탈로그 기본값으로 폴백.
+  // Whether it uses an LLM: the node's explicit value wins, else the catalog default.
   const effectiveUsesLLM = data.usesLLM ?? catalogItem?.usesLLMByDefault ?? false;
 
   return (
@@ -161,21 +161,21 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
         filled ? style.fill : 'bg-card',
         containerClass,
         isSubgraph && 'border-dashed',
-        // Figma 스타일 — 점선 outline + offset 으로 선택 marquee 느낌. ring 보다
-        // 노드 본체와 분리되어 "지금 이걸 선택했다" 가 한눈에 보인다.
+        // Figma style: dashed outline + offset, like a selection marquee. Set apart from
+        // the node body more than a ring, so "this one is selected" reads at a glance.
         selected && 'outline outline-dashed outline-offset-4 outline-ring'
       )}
     >
-      {/* 사방 4 핸들 — 모두 type='source'. connectionMode='loose' 가 type 제약을 무시하므로
-          어디서든 드래그를 시작할 수 있고, 어느 핸들에든 드롭할 수 있다.
-          핸들이 위치별로 1 개씩이라 closest-handle 알고리즘이 항상 정확한 위치를 선택한다. */}
+      {/* 4 handles, one per side, all type='source'. connectionMode='loose' ignores type,
+          so a drag can start from any handle and drop on any handle.
+          With one handle per side, the closest-handle algorithm always picks the right spot. */}
       <Handle id="top" type="source" position={Position.Top} />
       <Handle id="right" type="source" position={Position.Right} />
       <Handle id="bottom" type="source" position={Position.Bottom} />
       <Handle id="left" type="source" position={Position.Left} />
 
-      {/* LLM 사용 표식 — 우상단 sparkle 마커로 "이 노드는 LLM 을 호출한다" 를 한눈에 표시.
-          streamable 인 경우 sparkle 옆에 작은 Radio 아이콘을 덧붙여 "스트리밍 응답을 낸다" 를 표시. */}
+      {/* LLM mark: a top-right sparkle shows at a glance that "this node calls an LLM".
+          If streamable, a small Radio icon next to it shows "it streams its response". */}
       {effectiveUsesLLM && (
         <div className="absolute top-2 right-1.5 flex items-center gap-0.5">
           <Sparkles size={12} className={iconClass} />
@@ -188,7 +188,7 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
         className={cn('absolute inset-x-0 top-0 h-1', isMissing ? 'bg-destructive' : style.band)}
       />
 
-      {/* 아이콘 + 라벨 한 줄. */}
+      {/* Icon + label on one row. */}
       <div className="flex items-center gap-2">
         <Icon size={16} className={cn('shrink-0', iconClass)} />
         <span
@@ -201,7 +201,7 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
         </span>
       </div>
 
-      {/* 설명이 있으면 둘째 줄은 설명 하나로 끝낸다. 칩의 값은 속성 패널에서 본다. */}
+      {/* With a description, line two is only that. Chip values are in the property panel. */}
       {data.description && (
         <span
           className={cn(
@@ -213,7 +213,7 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
         </span>
       )}
 
-      {/* framework / provider / variant / tier 칩 묶음: 도메인별로 조건부 노출. */}
+      {/* framework / provider / variant / tier chips: shown conditionally per domain. */}
       {!data.description &&
         (showFrameworkChip || showProviderChip || showVariantChip || tierLetter) && (
           <div className="flex items-center gap-1 flex-wrap">

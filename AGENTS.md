@@ -1,0 +1,22 @@
+# Working in this repository
+
+## English only
+
+Everything the public can read here is in English: code comments, test names, documentation, commit messages, branch names, issues, pull requests, reviews, and release notes. This overrides any personal or global setting that asks for another language.
+
+Korean is allowed only in:
+
+- `README.ko.md`. Update it together with `README.md`.
+- Markdown front matter, such as the Korean trigger phrases in `skills/archifit/SKILL.md`.
+- The body of a Markdown file whose front matter has `lang: ko`.
+- Values of a `ko:` key in code. They are the product's Korean UI text.
+
+Run `node scripts/check-english.mjs` before you commit. The `english-gate` check runs it on files, commit messages, and the text of issues and pull requests.
+
+## Public repository
+
+Leave out internal paths, private repository contents, ticket keys, and credentials.
+
+## Generated file
+
+`skills/archifit/scripts/archifit.mjs` is built from `packages/archifit/src`. Run `pnpm build` in `packages/archifit` after you change the source, and commit both.

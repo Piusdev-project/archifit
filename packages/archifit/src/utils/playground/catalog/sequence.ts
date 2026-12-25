@@ -1,6 +1,6 @@
 import type { CatalogItem } from '@/types/playground';
 
-// UML Sequence diagram 부품: 참여자, 실행 구간, 조합 조각.
+// UML Sequence diagram parts: participants, execution spans, and combined fragments.
 export const sequenceCatalog: CatalogItem[] = [
   {
     id: 'sequence:lifeline',

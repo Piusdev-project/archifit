@@ -1,6 +1,6 @@
 import type { CatalogItem } from '@/types/playground';
 
-// UML Deployment diagram 부품: 실행 자원인 Node, 그 안의 Execution environment, 배포되는 Artifact.
+// UML Deployment diagram parts: Node (runtime resource), its Execution environment, and Artifact.
 export const deploymentCatalog: CatalogItem[] = [
   {
     id: 'deployment:node',

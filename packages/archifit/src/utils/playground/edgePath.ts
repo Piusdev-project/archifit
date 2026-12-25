@@ -1,20 +1,21 @@
-// 시퀀스 메시지가 아닌 연결선의 경로. SemanticEdge 가 그리고, 테스트가 같은 경로로 겹침을 잰다.
+// Path of edges other than sequence messages. SemanticEdge draws it; tests measure overlap with it.
 
 import { getSmoothStepPath, Position, type XYPosition } from '@xyflow/system';
 
 import type { EdgeRoute, NodeSide } from '@/types/playground';
 
-// 꺾이는 모서리의 둥글기. 홈의 참조 설계 그림과 같은 값.
+// Rounding of bent corners. Same value as the reference design diagram on the home page.
 const CORNER = 8;
-// 같은 면끼리 잇는 선(cycle)이 바깥으로 돌아가는 거리. 프리셋 프레임 padding(40px) 안에 들어온다.
+// How far a same-side line (cycle) loops outward. Fits inside the preset frame padding (40px).
 const DETOUR = 26;
-// React Flow 는 핸들 바깥 끝을 좌표로 준다. 핸들이 평소에 숨어 있으므로 노드 테두리까지 당긴다.
+// React Flow gives the handle's outer end. Handles are usually hidden, so pull to the node border.
 const HANDLE_INSET = 4;
 
 export const SELF_LOOP = 36;
 const SELF_SPREAD = 14;
 
-// 연결선 라벨 상자(text-xs·font-semibold, px-1.5·py-0.5, 테두리 1px). 실제 렌더보다 작게 잡지 않는다.
+// Edge label box (text-xs·font-semibold, px-1.5·py-0.5, 1px border). Never smaller than the real
+// render.
 const LABEL_PX = 12;
 const LABEL_LINE = 16;
 const LABEL_PAD_X = 6;
@@ -38,8 +39,8 @@ const OUTWARD: Record<Position, [number, number]> = {
   [Position.Left]: [-1, 0],
 };
 
-// 라벨 상자에서 (labelX, labelY) 에 놓이는 점, 상자 크기에 대한 비율. 바깥으로 돌아가는 선(self-transition,
-// 같은 면끼리 잇는 선)은 라벨을 선 바깥에 붙여 노드 사이로 들이밀지 않는다.
+// Point of the label box placed at (labelX, labelY), as a ratio of box size. Lines looping outward
+// (self-transition, same-side) keep the label outside the line, not pushed between nodes.
 const CENTER: XYPosition = { x: 0.5, y: 0.5 };
 const OUTSIDE_ANCHOR: Record<Position, XYPosition> = {
   [Position.Top]: { x: 0.5, y: 1 },
@@ -55,7 +56,7 @@ export function toBorder(x: number, y: number, side: Position): [number, number]
   return [x, y - HANDLE_INSET];
 }
 
-// 같은 State 로 돌아오는 transition. 한 면에서 바깥으로 나갔다가 같은 면으로 들어온다.
+// Transition back to the same State. Leaves one side outward and returns to the same side.
 function getSelfLoopPath(x: number, y: number, side: Position): [string, number, number] {
   const [nx, ny] = OUTWARD[side];
   const [tx, ty] = [-ny * SELF_SPREAD, nx * SELF_SPREAD];
@@ -64,8 +65,8 @@ function getSelfLoopPath(x: number, y: number, side: Position): [string, number,
   return [path, x + ox + nx * 4, y + oy + ny * 4];
 }
 
-// source·target 이 같은 면을 쓰면 두 끝 중 더 바깥쪽을 기준으로 돌아가야
-// 사이에 있는 노드를 가로지르지 않는다.
+// When source·target use the same side, loop around from the outer of the two ends
+// so the line does not cross nodes between them.
 function getDetourPath(p: {
   sourceX: number;
   sourceY: number;
@@ -92,8 +93,9 @@ function getDetourPath(p: {
   return [path, x, (sy + ty) / 2];
 }
 
-// 자동 정렬이 잡은 직각 경로. 노드의 실제 크기가 정렬 때 잡은 크기와 조금 달라도 선이 테두리에서
-// 시작하고 끝나도록, 양 끝의 흐름 축 좌표만 지금 손잡이 자리에 맞춘다.
+// Orthogonal path from auto layout. So the line still starts and ends on the border when node size
+// differs slightly from layout, only the flow-axis coordinate of each end is fit to the current
+// handle.
 function getRoutedPath(
   { points: route, label }: RoutedPoints,
   source: XYPosition,
@@ -137,7 +139,7 @@ function getRoutedPath(
     };
   }
 
-  // 라벨은 경로 길이의 가운데에 둔다.
+  // The label sits at the middle of the path length.
   const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
   let half = lengths.reduce((sum, l) => sum + l, 0) / 2;
   let i = 0;
@@ -159,7 +161,7 @@ export interface RoutedPoints {
   label?: XYPosition & { side?: NodeSide };
 }
 
-// 정렬 뒤 양 끝 노드가 같은 만큼 움직였으면 그만큼 옮긴 경로와 라벨 자리, 따로 움직였으면 null.
+// If both nodes moved by the same amount after layout, the shifted path and label spot, else null.
 export function routePoints(
   route: EdgeRoute | undefined,
   source: XYPosition | undefined,
@@ -176,7 +178,8 @@ export function routePoints(
   };
 }
 
-// 경로, 라벨 자리와 그 점이 놓이는 라벨 상자 안 비율, 선이 실제로 닿는 양 끝. 좌표는 노드 테두리 위의 연결점이다.
+// Path, label spot, its ratio inside the label box, and the line's real ends. Ends are on node
+// borders.
 export interface EdgePath {
   path: string;
   labelX: number;

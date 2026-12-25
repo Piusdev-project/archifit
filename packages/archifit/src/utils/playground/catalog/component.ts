@@ -1,7 +1,7 @@
 import type { CatalogItem } from '@/types/playground';
 
-// UML Component diagram 부품: 교체 가능한 단위인 Component 와 그것이 내놓고 쓰는 interface.
-// Port 는 Component 경계에 붙으므로 Component 속성에서 면마다 켠다.
+// UML Component diagram parts: Component (replaceable unit) and interfaces it provides and uses.
+// A Port sits on the Component boundary, so it is turned on per side in Component properties.
 export const componentCatalog: CatalogItem[] = [
   {
     id: 'component:component',

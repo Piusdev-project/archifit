@@ -1,6 +1,6 @@
 import type { CatalogItem } from '@/types/playground';
 
-// ERD(Crow's foot 표기) 부품. 관계와 그 끝의 개수는 연결선이 맡는다.
+// ERD (Crow's foot notation) parts. Edges carry the relationships and their end cardinality.
 export const erdCatalog: CatalogItem[] = [
   {
     id: 'erd:entity',

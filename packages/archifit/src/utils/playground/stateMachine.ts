@@ -1,4 +1,5 @@
-// State Machine diagram 의 크기와 표기. 노드 컴포넌트, 기하 계산, 참조 설계 배치가 같은 값을 쓴다.
+// Sizes and notation for State Machine diagrams. Node components, geometry, and reference design
+// layout use the same values.
 
 import type {
   GraphNode,
@@ -33,7 +34,7 @@ export type ActivityKey = (typeof ACTIVITY_KEYS)[number];
 
 const PSEUDO_KINDS = Object.keys(PSEUDO_SIZE) as PseudoStateKind[];
 
-// 원 안에 적는 글자. 얕은 history 는 H, 깊은 history 는 H* 다.
+// Text inside the circle. H for shallow history, H* for deep history.
 export const HISTORY_MARK: Partial<Record<PseudoStateKind, string>> = {
   'shallow-history': 'H',
   'deep-history': 'H*',
@@ -45,7 +46,7 @@ export function isStateMachineNode(node: GraphNode): node is StateMachineNode {
   return node.type === 'sm-state' || node.type === 'sm-pseudo' || node.type === 'sm-composite';
 }
 
-// 자기 자신으로 돌아오는 transition 을 받을 수 있는 노드. Initial · Choice · Final 은 머무르는 상태가 아니라 제외한다.
+// Nodes that accept a self transition. Initial, Choice, and Final are not resting states.
 export function acceptsSelfTransition(node: GraphNode): boolean {
   return node.type === 'sm-state' || node.type === 'sm-composite';
 }
@@ -62,7 +63,7 @@ export function formatInternalTransition(t: InternalTransition): string {
   return formatEdgeLabel(t, EDGE_META['sm-transition'].labelFields!);
 }
 
-// 상태 상자 아래 칸에 적는 줄. entry · do · exit 다음에 internal transition 을 적는다.
+// Lines in the lower compartment: entry, do, exit, then internal transitions.
 export function activityLines(a: StateActivities): string[] {
   return [
     ...ACTIVITY_KEYS.filter((key) => a[key] !== '').map((key) => `${key} / ${a[key]}`),
@@ -77,7 +78,7 @@ export function stateHeight(a: StateActivities): number {
     : STATE_HEADER + 1 + rows * ACTIVITY_ROW + ACTIVITY_PADDING_Y * 2;
 }
 
-// orthogonal state 의 영역 구분선 높이. 이름 칸 아래를 regions 개로 똑같이 나눈다.
+// Region divider heights in an orthogonal state. Splits below the name into regions equal parts.
 export function regionDividers(height: number, regions: number): number[] {
   const step = (height - COMPOSITE_HEADER) / regions;
   return Array.from({ length: regions - 1 }, (_, i) => COMPOSITE_HEADER + step * (i + 1));
@@ -101,7 +102,7 @@ const isInternalTransition = (t: unknown): t is InternalTransition => {
   return typeof r.event === 'string' && typeof r.guard === 'string' && typeof r.action === 'string';
 };
 
-// internal 이 없는 옛 파일은 빈 목록으로 연다.
+// Old files without internal open with an empty list.
 export function parseActivities(raw: unknown, id: string): StateActivities {
   const {
     entry,

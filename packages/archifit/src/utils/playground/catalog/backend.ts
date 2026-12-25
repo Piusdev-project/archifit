@@ -1,8 +1,8 @@
 import type { CatalogItem } from '@/types/playground';
 
-// Backend / Layered · Clean Architecture 의 제네릭 노드.
-// 노드 자체는 framework-agnostic. 노드 생성 후 Property Panel 에서
-// framework 를 Spring/NestJS/Django/Generic 으로 선택.
+// Generic nodes for Backend / Layered · Clean Architecture.
+// The nodes are framework-agnostic. After creating one, pick the framework
+// in the Property Panel: Spring/NestJS/Django/Generic.
 export const backendCatalog: CatalogItem[] = [
   {
     id: 'backend:controller',
@@ -148,7 +148,7 @@ export const backendCatalog: CatalogItem[] = [
     description: { en: 'Any component (you choose the layer)', ko: '임의 컴포넌트 (레이어 선택)' },
     icon: 'Box',
     defaultTags: ['business'],
-    // 레이어 변형 — 카탈로그에 없는 컴포넌트(Scheduler/Validator/Mapper 등)를 레이어만 지정해 표현.
+    // Layer variants: express components not in the catalog (Scheduler/Validator/Mapper) by layer.
     variants: [
       {
         value: 'presentation',

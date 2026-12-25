@@ -1,4 +1,4 @@
-// 카탈로그가 이름으로 가리키는 lucide 아이콘. 노드, 부품 목록, 참조 설계 그림이 함께 쓴다.
+// lucide icons the catalog names. Shared by nodes, the parts list, and reference design diagrams.
 
 import {
   ArrowRightLeft,

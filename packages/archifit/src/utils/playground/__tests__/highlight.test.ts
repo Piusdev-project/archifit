@@ -19,28 +19,28 @@ describe('highlightOf', () => {
   const nodes = [node('a'), node('b'), node('c'), node('d')];
   const edges = [edge('a', 'b'), edge('b', 'c', 'lg-error'), edge('c', 'd')];
 
-  it('노드는 이어진 선과 이웃까지 남긴다', () => {
+  it('a node keeps its edges and neighbors', () => {
     expect(ids(highlightOf({ type: 'node', id: 'b' }, nodes, edges))).toEqual({
       nodes: ['a', 'b', 'c'],
       edges: ['ab', 'bc'],
     });
   });
 
-  it('선은 양 끝만 남긴다', () => {
+  it('an edge keeps only its two ends', () => {
     expect(ids(highlightOf({ type: 'edge', id: 'cd' }, nodes, edges))).toEqual({
       nodes: ['c', 'd'],
       edges: ['cd'],
     });
   });
 
-  it('범례의 선 종류는 그 종류를 모두 남긴다', () => {
+  it('a legend edge kind keeps every edge of that kind', () => {
     expect(ids(highlightOf({ type: 'edge-kind', id: 'lg-data' }, nodes, edges))).toEqual({
       nodes: ['a', 'b', 'c', 'd'],
       edges: ['ab', 'cd'],
     });
   });
 
-  it('범례의 노드 종류는 선 없이 그 노드만 남긴다', () => {
+  it('a legend node kind keeps only those nodes, no edges', () => {
     const mixed = [
       ...nodes,
       node('t', { data: { ...nodes[0].data, catalogId: 'langgraph:tool-node' } }),
@@ -50,7 +50,7 @@ describe('highlightOf', () => {
     ).toEqual({ nodes: ['t'], edges: [] });
   });
 
-  it('감싸는 부품은 안에 놓인 노드와 함께 남고, 안의 노드를 가리켜도 흐려지지 않는다', () => {
+  it('a container stays with its inner nodes and does not fade for one of them', () => {
     const lane = node('lane', {
       type: 'act-partition',
       position: { x: -20, y: -60 },
@@ -71,7 +71,7 @@ describe('highlightOf', () => {
     expect(ids(highlightOf({ type: 'node', id: 'in' }, all, link))).toEqual(whole);
   });
 
-  it('지워진 대상은 강조하지 않는다', () => {
+  it('highlights nothing for a deleted target', () => {
     expect(highlightOf({ type: 'node', id: 'gone' }, nodes, edges)).toBeNull();
   });
 });

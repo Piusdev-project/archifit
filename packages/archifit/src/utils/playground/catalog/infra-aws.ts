@@ -1,6 +1,6 @@
 import type { CatalogItem } from '@/types/playground';
 
-// AWS 대표 서비스 16 종. palette 선택 시 provider 'aws' 자동 설정.
+// 16 representative AWS services. Picking one from the palette sets provider 'aws'.
 export const infraAwsCatalog: CatalogItem[] = [
   {
     id: 'infra-aws:ec2',

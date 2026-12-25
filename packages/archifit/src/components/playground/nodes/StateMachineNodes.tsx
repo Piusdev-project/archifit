@@ -77,8 +77,8 @@ export function StateNode({ data, selected }: NodeProps<Node<StateNodeData, 'sm-
   );
 }
 
-// 이름 없이 모양으로만 읽는 부품: 채운 원(initial), 겹원(final), 마름모(choice), H 를 적은 원(history).
-// UML 에서 Final 은 pseudostate 가 아닌 State 지만, 그리는 방식이 같아 함께 다룬다.
+// Parts read by shape: filled (initial), double circle (final), diamond (choice), H (history).
+// In UML, Final is a State, not a pseudostate, but it is drawn the same way, so it is handled here.
 export function PseudoStateNode({
   data,
   selected,
@@ -120,7 +120,7 @@ export function PseudoStateNode({
   );
 }
 
-// 이름 칸만 잡히고, 안쪽은 substate 와 transition 을 가리지 않게 통과시킨다(useFlowGraph 의 pointerEvents).
+// Only the name box is hit; inner states and transitions pass through (useFlowGraph pointerEvents).
 export function CompositeStateNode({
   data,
   selected,

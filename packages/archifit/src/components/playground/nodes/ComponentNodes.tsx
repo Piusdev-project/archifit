@@ -85,10 +85,10 @@ export function ComponentNode({
   );
 }
 
-// socket 은 왼쪽이 볼록한 반원을 기준으로, 볼록한 쪽이 이어진 면을 보도록 돌린다.
+// Rotates the socket, based on a half circle bulging left, so the bulge faces the connected side.
 const SOCKET_ROTATION: Record<NodeSide, number> = { left: 0, top: 90, right: 180, bottom: 270 };
 
-// socket 이 Component 를 등지고 열리도록, 이 노드에 붙은 interface 선의 핸들 면을 읽는다.
+// Reads the handle side of this node's interface edge, so the socket opens away from the Component.
 function useAttachedSide(id: string): NodeSide {
   const handle = useStore((s) => {
     const edge = (s.edges as GraphEdge[]).find(
@@ -100,7 +100,7 @@ function useAttachedSide(id: string): NodeSide {
   return handle === 'top' || handle === 'right' || handle === 'bottom' ? handle : 'left';
 }
 
-// 제공은 공(lollipop), 요구는 반원(socket). 선이 막대 역할을 하고 이름은 기호 아래에 둔다.
+// Provided is a ball (lollipop), required a half circle (socket). Edge is the stick; name below.
 export function InterfaceNode({
   id,
   data,

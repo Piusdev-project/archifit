@@ -6,12 +6,12 @@ import { DEFAULT_EDGE_KIND_BY_DOMAIN, EDGE_KINDS_BY_DOMAIN, EDGE_META } from '..
 
 const domains = DOMAIN_META.map((m) => m.id);
 
-describe('카탈로그와 연결 종류 등록', () => {
-  it('모든 부품은 등록된 도메인에 속한다', () => {
+describe('catalog and edge kind registration', () => {
+  it('every part belongs to a registered domain', () => {
     for (const item of CATALOG) expect(domains).toContain(item.domain);
   });
 
-  it('뺀 부품은 목록에 없지만 옛 그림에서는 찾는다', () => {
+  it('hides retired parts from lists but finds them for old drawings', () => {
     const retired = CATALOG.filter((i) => i.retired);
     expect(retired.length).toBeGreaterThan(0);
     for (const item of retired) {
@@ -20,7 +20,7 @@ describe('카탈로그와 연결 종류 등록', () => {
     }
   });
 
-  it('클라우드마다 NAT, 로드 밸런서, VPC 밖 서비스로 가는 사설 경로 부품이 있다', () => {
+  it('every cloud has NAT, load balancer and private endpoint parts', () => {
     const clouds = domains.filter((d) => defaultProviderFor(d));
     expect(clouds.length).toBeGreaterThan(0);
     for (const d of clouds) {
@@ -37,29 +37,29 @@ describe('카탈로그와 연결 종류 등록', () => {
     }
   });
 
-  it('특정 클라우드에 묶이지 않은 메시지 브로커 부품이 있다', () => {
+  it('has a message broker part not tied to a cloud', () => {
     const neutral = CATALOG.filter(
       (i) => !defaultProviderFor(i.domain) && i.defaultTags?.includes('messaging')
     );
     expect(neutral.length).toBeGreaterThan(0);
   });
 
-  it('모든 도메인의 기본 연결 종류는 그 도메인이 고를 수 있는 종류다', () => {
+  it('each domain can pick its own default edge kind', () => {
     expect(new Set(Object.keys(EDGE_KINDS_BY_DOMAIN))).toEqual(new Set(domains));
     for (const d of domains) {
       expect(EDGE_KINDS_BY_DOMAIN[d]).toContain(DEFAULT_EDGE_KIND_BY_DOMAIN[d]);
     }
   });
 
-  it('모든 연결 종류는 자기 도메인의 선택지에 있다', () => {
+  it('every edge kind is among the choices of its domain', () => {
     for (const meta of Object.values(EDGE_META)) {
       expect(EDGE_KINDS_BY_DOMAIN[meta.domain]).toContain(meta.kind);
     }
   });
 
-  it('같은 도메인의 두 연결 종류는 색을 빼도 점선, 끝 모양, keyword 중 하나로 갈린다', () => {
-    // 메시지 몇 가지는 선이 아니라 Lifeline 에 닿는 모양으로 갈린다. self 는 같은 Lifeline 으로
-    // 돌아오고, create 는 새 머리 상자에 닿고, destroy 는 받는 Lifeline 이 X 로 끝난다.
+  it('edge kinds in a domain differ by dash, marker or keyword without color', () => {
+    // Some messages differ by how they meet the Lifeline, not by the line. self returns to the
+    // same Lifeline, create hits a new head box, and destroy ends the target Lifeline with an X.
     const BY_LIFELINE: ReadonlyArray<EdgeKind> = ['seq-self', 'seq-create', 'seq-destroy'];
     const look = (kind: EdgeKind) => {
       const m = EDGE_META[kind];

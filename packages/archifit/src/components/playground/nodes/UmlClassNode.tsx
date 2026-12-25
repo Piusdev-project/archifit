@@ -28,7 +28,7 @@ import { NodeReason } from './NodeReason';
 
 type UmlClassNodeType = Node<UmlClassNodeData, 'uml-class'>;
 
-// UML 도메인이 쓰는 아이콘 셋 — 좁게 유지.
+// Icon set for the UML domain, kept narrow.
 const UML_ICON_REGISTRY: Record<string, LucideIcon> = {
   Square,
   CircleDashed,
@@ -38,10 +38,10 @@ const UML_ICON_REGISTRY: Record<string, LucideIcon> = {
 };
 
 export function UmlClassNode({ data, selected }: NodeProps<UmlClassNodeType>) {
-  // 카탈로그 조회는 catalogId 가 바뀌지 않는 한 한 번만.
+  // Looks up the catalog only when catalogId changes.
   const catalogItem = useMemo(() => getCatalogItem(data.catalogId), [data.catalogId]);
 
-  // 아이콘 — 카탈로그 누락 시 경고 아이콘으로 fallback.
+  // Icon: falls back to a warning icon when the catalog entry is missing.
   const Icon = catalogItem ? (UML_ICON_REGISTRY[catalogItem.icon] ?? Box) : AlertTriangle;
 
   const isMissing = !catalogItem;
@@ -55,11 +55,11 @@ export function UmlClassNode({ data, selected }: NodeProps<UmlClassNodeType>) {
       className={cn(
         'relative flex w-[200px] flex-col rounded-[3px] border bg-card',
         isMissing ? 'border-destructive/50' : 'border-rule dark:border-field-class',
-        // Figma 스타일 dashed marquee.
+        // Figma-style dashed marquee.
         selected && 'outline outline-2 outline-dashed outline-offset-4 outline-ring'
       )}
     >
-      {/* 사방 4 핸들 — 모두 type='source'. connectionMode='loose' 가 양방향을 보장한다. */}
+      {/* 4 handles, one per side, all type='source'. connectionMode='loose' allows both ways. */}
       <Handle id="top" type="source" position={Position.Top} />
       <Handle id="right" type="source" position={Position.Right} />
       <Handle id="bottom" type="source" position={Position.Bottom} />

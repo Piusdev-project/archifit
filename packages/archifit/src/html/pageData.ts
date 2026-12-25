@@ -1,16 +1,16 @@
-// HTML 안에 심어 두고 화면 스크립트가 읽는 값
+// Values embedded in the HTML for the page script to read
 
 import type { HighlightTarget } from '@/utils/playground/highlight';
 import type { Rect } from '@/utils/playground/geometry';
 
 export const DATA_ID = 'archifit-data';
 
-// 남길 노드와 선
+// Nodes and edges to keep
 export type Lit = [nodeIds: string[], edgeIds: string[]];
 
 export interface PageData {
   bounds: Rect;
-  // 노드마다 화면 가운데로 옮길 자리
+  // Position to center on for each node
   centers: Record<string, [x: number, y: number]>;
   lit: Record<HighlightTarget['type'], Record<string, Lit>>;
 }

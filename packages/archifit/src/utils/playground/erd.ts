@@ -1,4 +1,5 @@
-// ERD 엔티티 크기와 Crow's foot 표기. 노드 컴포넌트, 기하 계산, 참조 설계 배치가 같은 값을 쓴다.
+// ERD entity sizes and Crow's foot notation. Node components, geometry, and reference design layout
+// use the same values.
 
 import type { Cardinality, ErdColumn, GraphNode } from '@/types/playground';
 
@@ -23,7 +24,7 @@ export const CARDINALITY_LABEL: Record<Cardinality, string> = {
   'zero-or-many': 'zero or many (0..N)',
 };
 
-// 엔티티에 붙는 기호(max)와 그 바깥 기호(min). min 이 없으면 기호 하나만 그린다.
+// Glyph at the entity (max) and the one outside it (min). Without min, only one glyph is drawn.
 export const CARDINALITY_GLYPH: Record<Cardinality, { min?: 'zero' | 'one'; max: 'one' | 'many' }> =
   {
     one: { max: 'one' },
@@ -43,7 +44,7 @@ export function isCardinality(value: unknown): value is Cardinality {
   return CARDINALITIES.includes(value as Cardinality);
 }
 
-// PK 칸과 나머지 칸으로 나눈다. IE 표기처럼 PK 를 구분선 위에 둔다.
+// Splits into PK and other columns. As in IE notation, PKs sit above the divider.
 export function splitColumns(columns: ReadonlyArray<ErdColumn>): [ErdColumn[], ErdColumn[]] {
   return [columns.filter((c) => c.pk), columns.filter((c) => !c.pk)];
 }

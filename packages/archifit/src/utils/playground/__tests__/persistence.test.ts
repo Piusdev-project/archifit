@@ -5,7 +5,7 @@ import { navigabilityEnds } from '../edges';
 import { exportSnapshot, parseSnapshot } from '../persistence';
 import { fragmentTag } from '../sequence';
 
-// 테스트 픽스처 생성기 — 간단한 노드/엣지 두 쌍.
+// Test fixture builders: a simple node pair and edge.
 function makeNodes(): GraphNode[] {
   return [
     {
@@ -46,14 +46,14 @@ function makeEdges(): GraphEdge[] {
   ];
 }
 
-describe('persistence — exportSnapshot + parseSnapshot 라운드트립', () => {
-  it('노드/엣지를 보존한다', () => {
+describe('persistence: exportSnapshot + parseSnapshot round trip', () => {
+  it('preserves nodes and edges', () => {
     const nodes = makeNodes();
     const edges = makeEdges();
     const snap = exportSnapshot(nodes, edges);
     const parsed = parseSnapshot(JSON.parse(JSON.stringify(snap)));
     expect(parsed.version).toBe(2);
-    // 구조 동등성 비교 — 키 순서는 비교 대상 아님.
+    // Structural equality: key order is not compared.
     expect(parsed.nodes).toEqual(nodes);
     expect(parsed.edges).toEqual(edges);
   });
@@ -76,7 +76,7 @@ describe('persistence — exportSnapshot + parseSnapshot 라운드트립', () =>
     edges: [],
   });
 
-  it('변형과 LLM 설정을 되살린다', () => {
+  it('restores variant and LLM settings', () => {
     const data = {
       variant: 'planner',
       usesLLM: true,
@@ -91,12 +91,12 @@ describe('persistence — exportSnapshot + parseSnapshot 라운드트립', () =>
     { llm: null },
     { llm: 'x' },
     { llm: { modelTier: 'huge', streamable: 1, boundTools: [1] } },
-  ])('형식이 틀린 %j 는 그 값만 버리고 그림을 연다', (bad) => {
+  ])('drops only the malformed %j and opens the drawing', (bad) => {
     const { data } = parseSnapshot(llmNode(bad)).nodes[0]!;
     expect([data.variant, data.usesLLM, data.llm]).toEqual([undefined, undefined, undefined]);
   });
 
-  it('snapshot 깊은 복제 — 원본 배열 mutation 이 export 결과에 영향 없음', () => {
+  it('snapshot is a deep copy: mutating the source does not change it', () => {
     const nodes = makeNodes();
     const edges = makeEdges();
     const snap = exportSnapshot(nodes, edges);
@@ -104,14 +104,14 @@ describe('persistence — exportSnapshot + parseSnapshot 라운드트립', () =>
     expect(snap.nodes[0].data.label).toBe('LLM Call');
   });
 
-  it('frames 를 라운드트립 보존한다', () => {
+  it('preserves frames in a round trip', () => {
     const frames = [
       {
         id: 'frame_1',
         position: { x: 10, y: 20 },
         width: 300,
         height: 200,
-        label: '프레임 1',
+        label: 'Größe 1',
         color: 'blue' as const,
       },
     ];
@@ -120,7 +120,7 @@ describe('persistence — exportSnapshot + parseSnapshot 라운드트립', () =>
     expect(parsed.frames).toEqual(frames);
   });
 
-  it('칸 정보가 없는 옛 UML class 노드는 빈 속성·연산 칸으로 열린다', () => {
+  it('opens an old UML class node without members with empty compartments', () => {
     const parsed = parseSnapshot({
       version: 2,
       nodes: [
@@ -148,7 +148,7 @@ describe('persistence — exportSnapshot + parseSnapshot 라운드트립', () =>
     ['5..2', false],
     ['many', false],
     ['1..', false],
-  ])('연관 끝 multiplicity %s 는 가져올 때 유지=%s', (multiplicity, kept) => {
+  ])('association end multiplicity %s on import, kept=%s', (multiplicity, kept) => {
     const parsed = parseSnapshot({
       version: 2,
       nodes: makeNodes(),
@@ -168,12 +168,12 @@ describe('persistence — exportSnapshot + parseSnapshot 라운드트립', () =>
     );
   });
 
-  it('frames 누락(구버전) 시 빈 배열로 복원', () => {
+  it('restores missing frames (old version) as an empty array', () => {
     const parsed = parseSnapshot({ version: 2, nodes: [], edges: [] });
     expect(parsed.frames).toEqual([]);
   });
 
-  it('frame color 가 유효하지 않으면 거부', () => {
+  it('rejects an invalid frame color', () => {
     expect(() =>
       parseSnapshot({
         version: 2,
@@ -187,17 +187,17 @@ describe('persistence — exportSnapshot + parseSnapshot 라운드트립', () =>
   });
 });
 
-describe('persistence — parseSnapshot 검증 실패 케이스', () => {
-  it('version 이 2 가 아니면 거부', () => {
+describe('persistence: parseSnapshot validation failures', () => {
+  it('rejects a version other than 2', () => {
     expect(() => parseSnapshot({ version: 1, nodes: [], edges: [] })).toThrow();
   });
 
-  it('객체가 아닌 입력 거부', () => {
+  it('rejects non-object input', () => {
     expect(() => parseSnapshot(null)).toThrow();
     expect(() => parseSnapshot('string')).toThrow();
   });
 
-  it('노드 id 누락 시 거부', () => {
+  it('rejects a missing node id', () => {
     expect(() =>
       parseSnapshot({
         version: 2,
@@ -212,7 +212,7 @@ describe('persistence — parseSnapshot 검증 실패 케이스', () => {
     ).toThrow();
   });
 
-  it('노드 id 중복 거부', () => {
+  it('rejects duplicate node ids', () => {
     expect(() =>
       parseSnapshot({
         version: 2,
@@ -233,7 +233,7 @@ describe('persistence — parseSnapshot 검증 실패 케이스', () => {
     ).toThrow();
   });
 
-  it('C4 element 의 알 수 없는 c4Kind 와 boundary 거부', () => {
+  it('rejects unknown c4Kind and boundary on a C4 element', () => {
     const node = (type: string, data: Record<string, unknown>) => ({
       version: 2,
       nodes: [
@@ -252,7 +252,7 @@ describe('persistence — parseSnapshot 검증 실패 케이스', () => {
     ).toThrow(/boundary/);
   });
 
-  it('알 수 없는 EdgeKind 거부', () => {
+  it('rejects an unknown EdgeKind', () => {
     expect(() =>
       parseSnapshot({
         version: 2,
@@ -280,7 +280,7 @@ describe('persistence — parseSnapshot 검증 실패 케이스', () => {
     ).toThrow();
   });
 
-  it('dangling edge source 거부', () => {
+  it('rejects a dangling edge source', () => {
     expect(() =>
       parseSnapshot({
         version: 2,
@@ -303,7 +303,7 @@ describe('persistence — parseSnapshot 검증 실패 케이스', () => {
     ).toThrow();
   });
 
-  it('엣지 id 중복 거부', () => {
+  it('rejects duplicate edge ids', () => {
     expect(() =>
       parseSnapshot({
         version: 2,
@@ -327,7 +327,7 @@ describe('persistence — parseSnapshot 검증 실패 케이스', () => {
     ).toThrow();
   });
 
-  it('비-숫자 position 거부', () => {
+  it('rejects a non-numeric position', () => {
     expect(() =>
       parseSnapshot({
         version: 2,
@@ -343,7 +343,7 @@ describe('persistence — parseSnapshot 검증 실패 케이스', () => {
     ).toThrow();
   });
 
-  it('NaN position 거부', () => {
+  it('rejects a NaN position', () => {
     expect(() =>
       parseSnapshot({
         version: 2,
@@ -360,17 +360,17 @@ describe('persistence — parseSnapshot 검증 실패 케이스', () => {
   });
 });
 
-// 304d40eb 이전 저장본은 sourceHandle / targetHandle 이 없어 RF 가 모두 'top'
-// 핸들로 fallback 했다 → 모든 엣지가 top → top 으로 보이는 회귀. parseSnapshot 이
-// 노드 상대 위치로 closest 핸들 한 쌍을 추정해 채워야 한다.
-describe('persistence — legacy 엣지 핸들 마이그레이션', () => {
+// Saves made before 304d40eb lack sourceHandle / targetHandle, so RF fell back to the 'top'
+// handle for all of them → every edge showed as top → top. parseSnapshot must infer the
+// closest handle pair from the relative node positions.
+describe('persistence: legacy edge handle migration', () => {
   const legacyNode = (id: string, x: number, y: number): unknown => ({
     id,
     data: { catalogId: 'langgraph:llm-call', domain: 'langgraph', label: id, tags: [] },
     position: { x, y },
   });
 
-  it('가로 우방향: source=right, target=left', () => {
+  it('rightward: source=right, target=left', () => {
     const parsed = parseSnapshot({
       version: 2,
       nodes: [legacyNode('a', 0, 0), legacyNode('b', 400, 0)],
@@ -380,7 +380,7 @@ describe('persistence — legacy 엣지 핸들 마이그레이션', () => {
     expect(parsed.edges[0].targetHandle).toBe('left');
   });
 
-  it('가로 좌방향: source=left, target=right', () => {
+  it('leftward: source=left, target=right', () => {
     const parsed = parseSnapshot({
       version: 2,
       nodes: [legacyNode('a', 400, 0), legacyNode('b', 0, 0)],
@@ -390,7 +390,7 @@ describe('persistence — legacy 엣지 핸들 마이그레이션', () => {
     expect(parsed.edges[0].targetHandle).toBe('right');
   });
 
-  it('세로 아래방향: source=bottom, target=top', () => {
+  it('downward: source=bottom, target=top', () => {
     const parsed = parseSnapshot({
       version: 2,
       nodes: [legacyNode('a', 0, 0), legacyNode('b', 0, 400)],
@@ -400,7 +400,7 @@ describe('persistence — legacy 엣지 핸들 마이그레이션', () => {
     expect(parsed.edges[0].targetHandle).toBe('top');
   });
 
-  it('이미 핸들이 있으면 덮어쓰지 않는다', () => {
+  it('does not overwrite existing handles', () => {
     const parsed = parseSnapshot({
       version: 2,
       nodes: [legacyNode('a', 0, 0), legacyNode('b', 400, 0)],
@@ -409,7 +409,7 @@ describe('persistence — legacy 엣지 핸들 마이그레이션', () => {
           id: 'e1',
           source: 'a',
           target: 'b',
-          // 사용자가 의도해서 top → bottom 으로 연결한 경우
+          // The user connected top → bottom on purpose
           sourceHandle: 'top',
           targetHandle: 'bottom',
           data: { kind: 'lg-data' },
@@ -420,7 +420,7 @@ describe('persistence — legacy 엣지 핸들 마이그레이션', () => {
     expect(parsed.edges[0].targetHandle).toBe('bottom');
   });
 
-  it('한쪽만 비어 있으면 비어 있는 쪽만 채운다', () => {
+  it('fills only the missing side', () => {
     const parsed = parseSnapshot({
       version: 2,
       nodes: [legacyNode('a', 0, 0), legacyNode('b', 400, 0)],
@@ -430,7 +430,7 @@ describe('persistence — legacy 엣지 핸들 마이그레이션', () => {
           source: 'a',
           target: 'b',
           sourceHandle: 'top',
-          // targetHandle 없음
+          // no targetHandle
           data: { kind: 'lg-data' },
         },
       ],
@@ -440,8 +440,8 @@ describe('persistence — legacy 엣지 핸들 마이그레이션', () => {
   });
 });
 
-describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
-  it('routerCondition·maxIterations 등 EdgeData 부가 필드를 라운드트립 보존', () => {
+describe('persistence: edge metadata / extended EdgeKind', () => {
+  it('preserves extra EdgeData fields such as routerCondition and maxIterations', () => {
     const nodes = makeNodes();
     const edges: GraphEdge[] = [
       {
@@ -471,7 +471,7 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
     expect(parsed.edges[0].data).toEqual(edges[0].data);
   });
 
-  it('ERD 관계선의 알 수 없는 cardinality 는 그 끝만 버린다', () => {
+  it('drops only the end with unknown cardinality on an ERD relationship', () => {
     const edges: GraphEdge[] = [
       {
         id: 'edge_rel',
@@ -488,7 +488,7 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
     });
   });
 
-  it('association 양 끝의 navigability 는 내보내고 가져와도 남고, 알 수 없는 값은 그 끝만 버린다', () => {
+  it('keeps association navigability in a round trip, drops unknown values', () => {
     const edges: GraphEdge[] = [
       {
         id: 'edge_assoc',
@@ -511,7 +511,7 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
     });
   });
 
-  it('navigability 를 적지 않은 association 은 도착 쪽에만 열린 화살촉이 붙는다', () => {
+  it('an association without navigability gets an open arrow at the target only', () => {
     const edges: GraphEdge[] = [
       { id: 'edge_old', source: 'node_a', target: 'node_b', data: { kind: 'uml-association' } },
     ];
@@ -519,7 +519,7 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
     expect(navigabilityEnds(parsed.edges[0].data)).toEqual(['unspecified', 'navigable']);
   });
 
-  it('LangGraph 확장 EdgeKind(lg-cycle 등)도 검증을 통과한다', () => {
+  it('extended LangGraph EdgeKind (lg-cycle etc.) passes validation', () => {
     const nodes = makeNodes();
     const edges: GraphEdge[] = [
       { id: 'edge_cycle', source: 'node_a', target: 'node_b', data: { kind: 'lg-cycle' } },
@@ -528,7 +528,7 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
     expect(() => parseSnapshot(JSON.parse(JSON.stringify(snap)))).not.toThrow();
   });
 
-  it('order 가 빠진 시퀀스 메시지는 있는 행 다음 번호를 받고, 잘못된 order 는 거부한다', () => {
+  it('numbers a message without order after the last row, rejects a bad order', () => {
     const lifeline = (id: string, x: number): GraphNode => ({
       id,
       type: 'seq-lifeline',
@@ -548,7 +548,7 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
     expect(() => parseSnapshot(bad)).toThrow(/order/);
   });
 
-  it('break · critical operator 와 loop 의 반복 횟수는 내보내고 가져와도 남고, 잘못된 횟수는 거부한다', () => {
+  it('keeps break, critical and loop bounds in a round trip, rejects bad bounds', () => {
     const fragment = (
       id: string,
       data: Pick<FragmentNodeData, 'operator' | 'loop'>
@@ -582,7 +582,7 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
     expect(() => parseSnapshot(bad)).toThrow(/loop/);
   });
 
-  it('create · destroy 메시지는 내보내고 가져와도 종류와 행이 남는다', () => {
+  it('keeps kind and row of create and destroy messages in a round trip', () => {
     const lifeline = (id: string, x: number): GraphNode => ({
       id,
       type: 'seq-lifeline',
@@ -611,7 +611,7 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
     ]);
   });
 
-  it('History pseudostate, internal transition, region 수는 내보내고 가져와도 남고, 그 칸이 없는 옛 파일도 열린다', () => {
+  it('keeps History, internal transitions and regions, opens old files without them', () => {
     const base = { domain: 'state-machine' as const, tags: [] };
     const nodes: GraphNode[] = [
       {
@@ -631,12 +631,12 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
         data: {
           ...base,
           catalogId: 'state-machine:state',
-          label: '재생 중',
+          label: 'Playing',
           activities: {
             entry: '',
-            do: '재생',
+            do: 'play',
             exit: '',
-            internal: [{ event: 'volumeUp', guard: '볼륨 < 10', action: '볼륨 올림' }],
+            internal: [{ event: 'volumeUp', guard: 'volume < 10', action: 'raise volume' }],
           },
         },
         position: { x: 300, y: 0 },
@@ -647,7 +647,7 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
         data: {
           ...base,
           catalogId: 'state-machine:composite',
-          label: '켜짐',
+          label: 'On',
           width: 400,
           height: 300,
           regions: 2,
@@ -665,7 +665,7 @@ describe('persistence — 엣지 메타데이터 / 확장 EdgeKind', () => {
     expect(legacy[2]!.type === 'sm-composite' && legacy[2]!.data.regions).toBe(1);
   });
 
-  it('DOMAIN_META 의 모든 도메인 노드를 가져오기가 통과시킨다', () => {
+  it('import accepts nodes of every domain in DOMAIN_META', () => {
     const nodes: GraphNode[] = DOMAIN_META.map((m, i) => ({
       id: `node_${m.id}`,
       data: { catalogId: `${m.id}:item`, domain: m.id, label: m.label, tags: [] },

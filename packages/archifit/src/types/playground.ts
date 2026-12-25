@@ -1,11 +1,11 @@
 /**
- * Playground 자유 그리기 캔버스의 핵심 타입.
- * 4 개 도메인(LangGraph · Backend · Infra · UML)을 한 캔버스에 함께 다룬다.
+ * Core types of the Playground free-drawing canvas.
+ * One canvas holds 4 domains (LangGraph · Backend · Infra · UML).
  */
 
 import type { Localized } from '@/i18n/localized';
 
-// 도메인 — palette 카테고리 + 노드 분류 + 엣지 의미 그룹 기준
+// Domain: basis for palette categories, node classes, and edge meaning groups
 export type Domain =
   | 'langgraph'
   | 'backend'
@@ -22,19 +22,19 @@ export type Domain =
   | 'erd'
   | 'c4';
 
-// Backend 도메인 노드의 프레임워크 테마. palette 노드 자체는 generic.
+// Framework theme of a Backend domain node. The palette node itself is generic.
 export type Framework = 'spring' | 'nestjs' | 'django' | 'generic';
 
-// Infra 도메인 노드의 cloud provider. palette 선택 시 자동 설정되고 변경 가능.
+// Cloud provider of an Infra node. Set when picked from the palette, and can be changed.
 export type Provider = 'aws' | 'gcp' | 'azure' | 'generic';
 
-// 도메인별 엣지 의미 — 총 25 종 (LangGraph 확장 8 개 포함)
+// Edge meanings per domain: 25 kinds (including 8 LangGraph extensions)
 export type EdgeKind =
   // LangGraph (3)
   | 'lg-data'
   | 'lg-conditional'
   | 'lg-error'
-  // LangGraph 확장 (8) — 에이전트 흐름 세부 표현
+  // LangGraph extensions (8): finer detail of agent flow
   | 'lg-tool-invoke'
   | 'lg-tool-result'
   | 'lg-cycle'
@@ -58,7 +58,8 @@ export type EdgeKind =
   | 'uml-inheritance'
   | 'uml-dependency'
   | 'uml-composition'
-  // realization(점선+빈 삼각형, class⟶interface), aggregation(빈 다이아몬드, 약한 소유)
+  // realization (dashed + hollow triangle, class⟶interface), aggregation (hollow diamond, weak
+  // owner)
   | 'uml-realization'
   | 'uml-aggregation'
   // Sequence (6)
@@ -72,19 +73,19 @@ export type EdgeKind =
   | 'sm-transition'
   // Activity (1)
   | 'act-flow'
-  // Component (2). dependency 는 UML 의 uml-dependency 를 함께 쓴다.
+  // Component (2). For dependency, UML's uml-dependency is used too.
   | 'cmp-assembly'
   | 'cmp-interface'
   // Deployment (2)
   | 'dep-deploy'
   | 'dep-communication'
-  // ERD (2). 식별 관계는 실선, 비식별 관계는 점선이다.
+  // ERD (2). Identifying is a solid line, non-identifying is dashed.
   | 'erd-identifying'
   | 'erd-non-identifying'
-  // C4 (1). 라벨은 설명과 [기술]이다.
+  // C4 (1). The label is a description and [technology].
   | 'c4-relationship';
 
-// 노드 형태 — UML class 만 별도 모양 후보. v1 은 모두 'rect' 로 단순화.
+// Node shape. Only UML class is a candidate for its own shape. v1 simplifies all to 'rect'.
 export type NodeShape =
   | 'rect'
   | 'class-box'
@@ -107,86 +108,88 @@ export type NodeShape =
   | C4ElementKind
   | C4BoundaryKind;
 
-// 노드의 표현 축 — 구조(structural) vs 기능(functional) 분류
+// Representation axis of a node: structural vs functional
 export type NodeAxis = 'structural' | 'functional';
 
-// 카탈로그 노드의 변형(variant) 옵션 — palette 에서 동일 카탈로그 항목의 하위 변형 선택용
+// Variant option of a catalog node, for picking a sub-variant of one catalog item in the palette
 export interface CatalogVariant {
-  // 변형 식별자 (노드 data.variant 에 저장)
+  // Variant id (stored in node data.variant)
   value: string;
-  // 변형 라벨 (palette · Property Panel 표시용)
+  // Variant label (shown in palette · Property Panel)
   label: string;
-  // 변형에 대한 한 줄 설명 (tooltip)
+  // One-line description of the variant (tooltip)
   description?: Localized;
-  // 변형 선택 시 노드 data.tags 에 추가될 기본 태그
+  // Default tags added to node data.tags when the variant is picked
   defaultTags?: string[];
 }
 
-// Palette 에서 끌어다 놓을 수 있는 노드의 정적 메타데이터
+// Static metadata of a node that can be dragged from the Palette
 export interface CatalogItem {
-  // 고유 카탈로그 id, 예: 'langgraph:llm-call'
+  // Unique catalog id, e.g. 'langgraph:llm-call'
   id: string;
   domain: Domain;
-  // 부품 이름. 현업 용어라 언어와 상관없이 영어로 둔다 (palette + 노드 기본 라벨)
+  // Part name. An industry term, so English in every language (palette + default node label)
   label: string;
-  // palette hover / tooltip 용 한 줄 설명
+  // One-line description for palette hover / tooltip
   description?: Localized;
-  // lucide-react 아이콘 이름 (string). 렌더링 단계에서 매핑
+  // lucide-react icon name (string). Mapped at render time
   icon: string;
-  // 노드 형태. 기본 'rect'.
+  // Node shape. Default 'rect'.
   shape?: NodeShape;
-  // 기본 태그(palette 에서 드롭 시 자동으로 노드 data.tags 에 복사)
+  // Default tags (copied to node data.tags on drop from the palette)
   defaultTags?: string[];
-  // 노드의 표현 축 — 구조/기능 분류 (palette 그룹핑·필터링에 사용)
+  // Representation axis: structural/functional (for palette grouping and filtering)
   axis?: NodeAxis;
-  // palette 드롭 시 기본적으로 LLM 호출을 사용하는지 여부
+  // Whether an LLM call is used by default on palette drop
   usesLLMByDefault?: boolean;
-  // true 면 LLM 사용 토글 비활성(잠금) — usesLLMByDefault 가 강제됨
+  // If true, the LLM toggle is locked and usesLLMByDefault is enforced
   llmLockable?: boolean;
-  // 카탈로그 항목의 하위 변형 옵션 목록
+  // Sub-variant options of the catalog item
   variants?: CatalogVariant[];
-  // 변형이 있을 때 palette 드롭 시 기본 선택될 variant value
+  // Variant value selected by default on palette drop, when variants exist
   defaultVariant?: string;
-  // true 면 안에 놓인 부품을 감싼다. 자동 정렬이 프레임처럼 계층으로 다루고, 크기는 data.width·height 에 둔다.
+  // If true, it wraps parts placed inside. Auto layout treats it as a hierarchy like a frame, and
+  // its size is in data.width·height.
   contains?: true;
-  // 부품 목록과 검색에서 뺀다. 정의를 지우면 저장된 그림의 노드가 경고 모양이 되므로 남겨 둔다.
+  // Hidden from the part list and search. Kept because removing the definition turns nodes in saved
+  // diagrams into warning shapes.
   retired?: true;
 }
 
-// 그래프 노드의 mutable 데이터
+// Mutable data of a graph node
 export interface NodeData {
   catalogId: string;
   domain: Domain;
   label: string;
-  // 이 자리에서 맡은 일. 있으면 노드의 둘째 줄에 칩과 태그 대신 보인다.
+  // Role at this spot. If set, it shows on the node's second line instead of chips and tags.
   description?: string;
-  // 판단이 일어나는 자리를 채워서 그린다.
+  // Draws the spot where a decision happens as filled.
   emphasis?: boolean;
-  // 이 자리를 고른 이유. 첫 줄은 제목, 나머지는 본문으로 노드 아래에 보인다.
+  // Why this spot was chosen. First line is the title, the rest is the body, shown under the node.
   reason?: string;
-  // 노드 끝에서 이유 글까지의 지시선 길이(px)
+  // Leader line length from the node edge to the reason text (px)
   reasonDrop?: number;
-  // 이유 글이 붙는 면. 없으면 아래. 자동 정렬이 흐름을 비켜 가는 면으로 고른다.
+  // Side for the reason text. Default is bottom. Auto layout picks a side clear of the flow.
   reasonSide?: ReasonSide;
   tags: string[];
-  // Backend 도메인 전용. Property Panel 에서 변경 가능.
+  // Backend domain only. Editable in Property Panel.
   framework?: Framework;
-  // Infra 도메인 전용. palette 선택 시 자동 설정된다.
+  // Infra domain only. Set when picked from the palette.
   provider?: Provider;
-  // 선택된 variant 식별자 (CatalogItem.variants 의 value 와 매칭)
+  // Selected variant id (matches value in CatalogItem.variants)
   variant?: string;
-  // 이 노드가 LLM 호출을 사용하는지 — Property Panel 토글
+  // Whether this node uses an LLM call (Property Panel toggle)
   usesLLM?: boolean;
-  // LLM 호출 관련 세부 설정 (usesLLM 이 true 일 때만 의미를 가짐)
+  // LLM call settings (meaningful only when usesLLM is true)
   llm?: {
-    // 모델 크기 티어 — 소/중/대 (실제 모델명 매핑은 렌더링 단계에서 수행)
+    // Model size tier: small/medium/large (mapped to real model names at render time)
     modelTier?: 'small' | 'medium' | 'large';
-    // 이 노드가 바인딩한 도구(tool) 식별자 목록
+    // Ids of tools bound to this node
     boundTools?: string[];
-    // 스트리밍 응답 사용 여부
+    // Whether the response is streamed
     streamable?: boolean;
   };
-  // 인덱스 시그너처 — React Flow 12 의 Node<TData> 가 Record 호환을 요구
+  // Index signature: React Flow 12's Node<TData> requires Record compatibility
   [key: string]: unknown;
 }
 
@@ -215,13 +218,13 @@ export interface UmlMembers {
 
 export type UmlClassNodeData = NodeData & { members: UmlMembers };
 
-// 시퀀스 다이어그램의 세로 위치는 메시지 행(row) 단위다. rows 는 그 부품이 차지하는 행 수.
+// Vertical position in a sequence diagram is in message rows. rows is the row count of the part.
 export type LifelineNodeData = NodeData & { rows: number };
 export type ActivationNodeData = NodeData & { rows: number };
 
 export type FragmentOperator = 'alt' | 'opt' | 'loop' | 'par' | 'break' | 'critical';
 
-// loop(min,max) 의 반복 횟수. max 가 '*' 면 상한이 없다.
+// Repeat count of loop(min,max). max '*' means no upper bound.
 export interface LoopBounds {
   min: number;
   max: number | '*';
@@ -236,18 +239,19 @@ export type FragmentNodeData = NodeData & {
   operator: FragmentOperator;
   operands: FragmentOperand[];
   width: number;
-  // operator 가 loop 일 때만 있다. 없으면 횟수를 적지 않은 loop 다.
+  // Present only when operator is loop. Without it, the loop has no count written.
   loop?: LoopBounds;
 };
 
-// 상태를 떠나지 않고 처리하는 event. 칸은 transition 라벨과 같은 event [guard] / action 이다.
+// Event handled without leaving the state. Fields are event [guard] / action, as in a transition
+// label.
 export interface InternalTransition {
   event: string;
   guard: string;
   action: string;
 }
 
-// State 안에서 일어나는 동작. 빈 문자열이면 그 칸을 그리지 않는다.
+// Behaviors inside a State. An empty string hides that field.
 export interface StateActivities {
   entry: string;
   do: string;
@@ -257,42 +261,45 @@ export interface StateActivities {
 
 export type StateNodeData = NodeData & { activities: StateActivities };
 
-// 모양으로만 그리는 부품. Final 만 UML 에서 State 고 나머지는 pseudostate 다.
-// Fork 와 Join 은 Activity 와 같은 막대(act-bar)로 그린다.
+// Parts drawn by shape only. Only Final is a State in UML, the rest are pseudostates.
+// Fork and Join are drawn as the same bar (act-bar) as in Activity.
 export type PseudoStateKind = 'initial' | 'final' | 'choice' | 'shallow-history' | 'deep-history';
 
 export type PseudoStateNodeData = NodeData & { pseudo: PseudoStateKind };
 
-// Composite state 는 substate 를 좌표로 품는다. 저장된 소속 없이 안에 놓인 노드가 substate 다.
-// regions 가 2 이상이면 점선으로 높이를 나눈 orthogonal state 다.
+// A composite state holds substates by coordinates. Nodes placed inside are substates, with no
+// stored membership.
+// With regions 2 or more it is an orthogonal state, split by height with dashed lines.
 export type CompositeStateNodeData = NodeData & { width: number; height: number; regions: number };
 
-// Activity diagram 에서 이름 없이 모양으로 읽는 제어 노드. 이름은 UML 메타클래스를 따른다.
-// decision 은 같은 마름모로 merge 도 나타낸다.
+// Control nodes in an Activity diagram, read by shape without a name. Names follow UML metaclasses.
+// decision also stands for merge with the same diamond.
 export type ActivityControlKind = 'initial-node' | 'activity-final' | 'flow-final' | 'decision';
 
 export type ActivityControlNodeData = NodeData & { control: ActivityControlKind };
 
-// fork 와 join 은 같은 막대다. 흐름 방향에 맞춰 눕히거나 세운다.
+// fork and join are the same bar. It lies flat or stands depending on the flow direction.
 export type BarOrientation = 'horizontal' | 'vertical';
 
 export type ForkJoinNodeData = NodeData & { orientation: BarOrientation };
 
-// Swimlane(ActivityPartition). Composite state 처럼 안에 놓인 노드가 그 lane 의 동작이다.
+// Swimlane (ActivityPartition). Like a composite state, nodes placed inside are the lane's actions.
 export type PartitionNodeData = NodeData & { width: number; height: number };
 
 export type NodeSide = 'top' | 'right' | 'bottom' | 'left';
 export type ReasonSide = 'bottom' | 'right';
 
-// Port 는 따로 떨어진 노드가 아니라 Component 경계의 한 면에 붙는다. 그 면의 핸들이 port 다.
+// A port is not a separate node but sits on one side of a Component. The handle on that side is the
+// port.
 export type ComponentNodeData = NodeData & { ports: NodeSide[] };
 
-// lollipop(제공)과 socket(요구). 이름은 카탈로그 shape 과 같다.
+// lollipop (provided) and socket (required). Names match the catalog shape.
 export type InterfaceKind = 'provided-interface' | 'required-interface';
 
 export type InterfaceNodeData = NodeData & { interfaceKind: InterfaceKind };
 
-// Execution environment 는 UML 에서 Node 의 한 종류라 같은 3D 상자에 «executionEnvironment» 를 붙인다.
+// In UML an execution environment is a kind of Node, so it is the same 3D box with
+// «executionEnvironment».
 export type DeploymentNodeKind = 'deployment-node' | 'execution-environment';
 
 export type DeploymentNodeData = NodeData & {
@@ -310,7 +317,8 @@ export interface ErdColumn {
 
 export type EntityNodeData = NodeData & { columns: ErdColumn[] };
 
-// C4 element. 색이 아니라 모양, 테두리, [유형] 줄로 구분한다. 이름은 카탈로그 shape 과 같다.
+// C4 element. Told apart by shape, border, and the [type] line, not color. Names match the catalog
+// shape.
 export type C4ElementKind =
   | 'c4-person'
   | 'c4-software-system'
@@ -321,7 +329,7 @@ export type C4ElementKind =
 
 export type C4ElementNodeData = NodeData & { c4Kind: C4ElementKind; technology: string };
 
-// 안에 놓인 element 가 그 system 이나 container 를 이룬다.
+// Elements placed inside make up that system or container.
 export type C4BoundaryKind = 'c4-system-boundary' | 'c4-container-boundary';
 
 export type C4BoundaryNodeData = NodeData & {
@@ -330,11 +338,11 @@ export type C4BoundaryNodeData = NodeData & {
   height: number;
 };
 
-// Crow's foot 끝 표시. 엔티티에 붙은 기호가 최대 개수, 그 바깥 기호가 최소 개수다.
+// Crow's foot end. The symbol next to the entity is the maximum, the outer one is the minimum.
 export type Cardinality = 'one' | 'many' | 'zero-or-one' | 'one-or-many' | 'zero-or-many';
 
 interface GraphNodeBase {
-  // `node_${uuid}` 패턴
+  // `node_${uuid}` pattern
   id: string;
   position: { x: number; y: number };
   selected?: boolean;
@@ -360,30 +368,32 @@ export type GraphNode =
   | (GraphNodeBase & { type: 'erd-entity'; data: EntityNodeData })
   | (GraphNodeBase & { type: 'c4-element'; data: C4ElementNodeData })
   | (GraphNodeBase & { type: 'c4-boundary'; data: C4BoundaryNodeData })
-  // 캔버스에 쓰인 선 종류를 모아 보이는 범례. 선은 잇지 않고, 줄은 store 의 엣지에서 그때그때 만든다.
+  // Legend of line kinds used on the canvas. No edges attach; rows are built from store edges on
+  // the fly.
   | (GraphNodeBase & { type: 'legend'; data: NodeData });
 
-// 프레임(구획) 색상 — globals.css 의 --frame-* 토큰 키. 하드코딩 금지 규칙상
-// 임의 hex 대신 정의된 팔레트 중에서만 고른다.
+// Frame (section) color: key of the --frame-* tokens in globals.css. Hardcoding is banned,
+// so pick from the defined palette instead of an arbitrary hex.
 export type FrameColor = 'neutral' | 'blue' | 'green' | 'amber' | 'purple' | 'red';
 
-// Figma/FigJam 식 프레임 — 노드를 담는 사각 구획. 그래프 노드(GraphNode)와 분리해
-// 별도 배열로 관리하고, 렌더 시 type:'frame' RF 노드로 합쳐 노드 뒤에 그린다.
+// Figma/FigJam-style frame: a rectangle that holds nodes. Kept in its own array, apart from
+// GraphNode, and merged in at render time as a type:'frame' RF node drawn behind nodes.
 export interface FrameNode {
-  // `frame_${uuid}` 패턴
+  // `frame_${uuid}` pattern
   id: string;
-  // 좌상단 좌표 (RF 표준 — position 은 top-left)
+  // Top-left coordinate (RF standard: position is top-left)
   position: { x: number; y: number };
   width: number;
   height: number;
-  // 프레임 이름 (타이틀 바, 인라인 편집)
+  // Frame name (title bar, inline edit)
   label: string;
   color: FrameColor;
 }
 
 export type Multiplicity = string & { readonly __brand: 'Multiplicity' };
 
-// association 한쪽 끝의 navigability. 열린 화살촉은 반대쪽에서 찾아갈 수 있음, x 는 찾아갈 수 없음이다.
+// Navigability of one association end. An open arrowhead means reachable from the other side, x
+// means not.
 export type Navigability = 'unspecified' | 'navigable' | 'non-navigable';
 
 export interface AssociationEnd {
@@ -391,85 +401,90 @@ export interface AssociationEnd {
   role?: string;
 }
 
-// 자동 정렬이 잡은 연결선 경로(양 끝과 꺾인 점, 절대 좌표)와 그때 양 끝 노드의 위치.
-// 양 끝 노드가 같은 만큼 움직이면 경로도 따라 옮기고, 따로 움직이면 쓰지 않는다.
+// Edge path from auto layout (ends and bends, absolute) and the node positions at that time.
+// If both nodes move by the same amount the path moves too; if they move apart it is not used.
 export interface EdgeRoute {
   points: { x: number; y: number }[];
-  // 정렬이 비워 둔 라벨 자리. side 가 있으면 라벨 상자가 선의 그쪽에 붙고 점은 선을 마주한 변의 가운데,
-  // 없으면 상자 가운데다. 글이 바뀌어도 상자가 선에서 같은 거리에 붙는다. 없으면 경로 길이의 가운데에 둔다.
+  // Label spot reserved by layout. With side, the label box sits on that side of the line and the
+  // point is the middle of the box edge facing the line; without side, it is the box center. The
+  // box keeps its distance from the line when the text changes. Unset: the middle of the path.
   label?: { x: number; y: number; side?: NodeSide };
   source: { x: number; y: number };
   target: { x: number; y: number };
 }
 
-// 그래프 엣지의 mutable 데이터
+// Mutable data of a graph edge
 export interface EdgeData {
   kind: EdgeKind;
   sourceEnd?: AssociationEnd;
   targetEnd?: AssociationEnd;
-  // ERD 관계선 양 끝의 Crow's foot. source 쪽 엔티티에 붙는 기호가 sourceCardinality 다.
+  // Crow's foot at both ends of an ERD relationship. sourceCardinality is the symbol at the source
+  // entity.
   sourceCardinality?: Cardinality;
   targetCardinality?: Cardinality;
-  // 값이 없으면 출발 쪽은 표시 없음, 도착 쪽은 열린 화살촉이다. 필드가 없던 때 저장한 선의 모양을 지킨다.
+  // Unset means nothing at the source and an open arrowhead at the target, as in lines saved before
+  // the field existed.
   sourceNavigability?: Navigability;
   targetNavigability?: Navigability;
   route?: EdgeRoute;
-  // 시퀀스 메시지의 행 번호. 작을수록 먼저 일어나고, 세로 위치는 이 값에서만 나온다.
+  // Row number of a sequence message. Smaller happens first; vertical position comes only from
+  // this.
   order?: number;
-  // transition 라벨 `event [guard] / action` 을 이루는 세 칸. Activity control flow 는 guard 만 쓴다.
+  // Three fields of the transition label `event [guard] / action`. Activity control flow uses only
+  // guard.
   event?: string;
   guard?: string;
   action?: string;
-  // C4 relationship 라벨 `설명 [기술]` 의 두 칸
+  // Two fields of the C4 relationship label `description [technology]`
   description?: string;
   technology?: string;
-  // 인라인 라벨 편집 결과. 빈 문자열/undefined 면 미표시.
+  // Result of inline label editing. Hidden if empty/undefined.
   label?: string;
-  // 라우터 분기 조건식 (lg-conditional 등에서 사용)
+  // Router branch condition (used by lg-conditional etc.)
   routerCondition?: string;
-  // 라우터 분기 키 — 상태 객체의 어느 필드를 보고 분기할지
+  // Router branch key: which state field to branch on
   routerKey?: string;
-  // 사이클(lg-cycle) 최대 반복 횟수 — 무한루프 방어용
+  // Max iterations of a cycle (lg-cycle), guards against infinite loops
   maxIterations?: number;
-  // 사이클 종료 조건식 — 충족 시 루프 탈출
+  // Cycle exit condition: the loop ends when met
   breakWhen?: string;
-  // 도구 호출 엣지(lg-tool-invoke / lg-tool-result) 의 대상 도구 식별자
+  // Target tool id of tool call edges (lg-tool-invoke / lg-tool-result)
   toolName?: string;
-  // fan-out / fan-in 등 병렬 실행 표기 여부
+  // Whether marked as parallel, e.g. fan-out / fan-in
   parallel?: boolean;
-  // fan-in 등에서 결과 병합 방식
+  // How results are merged, e.g. in fan-in
   reducer?: 'concat' | 'merge' | 'last_write' | 'custom';
-  // 메시지 채널에서의 메시지 역할 (handoff/stream 시 의미)
+  // Message role in the message channel (for handoff/stream)
   messageRole?: 'human' | 'ai' | 'tool' | 'system';
-  // interrupt 엣지의 중단 사유 (human-in-loop 게이트 표시용)
+  // Reason an interrupt edge stops (for the human-in-loop gate)
   interruptReason?: string;
-  // lg-error 엣지의 최대 재시도 횟수 (LangGraph RetryPolicy 표현)
+  // Max retries of an lg-error edge (LangGraph RetryPolicy)
   maxRetries?: number;
-  // lg-error 재시도 백오프 전략
+  // lg-error retry backoff strategy
   backoff?: 'none' | 'fixed' | 'exponential';
-  // 스트리밍 엣지(lg-stream) 의 채널 종류
+  // Channel type of a streaming edge (lg-stream)
   streamChannel?: 'token' | 'events' | 'custom';
   [key: string]: unknown;
 }
 
 export interface GraphEdge {
-  // `edge_${uuid}` 패턴
+  // `edge_${uuid}` pattern
   id: string;
   source: string;
   target: string;
-  // 노드의 어느 핸들에서 출발/도착했는지. 'top' | 'right' | 'bottom' | 'left'.
-  // 보존해야 다시 렌더할 때 원래 위치로 연결된다.
+  // Node handles the edge starts and ends at. 'top' | 'right' | 'bottom' | 'left'.
+  // Must be kept so a re-render connects at the same spots.
   sourceHandle?: string | null;
   targetHandle?: string | null;
   data: EdgeData;
   selected?: boolean;
-  // React Flow edgeTypes 분기 키. 단일 'semantic' 컴포넌트가 모든 kind 분기.
+  // Branch key for React Flow edgeTypes. One 'semantic' component handles every kind.
   type?: 'semantic';
 }
 
-// 그래프 전역 State Schema (LangGraph TypedDict 정의) 의 단일 필드
-// - LangGraph 컴파일 시 그래프의 State TypedDict 로 매핑됨
-// - type 은 Python typing 표현으로, reducer 는 add_messages / 기본 replace 등으로 매핑
+// A single field of the graph-wide State Schema (LangGraph TypedDict definition)
+// - Maps to the graph's State TypedDict when compiling for LangGraph
+// - type maps to Python typing, reducer to add_messages / default replace etc.
 export type StateFieldType =
   | 'string'
   | 'number'
@@ -481,7 +496,7 @@ export type StateFieldType =
 export type StateFieldReducer = 'replace' | 'add_messages' | 'merge' | 'custom';
 
 export interface StateSchemaField {
-  // `state_${uuid}` 패턴 — 노드/엣지와 동일한 id 헬퍼로 생성
+  // `state_${uuid}` pattern, made by the same id helper as nodes/edges
   id: string;
   fieldName: string;
   type: StateFieldType;
@@ -489,37 +504,37 @@ export interface StateSchemaField {
   defaultValue: string;
 }
 
-// 도구(Tool) 출처 — local Python 함수 vs MCP 서버 원격 도구
+// Tool source: local Python function vs remote tool on an MCP server
 export type ToolSource = 'local' | 'mcp';
 
-// 그래프 전역 Tool Library 의 단일 도구 정의
-// LLM 사용 functional 노드의 boundTools 는 이 라이브러리의 name 으로 참조한다
+// A single tool in the graph-wide Tool Library
+// boundTools of LLM-using functional nodes refers to this library by name
 export interface ToolDefinition {
-  // `tool_${uuid}` 패턴 — 노드/엣지/state 와 동일한 id 헬퍼로 생성
+  // `tool_${uuid}` pattern, made by the same id helper as nodes/edges/state
   id: string;
-  // 도구 이름 — boundTools 참조 키
+  // Tool name: the key boundTools refers to
   name: string;
-  // 출처 — local Python 함수 vs MCP 원격 도구
+  // Source: local Python function vs remote MCP tool
   source: ToolSource;
-  // MCP endpoint — source 가 'mcp' 일 때만 의미를 가짐
+  // MCP endpoint, meaningful only when source is 'mcp'
   endpoint?: string;
-  // JSON schema 문자열 — 입력 파라미터 스키마
+  // JSON schema string: input parameter schema
   schema?: string;
 }
 
-// JSON 입출력 / localStorage 포맷
+// JSON import/export / localStorage format
 export interface PlaygroundSnapshot {
   version: 2;
   nodes: GraphNode[];
   edges: GraphEdge[];
-  // v0.2 이후 추가 — 옵셔널로 backward compat 유지 (구버전 스냅샷은 빈 배열로 복원됨)
+  // Added after v0.2, optional for backward compat (old snapshots restore as empty arrays)
   stateSchema?: StateSchemaField[];
   toolLibrary?: ToolDefinition[];
-  // 프레임(구획) — 옵셔널로 backward compat 유지 (구버전 스냅샷은 빈 배열로 복원됨)
+  // Frames (sections), optional for backward compat (old snapshots restore as empty arrays)
   frames?: FrameNode[];
 }
 
-// 토스트 톤
+// Toast tone
 export type ToastTone = 'info' | 'error' | 'success';
 
 export interface ToastMessage {
@@ -530,7 +545,7 @@ export interface ToastMessage {
 
 export type PushToast = (tone: ToastTone, text: Localized) => void;
 
-// 도메인 별 강조 톤(semantic Tailwind 토큰의 어떤 계열을 쓸지)
+// Accent tone per domain (which family of semantic Tailwind tokens to use)
 export type DomainTone = 'primary' | 'creative' | 'accent' | 'success' | 'muted';
 
 export interface DomainMeta {

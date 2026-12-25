@@ -17,7 +17,7 @@ const pack = (value: unknown) =>
 describe('shareLink', () => {
   const plain = VISIBLE_DOMAINS.map((d) => d.id).filter((id) => id !== 'sequence');
 
-  it.each(plain)('도메인의 모든 부품을 링크로 그대로 되살린다: %s', async (domain) => {
+  it.each(plain)('restores every part of a domain from a link: %s', async (domain) => {
     const parts = listByDomain(domain);
     const { snapshot } = await buildDrawing(
       {
@@ -49,7 +49,7 @@ describe('shareLink', () => {
     expect(wires(after)).toEqual(wires(before));
   });
 
-  it('변형과 모델 크기는 링크에 남고 도구 이름은 빠진다', async () => {
+  it('keeps variant and model size in the link, drops tool names', async () => {
     const data = {
       ...node().data,
       variant: 'planner',
@@ -60,12 +60,12 @@ describe('shareLink', () => {
     expect(out.variant).toBe('planner');
     expect(out.llm).toEqual({ modelTier: 'small' });
 
-    // 도구 이름을 담아 만든 옛 링크
+    // An old link made with tool names in it
     const old = await decodeDiagram(pack({ version: 2, nodes: [node({ data })], edges: [] }));
     expect(old.nodes[0]!.data.llm).toEqual({ modelTier: 'small' });
   });
 
-  it('그림을 # 앞에 두지 않는다', async () => {
+  it('puts no part of the drawing before the #', async () => {
     const url = new URL(
       await shareUrl(
         { nodes: [node() as never], edges: [], frames: [] },
@@ -78,19 +78,19 @@ describe('shareLink', () => {
   });
 
   it.each([
-    ['빈 주소', '', 'missing'],
-    ['d 가 없음', '#v=1', 'missing'],
-    ['모르는 버전', '#v=9&d=abc', 'version'],
-    ['base64 가 아님', '#v=1&d=%%%', 'broken'],
-    ['JSON 이 아님', pack('hello'), 'broken'],
-    ['노드가 없음', pack({ version: 2, nodes: [], edges: [] }), 'broken'],
+    ['empty address', '', 'missing'],
+    ['no d', '#v=1', 'missing'],
+    ['unknown version', '#v=9&d=abc', 'version'],
+    ['not base64', '#v=1&d=%%%', 'broken'],
+    ['not JSON', pack('hello'), 'broken'],
+    ['no nodes', pack({ version: 2, nodes: [], edges: [] }), 'broken'],
     [
-      '화면을 멈출 만큼 큰 좌표',
+      'coordinate large enough to freeze the screen',
       pack({ version: 2, nodes: [node({ position: { x: 1e12, y: 0 } })], edges: [] }),
       'broken',
     ],
     [
-      '화면을 멈출 만큼 많은 구역',
+      'enough regions to freeze the screen',
       pack({
         version: 2,
         nodes: [
@@ -103,18 +103,18 @@ describe('shareLink', () => {
       }),
       'broken',
     ],
-    ['너무 긴 링크', `#v=1&d=${'A'.repeat(MAX_DATA_LENGTH + 1)}`, 'too-large'],
-    ['풀면 커지는 링크', pack(' '.repeat(5_000_000)), 'too-large'],
-  ])('열 수 없는 링크의 이유를 알린다: %s', async (_, hash, problem) => {
+    ['link too long', `#v=1&d=${'A'.repeat(MAX_DATA_LENGTH + 1)}`, 'too-large'],
+    ['link that inflates too large', pack(' '.repeat(5_000_000)), 'too-large'],
+  ])('reports why a link cannot be opened: %s', async (_, hash, problem) => {
     await expect(decodeDiagram(hash)).rejects.toMatchObject({ problem });
   });
 
-  it('중간에 잘린 링크를 거른다', async () => {
+  it('rejects a truncated link', async () => {
     const hash = await encodeDiagram({ nodes: [node() as never], edges: [], frames: [] });
     await expect(decodeDiagram(hash.slice(0, -10))).rejects.toMatchObject({ problem: 'broken' });
   });
 
-  it('한도를 넘는 그림은 링크로 만들지 않는다', async () => {
+  it('makes no link for a drawing over the limit', async () => {
     const nodes = Array.from({ length: 3000 }, (_, i) =>
       node({ id: `x${i}`, data: { ...node().data, label: String(Math.sin(i)) } })
     );

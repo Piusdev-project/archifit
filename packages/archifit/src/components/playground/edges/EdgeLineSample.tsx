@@ -4,7 +4,7 @@ import { EDGE_META } from '@/utils/playground/edges';
 
 const HEAD_WIDTH = 20;
 
-/** 관계 종류별 선 견본. 색, 점선, 화살촉을 캔버스와 같은 정의(EDGE_META)에서 가져온다. */
+/** Line sample per relation type. Color, dash, arrowhead come from EDGE_META, like the canvas. */
 export function EdgeLineSample({
   kind,
   width = 112,
@@ -52,8 +52,8 @@ export function EdgeLineSample({
   );
 }
 
-// 선 견본과 이름의 목록. 가이드 그림의 범례와 캔버스의 범례 부품이 함께 쓴다.
-// interactive 면 항목을 가리키거나 초점을 줄 때 그 종류가 강조된다(Highlight 가 data-legend-edge 를 읽는다).
+// List of line samples and names. Shared by the guide figure legend and the canvas legend part.
+// If interactive, hover or focus on an item highlights its type (Highlight reads data-legend-edge).
 export function EdgeLegendList({
   kinds,
   interactive = false,

@@ -39,8 +39,8 @@ const spanOf = ({ edges }: ReactFlowState, id: string) =>
     id
   );
 
-// 머리 상자만 잡히고, 세로 점선 영역은 클릭을 캔버스와 메시지로 통과시킨다(useFlowGraph 의 pointerEvents).
-// create message 를 받으면 머리 상자가 그 행으로 내려오고, destroy message 를 받으면 그 행의 X 에서 끝난다.
+// Only the head box is hit; the dashed line area passes clicks on (useFlowGraph pointerEvents).
+// A create message lowers the head box to its row; a destroy message ends at an X in its row.
 export function LifelineNode({
   id,
   data,
@@ -114,7 +114,7 @@ export function ActivationNode({
   );
 }
 
-// 연산자 꼬리표만 잡히고, 안쪽은 Lifeline 과 메시지를 가리지 않게 통과시킨다.
+// Only the operator tag is hit; the inside passes through to Lifelines and messages.
 export function FragmentNode({
   data,
   selected,
