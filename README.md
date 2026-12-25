@@ -66,7 +66,7 @@ ArchiFit draws agent and LangGraph flows, layered backends, AWS, GCP, and Azure 
 - The diagram travels in the part of the link after `#`, which browsers do not send to the server.
 - Anyone who has the link can read the whole diagram. Leave out passwords, keys, and internal addresses.
 - The plugin collects no usage data. archifit.io counts visits only after a visitor accepts cookies, and never receives the diagram.
-- At most once a day, drawing a diagram reads the latest version number from GitHub. The request carries nothing about you or the diagram. Set `ARCHIFIT_NO_UPDATE_CHECK=1` to turn it off.
+- At most once a day, drawing a diagram reads the latest version number from GitHub. It is an ordinary web request and carries nothing from the diagram. Set `ARCHIFIT_NO_UPDATE_CHECK=1` to turn it off.
 
 ## Run the generator yourself
 
