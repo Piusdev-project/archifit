@@ -70,7 +70,7 @@ describe('archifit 명령', () => {
       id: `n${i}`,
       part: 'langgraph:llm-call',
       label: String(Math.sin(i)),
-      description: String(Math.cos(i)),
+      description: [1, 2, 3, 4].map((k) => Math.cos(i * k + k)).join(' '),
     }));
     const { result, html } = draw('large', { nodes });
     expect(result.link).toBeUndefined();
