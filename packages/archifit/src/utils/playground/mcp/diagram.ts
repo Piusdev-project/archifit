@@ -163,7 +163,7 @@ const EDGE_HINT: Partial<Record<EdgeKind, string>> = {
 function edgeHint(meta: EdgeMeta): string | undefined {
   const hints = [
     EDGE_HINT[meta.kind],
-    meta.labelFields && `Write the label in ${meta.labelFields.join(', ')} instead of label`,
+    meta.labelFields && `${meta.labelFields.join(', ')}. label fills ${meta.labelFields[0]}`,
     meta.cardinalityEnds && `sourceCardinality, targetCardinality: ${CARDINALITIES.join('|')}`,
     meta.associationEnds && 'sourceEnd, targetEnd: { multiplicity: "0..*", role }',
     meta.sequence && 'The order you list them is the time order. Each message takes one row',
@@ -402,6 +402,21 @@ function placeOnLifeline(
   node.data.width = (span - 1) * LANE_GAP + LIFELINE_WIDTH + FRAGMENT_MARGIN * 2;
 }
 
+// Kinds with labelFields never show data.label, so the label goes to the first of those fields.
+function edgeData(kind: EdgeKind, spec: Args): Args {
+  const { label: inData, ...data } = extra(spec);
+  const label = text(spec, 'label') ?? inData;
+  const field = EDGE_META[kind].labelFields?.[0];
+  if (label === undefined) return data;
+  if (!field || typeof label !== 'string') return { ...data, label };
+  // The brackets of a guard are added when it is drawn.
+  const value = field === 'guard' ? label.replace(/^\[(.*)\]$/, '$1') : label;
+  if (data[field] !== undefined && data[field] !== value) {
+    throw new Error(`label and data.${field} of a ${kind} edge are the same text. Write only one.`);
+  }
+  return { ...data, [field]: value };
+}
+
 function addEdges(draft: Draft, specs: Args[], names: Names): void {
   const nodeById = new Map(draft.nodes.map((n) => [n.id, n]));
   const added: GraphEdge[] = [];
@@ -416,13 +431,12 @@ function addEdges(draft: Draft, specs: Args[], names: Names): void {
     if (!(kind in EDGE_META)) {
       throw new Error(`Unknown edge kind: ${kind}. Use a kind from edgeKinds in the parts list.`);
     }
-    const label = text(spec, 'label');
     added.push({
       id: `edge_${uuid()}`,
       source,
       target,
       type: 'semantic',
-      data: { ...extra(spec), kind: kind as EdgeKind, ...(label !== undefined ? { label } : {}) },
+      data: { ...edgeData(kind as EdgeKind, spec), kind: kind as EdgeKind },
     });
   }
   draft.edges.push(...added);
@@ -567,7 +581,7 @@ export async function editDiagram(
       const kind = (text(spec, 'kind') ?? edge.data.kind) as EdgeKind;
       if (!(kind in EDGE_META)) throw new Error(`Unknown edge kind: ${kind}`);
       const wasMessage = isMessageKind(edge.data.kind);
-      Object.assign(edge.data, patch, { kind });
+      Object.assign(edge.data, edgeData(kind, spec), { kind });
       if (wasMessage && !isMessageKind(kind)) delete edge.data.order;
       touched.push(edge.source, edge.target);
     } else if (frame) {
