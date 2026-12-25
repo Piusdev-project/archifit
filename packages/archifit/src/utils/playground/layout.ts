@@ -10,6 +10,7 @@ import type {
 } from '@/types/playground';
 
 import { barSize } from './activity';
+import { arcBackEdges } from './backEdges';
 import { edgeLabelSize } from './edgePath';
 import { EDGE_META, edgeLabelText } from './edges';
 import {
@@ -232,6 +233,8 @@ const PADDING: Record<'frame' | 'container', string> = {
   frame: '[top=40,left=40,bottom=40,right=40]',
   container: `[top=${HEAD},left=${PAD},bottom=${PAD},right=${PAD}]`,
 };
+// Height of the frame name above its border
+const FRAME_TITLE = 28;
 const NODE_SPACING = 60;
 // Size that still fits the name when shrinking to content
 const HOLDER_MIN = { width: 200, height: 120 };
@@ -313,6 +316,8 @@ function layeredOptions(direction: Direction): Record<string, string> {
     'elk.layered.spacing.nodeNodeBetweenLayers': '100',
     'elk.spacing.nodeNode': String(NODE_SPACING),
     'elk.spacing.labelNode': '0',
+    // Room for an arrowhead between a part and a line that passes above or below it.
+    'elk.spacing.edgeNode': '24',
     'elk.layered.crossingMinimization.semiInteractive': 'true',
     // Backward edges also leave the out side, loop back to the in side, and avoid forward ones.
     'elk.layered.feedbackEdges': 'true',
@@ -849,16 +854,15 @@ export async function autoLayout(
     result.nodeData[n.id] = { ...result.nodeData[n.id], orientation: orientationFor(direction) };
   }
 
-  const rectOf = new Map(
-    nodes.map((n) => {
-      const moved = {
+  const movedNodes = nodes.map(
+    (n) =>
+      ({
         ...n,
         position: result.positions[n.id] ?? n.position,
         data: { ...n.data, ...result.nodeData[n.id] },
-      } as GraphNode;
-      return [n.id, getNodeRect(moved)];
-    })
+      }) as GraphNode
   );
+  const rectOf = new Map(movedNodes.map((n) => [n.id, getNodeRect(n)]));
   // With an ELK route, handles are where it meets the nodes. ELK routes backward edges too.
   // Edges with no route pick sides from the laid out positions.
   const routed = new Map(laid.edges.map((e) => [e.id, e]));
@@ -905,5 +909,31 @@ export async function autoLayout(
       };
     }
   }
+
+  const holderNodes = movedNodes.filter(isContainerNode);
+  const holderRects = holderNodes.map(getNodeRect);
+  const frameRects = frames.map((f) => result.frames[f.id] ?? getFrameRect(f));
+  arcBackEdges(
+    edges.map((e) => ({
+      id: e.id,
+      source: rectOf.get(e.source)!,
+      target: rectOf.get(e.target)!,
+    })),
+    result.routes,
+    result.handles,
+    new Map(edges.flatMap((e) => [[e.id, edgeLabelText(e.data) ?? ''] as const])),
+    {
+      flow: AXIS[direction].flow,
+      before: sides.before,
+      after: sides.after,
+      blocked: [
+        ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
+        ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
+        ...frameRects.map((r) => ({ ...r, y: r.y - FRAME_TITLE, height: FRAME_TITLE })),
+        ...holderRects.map((r) => ({ ...r, height: HEAD })),
+      ],
+      holders: [...frameRects, ...holderRects],
+    }
+  );
   return result;
 }
