@@ -61,22 +61,79 @@ export function defaultProviderFor(domain: Domain): Provider | undefined {
   }
 }
 
+const INFRA_QUESTION = 'What runs in the cloud and how does traffic reach it?';
+
 // Domain metadata. Display order = array order.
 export const DOMAIN_META: readonly DomainMeta[] = Object.freeze([
-  { id: 'langgraph', label: 'LangGraph / Agent', tone: 'primary' },
-  { id: 'backend', label: 'Backend / Layered', tone: 'accent' },
-  { id: 'infra-aws', label: 'Infra · AWS', tone: 'creative' },
-  { id: 'infra-gcp', label: 'Infra · GCP', tone: 'creative' },
-  { id: 'infra-azure', label: 'Infra · Azure', tone: 'creative' },
-  { id: 'uml', label: 'UML Class', tone: 'muted' },
-  { id: 'design-pattern', label: 'Design Patterns', tone: 'creative' },
-  { id: 'sequence', label: 'UML Sequence', tone: 'muted' },
-  { id: 'state-machine', label: 'UML State Machine', tone: 'muted' },
-  { id: 'activity', label: 'UML Activity', tone: 'muted' },
-  { id: 'component', label: 'UML Component', tone: 'muted' },
-  { id: 'deployment', label: 'UML Deployment', tone: 'muted' },
-  { id: 'erd', label: 'ERD', tone: 'muted' },
-  { id: 'c4', label: 'C4 Model', tone: 'muted' },
+  {
+    id: 'langgraph',
+    label: 'LangGraph / Agent',
+    question: 'How does an agent or RAG pipeline decide and loop?',
+    tone: 'primary',
+  },
+  {
+    id: 'backend',
+    label: 'Backend / Layered',
+    question: 'How do handlers, services, and stores depend on each other?',
+    tone: 'accent',
+  },
+  { id: 'infra-aws', label: 'Infra · AWS', question: INFRA_QUESTION, tone: 'creative' },
+  { id: 'infra-gcp', label: 'Infra · GCP', question: INFRA_QUESTION, tone: 'creative' },
+  { id: 'infra-azure', label: 'Infra · Azure', question: INFRA_QUESTION, tone: 'creative' },
+  {
+    id: 'uml',
+    label: 'UML Class',
+    question: 'What are the types and their relationships?',
+    tone: 'muted',
+  },
+  {
+    id: 'design-pattern',
+    label: 'Design Patterns',
+    question: 'Which classic pattern structures this code?',
+    tone: 'creative',
+  },
+  {
+    id: 'sequence',
+    label: 'UML Sequence',
+    question: 'Who calls whom, in what order?',
+    tone: 'muted',
+  },
+  {
+    id: 'state-machine',
+    label: 'UML State Machine',
+    question: 'What states can one thing be in?',
+    tone: 'muted',
+  },
+  {
+    id: 'activity',
+    label: 'UML Activity',
+    question: 'What are the steps, and who does each one?',
+    tone: 'muted',
+  },
+  {
+    id: 'component',
+    label: 'UML Component',
+    question: 'Which components provide and require which interfaces?',
+    tone: 'muted',
+  },
+  {
+    id: 'deployment',
+    label: 'UML Deployment',
+    question: 'Which artifact runs on which node?',
+    tone: 'muted',
+  },
+  {
+    id: 'erd',
+    label: 'ERD',
+    question: 'Which tables exist and how are they related?',
+    tone: 'muted',
+  },
+  {
+    id: 'c4',
+    label: 'C4 Model',
+    question: 'Who uses the system and what is it made of?',
+    tone: 'muted',
+  },
 ]);
 
 export const DOMAIN_META_BY_ID: ReadonlyMap<Domain, DomainMeta> = new Map(

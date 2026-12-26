@@ -19,9 +19,11 @@ Visitors may open issues and comment in any language. Never ask them to rewrite.
 
 Leave out internal paths, private repository contents, ticket keys, and credentials.
 
-## Generated file
+## Generated files
 
-`skills/archifit/scripts/archifit.mjs` is built from `packages/archifit/src`. Run `pnpm build` in `packages/archifit` after you change the source, and commit both.
+`skills/archifit/scripts/archifit.mjs` and the marked regions of `skills/archifit/SKILL.md` are built from `packages/archifit/src`. Run `pnpm build` in `packages/archifit` after you change the source, and commit both.
+
+The question each domain answers is in `catalog/index.ts`, and the drawing rules are in `mcp/guide.ts`. The skill and the archifit.io canvas both use them. Do not write them a second time.
 
 ## Release
 

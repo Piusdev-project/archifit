@@ -38,6 +38,7 @@ import {
   sequenceNodeSize,
   type LifelineNode,
 } from '../sequence';
+import { KEEP_IT_READABLE, WHEN_NOTHING_FITS } from './guide';
 import { arrange, readParents } from './arrange';
 
 type Args = Record<string, unknown>;
@@ -175,11 +176,13 @@ export function listParts(args: Args) {
   const domain = text(args, 'domain');
   if (domain === undefined) {
     return {
-      domains: VISIBLE_DOMAINS.map(({ id, label }) => ({
+      domains: VISIBLE_DOMAINS.map(({ id, label, question }) => ({
         id,
         label,
+        question,
         parts: listByDomain(id).map((c) => c.label),
       })),
+      rules: [...WHEN_NOTHING_FITS, ...KEEP_IT_READABLE],
     };
   }
   if (!VISIBLE_DOMAINS.some((d) => d.id === domain)) {

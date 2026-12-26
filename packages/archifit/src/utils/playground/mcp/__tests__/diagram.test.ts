@@ -1,7 +1,7 @@
 import { edgeLabelText } from '../../edges';
 import { boundsOf, rectsIntersect } from '../../geometry';
 import { reasonRect } from '../../layout';
-import { buildDrawing, editDiagram } from '../diagram';
+import { buildDrawing, editDiagram, listParts } from '../diagram';
 
 describe('buildDrawing', () => {
   it('places a Fragment the same with row and span on the node or in data', async () => {
@@ -140,5 +140,14 @@ describe('buildDrawing', () => {
     const update = [{ id: snapshot.edges[0]!.id, label: 'Reads' }];
     const changed = await editDiagram(snapshot, { update }, 'RIGHT');
     expect(edgeLabelText(changed.snapshot.edges[0]!.data)).toBe('Reads [HTTPS]');
+  });
+});
+
+describe('listParts', () => {
+  it('tells a caller without a domain which question each one answers and how to draw', () => {
+    const { domains, rules } = listParts({});
+    expect(domains!.length).toBeGreaterThan(0);
+    for (const domain of domains!) expect(domain.question, domain.id).toMatch(/\S/);
+    expect(rules!.length).toBeGreaterThan(0);
   });
 });
