@@ -1,11 +1,11 @@
 ---
 name: archifit
-description: Draw architecture and software diagrams as a standalone HTML file plus a link that opens the same diagram on an editable canvas (archifit.io). Use this instead of replying with Mermaid or ASCII art when the user asks to draw, sketch, visualize, map, or diagram a system, agent or LangGraph flow, RAG pipeline, backend, AWS/GCP/Azure infrastructure, sequence of calls, state machine or lifecycle, activity or swimlane process, class structure, components, deployment, ERD or database schema, or C4 model, including "diagram this codebase" and "다이어그램 그려줘", "구조도", "시퀀스 다이어그램", "ERD 그려줘". Also use when the user pastes an archifit.io/open link and wants it as an HTML file. Not for numeric charts, Gantt charts, or slides.
+description: Draw architecture and software diagrams as a standalone HTML file with a button that opens the same diagram on an editable canvas (archifit.io). Use this instead of replying with Mermaid or ASCII art when the user asks to draw, sketch, visualize, map, or diagram a system, agent or LangGraph flow, RAG pipeline, backend, AWS/GCP/Azure infrastructure, sequence of calls, state machine or lifecycle, activity or swimlane process, class structure, components, deployment, ERD or database schema, or C4 model, including "diagram this codebase" and "다이어그램 그려줘", "구조도", "시퀀스 다이어그램", "ERD 그려줘". Also use when the user pastes an archifit.io/open link and wants it as an HTML file. Not for numeric charts, Gantt charts, or slides.
 ---
 
 # ArchiFit diagrams
 
-You describe parts and connections as JSON. The generator lays them out and writes one HTML file that opens offline, and prints a link to the same diagram on a canvas the user can edit. Never send coordinates.
+You describe parts and connections as JSON. The generator lays them out and writes one HTML file that opens offline. A button in the file opens the same diagram on a canvas the user can edit. Never send coordinates.
 
 The generator sits beside this file. Take the full path you read this file from and replace `SKILL.md` with `scripts/archifit.mjs`:
 
@@ -23,7 +23,7 @@ It needs Node.js 20.12 or later and nothing else. Below, `ARCHIFIT` stands for `
 3. **List the parts** with `ARCHIFIT parts <domain>`. It prints the `part` values, the edge kinds, and the `data` fields each accepts. Use only those values.
 4. **Write the JSON** to `<name>.input.json` with your file-writing tool, where the user asked or in the current directory. Do not put the JSON inside a shell command: quotes in it make the command stop for approval.
 5. **Draw** with `ARCHIFIT draw <name>.input.json -o <name>.html --lang <code>`. `--lang` is the language of the conversation, such as `en` or `ko`.
-6. **Reply** with the HTML file path and put the `link` value on the last line, complete and unshortened. Do not open a browser.
+6. **Reply** with a Markdown link to the HTML file on the last line: the full path as the text and its `file://` URL as the target, with spaces and other special characters percent-encoded. Say that the edit button at the top right of the page opens the diagram on the canvas. Do not paste the `link` value: it holds the whole diagram and runs to thousands of characters. Do not open a browser.
 
 Keep the `.input.json` file. To change the diagram later, edit it and draw again.
 
@@ -84,11 +84,11 @@ One diagram can mix parts from several domains, for example an API from `backend
 
 ## Safety
 
-Anyone who gets the link can read the whole diagram. Never put passwords, keys, tokens, internal hostnames, or IP addresses in it. Use role names such as "Orders DB". If the user's source contains such values, leave them out and say so.
+Anyone who gets the file or the link can read the whole diagram. Never put passwords, keys, tokens, internal hostnames, or IP addresses in it. Use role names such as "Orders DB". If the user's source contains such values, leave them out and say so.
 
 ## Updates
 
-About once a day `draw` looks for a newer version, and its output has `update` when there is one. Then add one line above the link: name the `installed` and `latest` versions and offer to update. Never update unless the user agrees.
+About once a day `draw` looks for a newer version, and its output has `update` when there is one. Then add one line above the file link: name the `installed` and `latest` versions and offer to update. Never update unless the user agrees.
 
 - **Claude Code**: `claude plugin marketplace update piusdev && claude plugin update archifit@piusdev`, then tell the user to run `/reload-plugins`.
 - **Codex**: `codex plugin marketplace upgrade piusdev && codex plugin add archifit@piusdev`, then tell the user to start a new session.
@@ -97,6 +97,7 @@ If the user does not want the check, tell them to set `ARCHIFIT_NO_UPDATE_CHECK=
 
 ## Other cases
 
+- **The user asks for the link**, or cannot open files on this machine: give the `link` value on its own line, complete and unshortened.
 - **The user edited the diagram on the canvas** and wants the file updated: they copy the link there, and `ARCHIFIT draw '<link>' -o <name>.html` turns it into HTML.
-- **The diagram is too large for a link**: the output has `json` instead of `link`. Give the user that file and tell them to import it at https://archifit.io/playground.
+- **The diagram is too large for a link**: the output has `json` instead of `link`. The page has no edit button. Give the user that JSON file and tell them to import it at https://archifit.io/playground.
 - **The user does not want the "Made with ArchiFit" line**: add `--no-footer`.

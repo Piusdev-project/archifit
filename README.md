@@ -6,10 +6,12 @@ Diagrams from Claude Code and Codex that open on an editable canvas.
 
 ![A support agent drawn by ArchiFit](docs/images/example.png)
 
-Ask your coding agent for a diagram and you get two things:
+Ask your coding agent for a diagram and you get an HTML file:
 
-- **An HTML file.** It opens offline and makes no network requests. Hover to follow connections, and click a part to read what it does.
-- **A link.** It opens the same diagram at [archifit.io](https://archifit.io), where you can move parts, change connections, and share it again. No account needed.
+- **Read it anywhere.** It opens offline and makes no network requests. Hover to follow connections, and click a part to read what it does.
+- **Edit it.** The button at the top right opens the same diagram at [archifit.io](https://archifit.io), where you can move parts, change connections, and share it again. No account needed.
+
+To send the diagram without the file, ask your agent for the link. It is long because it holds the whole diagram.
 
 Every part and connection has a type, so a retry loop, a tool call, and a foreign key each look and read differently.
 
