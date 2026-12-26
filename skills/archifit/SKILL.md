@@ -19,7 +19,7 @@ It needs Node.js 20.12 or later and nothing else. Below, `ARCHIFIT` stands for `
 ## Steps
 
 1. **Read the source first.** When the diagram is about code or a document, take names and connections from it. Do not draw a part or connection you have not confirmed.
-2. **Pick one question** the diagram answers, then pick the domain from the table.
+2. **Pick one question** the diagram answers, then pick the domain from the table. If the user named a kind of diagram that has no row, or no row answers the question, follow [When nothing fits](#when-nothing-fits) before you draw.
 3. **List the parts** with `ARCHIFIT parts <domain>`. It prints the `part` values, the edge kinds, and the `data` fields each accepts. Use only those values.
 4. **Write the JSON** to `<name>.input.json` with your file-writing tool, where the user asked or in the current directory. Do not put the JSON inside a shell command: quotes in it make the command stop for approval.
 5. **Draw** with `ARCHIFIT draw <name>.input.json -o <name>.html --lang <code>`. `--lang` is the language of the conversation, such as `en` or `ko`.
@@ -44,6 +44,15 @@ If the command fails, it prints the reason. Fix the JSON and run it again.
 | Who uses the system and what is it made of? | `c4` |
 
 One diagram can mix parts from several domains, for example an API from `backend` and a database from `infra-aws`.
+
+## When nothing fits
+
+`ARCHIFIT parts` without a domain lists every domain and part ArchiFit supports. Nothing outside that list can be drawn.
+
+- **The kind of diagram is missing**, such as a mind map, a use case diagram, or a data flow diagram: do not draw it as another kind without asking. Say that ArchiFit does not support it, name the closest domain and what the diagram would lose, and ask whether to draw that or answer in another format such as Mermaid.
+- **Only a part is missing**, such as a cloud service: use `backend:component`, or `langgraph:custom` in an agent flow, with the real name in `label`. Do not use the part of a different product. Say in the reply which parts are generic.
+
+When the user names only a subject, such as "draw our payment system", choose the domain yourself and do not ask.
 
 ## Input
 

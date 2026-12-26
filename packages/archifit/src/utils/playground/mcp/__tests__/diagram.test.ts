@@ -88,6 +88,27 @@ describe('buildDrawing', () => {
     expect(snapshot.edges[0]!.data).toMatchObject(cardinality);
   });
 
+  it.each([
+    ['an unknown field', { data: { bogus: 1 } }, {}, /a:.*bogus/],
+    ['a field of another part', { data: { columns: [] } }, {}, /a:.*columns/],
+    ['an unknown edge field', {}, { data: { bogus: 1 } }, /a -> b:.*bogus/],
+    ['a value that is not allowed', {}, { data: { sourceCardinality: '1' } }, /sourceCardinality/],
+  ])('rejects %s in data instead of dropping it', async (_, node, edge, message) => {
+    const nodes = [
+      { id: 'a', part: 'langgraph:start', ...node },
+      { id: 'b', part: 'erd:entity' },
+    ];
+    await expect(
+      buildDrawing({ nodes, edges: [{ from: 'a', to: 'b', ...edge }] }, 'RIGHT')
+    ).rejects.toThrow(message);
+  });
+
+  it('accepts data that only repeats a default', async () => {
+    const data = { emphasis: false, reasonSide: 'bottom', reason: undefined };
+    const nodes = [{ id: 'a', part: 'langgraph:start', data }];
+    await expect(buildDrawing({ nodes }, 'RIGHT')).resolves.toBeDefined();
+  });
+
   const C4 = ['a', 'b'].map((id) => ({ id, part: 'c4:component' }));
 
   it.each([
