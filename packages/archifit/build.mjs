@@ -68,6 +68,43 @@ const roots = new Set(
 );
 roots.add(dirname(require.resolve('tailwindcss/package.json')));
 writeNotices([...roots]);
+if (process.argv[2] === undefined) await writeSkillGuide('../../skills/archifit/SKILL.md');
+
+// Rewrites the marked regions of SKILL.md from the same data that listParts returns.
+async function writeSkillGuide(file) {
+  const { outputFiles } = await build({
+    stdin: {
+      contents: `export * from './mcp/guide'; export { VISIBLE_DOMAINS } from './catalog';`,
+      resolveDir: 'src/utils/playground',
+    },
+    bundle: true,
+    format: 'esm',
+    write: false,
+  });
+  const source = `data:text/javascript,${encodeURIComponent(outputFiles[0].text)}`;
+  const { VISIBLE_DOMAINS, WHEN_NOTHING_FITS, KEEP_IT_READABLE } = await import(source);
+  const rows = new Map();
+  for (const { id, question } of VISIBLE_DOMAINS) {
+    rows.set(question, [...(rows.get(question) ?? []), `\`${id}\``]);
+  }
+  const bullets = (rules) => rules.map((rule) => `- ${rule}`);
+  const regions = {
+    domains: [
+      '| Question | Domain |',
+      '|---|---|',
+      ...[...rows].map(([question, ids]) => `| ${question} | ${ids.join(', ')} |`),
+    ],
+    'when-nothing-fits': bullets(WHEN_NOTHING_FITS),
+    'keep-it-readable': bullets(KEEP_IT_READABLE),
+  };
+  let text = readFileSync(file, 'utf8');
+  for (const [name, lines] of Object.entries(regions)) {
+    const region = new RegExp(`(<!-- begin:${name} [^\n]*-->\n)[^]*?(<!-- end:${name} -->)`);
+    if (!region.test(text)) throw new Error(`SKILL.md has no ${name} markers`);
+    text = text.replace(region, (_, begin, end) => `${begin}${lines.join('\n')}\n${end}`);
+  }
+  writeFileSync(file, text);
+}
 
 function writeNotices(dirs) {
   const entries = new Map();

@@ -551,5 +551,6 @@ export type DomainTone = 'primary' | 'creative' | 'accent' | 'success' | 'muted'
 export interface DomainMeta {
   id: Domain;
   label: string;
+  question: string; // The question this kind of diagram answers
   tone: DomainTone;
 }
