@@ -490,6 +490,30 @@ function validate(draft: Draft, current: PlaygroundSnapshot, names: Names): Play
   }
 }
 
+// Parsing drops data fields it does not know and values it cannot read, so the diagram would lack
+// them without a word.
+function rejectDropped(draft: Draft, parsed: PlaygroundSnapshot, names: Names): void {
+  const check = (where: string, written: Args, kept: Args) => {
+    const dropped = Object.entries(written).filter(
+      ([key, value]) =>
+        !(key in kept) &&
+        value !== undefined &&
+        value !== null &&
+        value !== false &&
+        !(key === 'reasonSide' && value === 'bottom')
+    );
+    if (dropped.length === 0) return;
+    const fields = dropped.map(([key, value]) => `${key} = ${JSON.stringify(value)}`).join(', ');
+    throw new Error(
+      `${names.readable(where)}: data cannot hold ${fields}. Use the fields and values in the parts list.`
+    );
+  };
+  draft.nodes.forEach((n, i) => check(n.id, n.data, parsed.nodes[i]!.data));
+  draft.edges.forEach((e, i) =>
+    check(`${e.source} -> ${e.target}`, { ...e.data }, { ...parsed.edges[i]!.data })
+  );
+}
+
 async function layout(
   snap: PlaygroundSnapshot,
   parentOf: ReadonlyMap<string, string>,
@@ -519,6 +543,7 @@ export async function buildDrawing(args: Args, direction: Direction): Promise<Di
   addParts(draft, args, names, parentOf);
   if (draft.nodes.length === 0) throw new Error('nodes is empty.');
   const snapshot = validate(draft, { version: 2, nodes: [], edges: [] }, names);
+  rejectDropped(draft, snapshot, names);
   await layout(snapshot, parentOf, ORIGIN, direction, new Map());
   return { snapshot, ids: Object.fromEntries(names.ids), touched: [...names.ids.values()] };
 }
