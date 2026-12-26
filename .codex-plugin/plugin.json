@@ -1,6 +1,6 @@
 {
   "name": "archifit",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
   "author": {
     "name": "Piusdev",
@@ -22,7 +22,7 @@
   "interface": {
     "displayName": "ArchiFit",
     "shortDescription": "Diagrams that open on an editable canvas",
-    "longDescription": "Draws agent flows, cloud infrastructure, UML, ERD, and C4 diagrams as a standalone HTML file, with a link that opens the same diagram on the ArchiFit canvas for editing.",
+    "longDescription": "Draws agent flows, cloud infrastructure, UML, ERD, and C4 diagrams as a standalone HTML file, with a button that opens the same diagram on the ArchiFit canvas for editing.",
     "developerName": "Piusdev",
     "category": "Developer Tools",
     "capabilities": [
