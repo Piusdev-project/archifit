@@ -22,3 +22,9 @@ Leave out internal paths, private repository contents, ticket keys, and credenti
 ## Generated file
 
 `skills/archifit/scripts/archifit.mjs` is built from `packages/archifit/src`. Run `pnpm build` in `packages/archifit` after you change the source, and commit both.
+
+## Release
+
+Users get a change only when the version goes up. Set the same version in `packages/archifit/package.json`, `.claude-plugin/plugin.json`, and `.codex-plugin/plugin.json`, and merge that to `main`. Installed plugins can update right away, and `release.yml` publishes the npm package.
+
+Do not run `npm publish` by hand. If a release fails, fix the cause and run the workflow again on `main`.
