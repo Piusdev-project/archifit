@@ -11,6 +11,7 @@ import {
 } from '@/utils/playground/deployment';
 import type { DeploymentNodeData, NodeData } from '@/types/playground';
 
+import { HolderFill, NAME_HALO } from './HolderFill';
 import { NodeReason } from './NodeReason';
 
 const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
@@ -48,17 +49,24 @@ function BoxFaces({ width, height }: { width: number; height: number }) {
 export function DeploymentNode({
   data,
   selected,
+  ...node
 }: NodeProps<Node<DeploymentNodeData, 'dep-node'>>) {
   return (
     <div
       style={{ width: data.width, height: data.height }}
-      className={cn('relative border bg-card/60', rule, selected && selectedRing)}
+      className={cn('relative border', rule, selected && selectedRing)}
     >
-      <BoxFaces width={data.width} height={data.height} />
+      <HolderFill node={node} width={data.width} height={data.height} className="bg-card/60">
+        <BoxFaces width={data.width} height={data.height} />
+      </HolderFill>
       <SideHandles />
       <div
         style={{ height: NODE_HEADER }}
-        className="pointer-events-auto flex flex-col justify-center px-3 text-foreground"
+        className={cn(
+          'pointer-events-auto flex flex-col justify-center px-3 text-foreground',
+          NAME_HALO,
+          '[--halo:var(--card)]'
+        )}
       >
         {data.nodeKind === 'execution-environment' && (
           <span className="text-xs text-muted-foreground">«executionEnvironment»</span>

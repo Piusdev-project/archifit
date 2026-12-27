@@ -13,6 +13,7 @@ import {
 } from '@/utils/playground/c4';
 import type { C4BoundaryNodeData, C4ElementKind, C4ElementNodeData } from '@/types/playground';
 
+import { NAME_HALO } from './HolderFill';
 import { NodeReason } from './NodeReason';
 
 const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
@@ -116,7 +117,7 @@ export function C4BoundaryNode({
       className={cn('relative rounded-md border-2 border-dashed', rule, selected && selectedRing)}
     >
       <SideHandles />
-      <div className="pointer-events-auto flex items-baseline gap-2 px-3 pt-2">
+      <div className={cn('pointer-events-auto flex items-baseline gap-2 px-3 pt-2', NAME_HALO)}>
         <span data-node-label className="truncate text-sm font-semibold text-foreground">
           {data.label}
         </span>
