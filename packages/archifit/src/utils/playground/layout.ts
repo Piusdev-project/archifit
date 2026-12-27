@@ -13,6 +13,7 @@ import { barSize } from './activity';
 import { arcBackEdges, crossingCount } from './backEdges';
 import { edgeLabelSize, SELF_LOOP } from './edgePath';
 import { EDGE_META, edgeLabelText } from './edges';
+import { isDiamond } from './flowchart';
 import {
   boundsOf,
   getFrameRect,
@@ -214,6 +215,46 @@ export function loopRect(e: GraphEdge, node: Rect): Rect {
   return { ...size, ...middle, x: node.x + node.width };
 }
 
+const PORT_SIDE: Record<NodeSide, string> = {
+  top: 'NORTH',
+  right: 'EAST',
+  bottom: 'SOUTH',
+  left: 'WEST',
+};
+
+function middleOf(side: NodeSide, { width, height }: { width: number; height: number }): Point {
+  if (side === 'top') return { x: width / 2, y: 0 };
+  if (side === 'bottom') return { x: width / 2, y: height };
+  return { x: side === 'left' ? 0 : width, y: height / 2 };
+}
+
+// Corner of a diamond that each line leaves from, by edge id. One line follows the flow and the
+// next two take the sides, except the side that holds reason text. A line that leads back to the
+// diamond gives way to one that moves on.
+function diamondExits(
+  nodes: ReadonlyArray<GraphNode>,
+  edges: ReadonlyArray<GraphEdge>,
+  direction: Direction,
+  first: 'after' | 'before'
+): Map<string, NodeSide> {
+  const { out, after, before } = SIDES[direction];
+  const flanks = first === 'after' ? [after, before] : [before, after];
+  const leadsBack = (edge: GraphEdge) => {
+    const seen = new Set([edge.target]);
+    for (const id of seen) for (const e of edges) if (e.source === id) seen.add(e.target);
+    return seen.has(edge.source);
+  };
+  const exits = new Map<string, NodeSide>();
+  for (const node of nodes.filter(isDiamond)) {
+    const leaving = edges.filter((e) => e.source === node.id && !isSelfLoop(e));
+    const free = flanks.filter((side) => side !== after || !node.data.reason);
+    const straight = leaving.find((e) => !leadsBack(e)) ?? leaving[0];
+    leaving.filter((e) => e !== straight).forEach((e, i) => exits.set(e.id, free[i] ?? out));
+    if (straight) exits.set(straight.id, out);
+  }
+  return exits;
+}
+
 // Node data that layout changes: holder size, reason side, Fork/Join bar orientation.
 export interface NodePatch {
   width?: number;
@@ -305,6 +346,7 @@ interface ElkNode {
   height?: number;
   children?: ElkNode[];
   labels?: ElkLabel[];
+  ports?: { id: string; x: number; y: number; layoutOptions: Record<string, string> }[];
   layoutOptions?: Record<string, string>;
 }
 
@@ -764,17 +806,16 @@ async function layoutReadable(
   frames: ReadonlyArray<FrameNode>,
   options: LayoutOptions
 ): Promise<Laid> {
-  const first = await layoutOnce(nodes, edges, frames, options);
+  const first = await layoutClear(nodes, edges, frames, options);
   if (first.zoom >= READABLE_ZOOM) return first;
 
   // Too small to read: drop the empty space that holders keep from their old size, then wrap.
   const tight = { ...options, minSizes: options.minSizes ?? new Map() };
-  const shrunk = options.minSizes ? first : await layoutOnce(nodes, edges, frames, tight);
+  const shrunk = options.minSizes ? first : await layoutClear(nodes, edges, frames, tight);
   if (shrunk.zoom >= READABLE_ZOOM) return shrunk;
 
   // ELK's wrapping can throw on nested graphs. The unwrapped drawing is still correct then.
-  const wrapped = await layoutOnce(nodes, edges, frames, tight, true).catch(() => null);
-  const lines = ({ result }: Laid) => Object.values(result.routes).map((r) => r.points);
+  const wrapped = await layoutClear(nodes, edges, frames, tight, true).catch(() => null);
   const better =
     wrapped &&
     wrapped.zoom >= shrunk.zoom * CLEAR_GAIN &&
@@ -789,12 +830,29 @@ interface Laid {
   zoom: number;
 }
 
-async function layoutOnce(
+const lines = ({ result }: Laid) => Object.values(result.routes).map((r) => r.points);
+
+// Which side a diamond uses first decides where a branch goes, so take the one with fewer crossings.
+async function layoutClear(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
   frames: ReadonlyArray<FrameNode>,
   options: LayoutOptions,
   wrap = false
+): Promise<Laid> {
+  const laid = await layoutOnce(nodes, edges, frames, options, wrap);
+  if (!nodes.some(isDiamond) || crossingCount(lines(laid)) === 0) return laid;
+  const other = await layoutOnce(nodes, edges, frames, options, wrap, 'before');
+  return crossingCount(lines(other)) < crossingCount(lines(laid)) ? other : laid;
+}
+
+async function layoutOnce(
+  nodes: ReadonlyArray<GraphNode>,
+  edges: ReadonlyArray<GraphEdge>,
+  frames: ReadonlyArray<FrameNode>,
+  options: LayoutOptions,
+  wrap = false,
+  first: 'after' | 'before' = 'after'
 ): Promise<Laid> {
   // The legend explains from outside the graph, so it stays where the user put it.
   nodes = nodes.filter((n) => n.type !== 'legend');
@@ -826,11 +884,19 @@ async function layoutOnce(
       },
     };
   };
+  const exits = diamondExits(nodes, edges, direction, first);
+  const portsOf = new Map(nodes.filter(isDiamond).map((n) => [n.id, new Set<NodeSide>()]));
+  const portAt = (id: string, side: NodeSide | undefined) => {
+    const ports = portsOf.get(id);
+    if (!ports || !side) return id;
+    ports.add(side);
+    return `${id}:${side}`;
+  };
   const elkEdges = edges.flatMap((edge) => {
     const source = boxOf.get(edge.source);
     const target = boxOf.get(edge.target);
     if (!source || !target || source === target) return [];
-    return [toElkEdge(edge, source, target)];
+    return [toElkEdge(edge, portAt(source, exits.get(edge.id)), portAt(target, sides.in))];
   });
 
   // Dynamic import keeps elkjs out of the client bundle and the test cold start.
@@ -891,6 +957,14 @@ async function layoutOnce(
           width: box.rect.width,
           height: box.rect.height,
           labels: [...(reasonLabels(box, sides.reason) ?? []), ...loopLabels(box.id)],
+          ...(portsOf.has(box.id) && {
+            ports: [...portsOf.get(box.id)!].map((side) => ({
+              id: `${box.id}:${side}`,
+              ...middleOf(side, box.rect),
+              layoutOptions: { 'elk.port.side': PORT_SIDE[side] },
+            })),
+            layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+          }),
         };
       case 'sequence':
       case 'pool':
@@ -1049,6 +1123,7 @@ async function layoutOnce(
   }
 
   const holderNodes = movedNodes.filter(isContainerNode);
+  const diamonds = new Set(nodes.filter(isDiamond).map((n) => n.id));
   const holderRects = holderNodes.map(getNodeRect);
   const frameRects = frames.map((f) => result.frames[f.id] ?? getFrameRect(f));
   arcBackEdges(
@@ -1056,6 +1131,7 @@ async function layoutOnce(
       id: e.id,
       source: rectOf.get(e.source)!,
       target: rectOf.get(e.target)!,
+      corners: { source: diamonds.has(e.source), target: diamonds.has(e.target) },
     })),
     result.routes,
     result.handles,

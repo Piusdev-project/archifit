@@ -17,6 +17,7 @@ export type Domain =
   | 'sequence'
   | 'state-machine'
   | 'activity'
+  | 'flowchart'
   | 'component'
   | 'deployment'
   | 'erd'
@@ -73,6 +74,8 @@ export type EdgeKind =
   | 'sm-transition'
   // Activity (1)
   | 'act-flow'
+  // Flowchart (1)
+  | 'fc-flow'
   // Component (2). For dependency, UML's uml-dependency is used too.
   | 'cmp-assembly'
   | 'cmp-interface'
@@ -100,6 +103,7 @@ export type NodeShape =
   | 'fork-join'
   | 'partition'
   | ActivityControlKind
+  | FlowStepKind
   | 'component'
   | InterfaceKind
   | DeploymentNodeKind
@@ -286,6 +290,11 @@ export type ForkJoinNodeData = NodeData & { orientation: BarOrientation };
 // Swimlane (ActivityPartition). Like a composite state, nodes placed inside are the lane's actions.
 export type PartitionNodeData = NodeData & { width: number; height: number };
 
+// Flowchart step, told apart by shape as in ISO 5807. Names match the catalog shape.
+export type FlowStepKind = 'flow-terminator' | 'flow-process' | 'flow-decision' | 'flow-data';
+
+export type FlowStepNodeData = NodeData & { step: FlowStepKind };
+
 export type NodeSide = 'top' | 'right' | 'bottom' | 'left';
 export type ReasonSide = 'bottom' | 'right';
 
@@ -361,6 +370,7 @@ export type GraphNode =
   | (GraphNodeBase & { type: 'act-control'; data: ActivityControlNodeData })
   | (GraphNodeBase & { type: 'act-bar'; data: ForkJoinNodeData })
   | (GraphNodeBase & { type: 'act-partition'; data: PartitionNodeData })
+  | (GraphNodeBase & { type: 'fc-step'; data: FlowStepNodeData })
   | (GraphNodeBase & { type: 'cmp-component'; data: ComponentNodeData })
   | (GraphNodeBase & { type: 'cmp-interface'; data: InterfaceNodeData })
   | (GraphNodeBase & { type: 'dep-node'; data: DeploymentNodeData })

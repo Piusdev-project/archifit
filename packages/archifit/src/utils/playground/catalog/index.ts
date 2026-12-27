@@ -10,6 +10,7 @@ import { designPatternCatalog } from './design-pattern';
 import { sequenceCatalog } from './sequence';
 import { stateMachineCatalog } from './state-machine';
 import { activityCatalog } from './activity';
+import { flowchartCatalog } from './flowchart';
 import { componentCatalog } from './component';
 import { deploymentCatalog } from './deployment';
 import { erdCatalog } from './erd';
@@ -27,6 +28,7 @@ export const CATALOG: ReadonlyArray<CatalogItem> = Object.freeze([
   ...sequenceCatalog,
   ...stateMachineCatalog,
   ...activityCatalog,
+  ...flowchartCatalog,
   ...componentCatalog,
   ...deploymentCatalog,
   ...erdCatalog,
@@ -107,7 +109,13 @@ export const DOMAIN_META: readonly DomainMeta[] = Object.freeze([
   {
     id: 'activity',
     label: 'UML Activity',
-    question: 'What are the steps, and who does each one?',
+    question: 'Who does each step, and which steps run in parallel?',
+    tone: 'muted',
+  },
+  {
+    id: 'flowchart',
+    label: 'Flowchart',
+    question: 'What are the steps and yes/no decisions of one procedure?',
     tone: 'muted',
   },
   {

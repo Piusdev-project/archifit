@@ -28,6 +28,7 @@ import { EDGE_META, isNavigability } from './edges';
 import { FRAGMENT_OPERATORS, assignMissingOrders, isMessageKind } from './sequence';
 import { isPseudoStateKind, parseActivities } from './stateMachine';
 import { isActivityControlKind, isBarOrientation } from './activity';
+import { isFlowStepKind } from './flowchart';
 import { isInterfaceKind, isNodeSide } from './component';
 import { isDeploymentNodeKind } from './deployment';
 import { isCardinality, parseColumns } from './erd';
@@ -562,6 +563,15 @@ function parseNode(raw: unknown, index: number, nodeIds: Set<string>): GraphNode
       });
     }
     return { ...base, type: 'act-control', data: { ...nodeData, control: data.control } };
+  }
+  if (raw.type === 'fc-step') {
+    if (!isFlowStepKind(data.step)) {
+      throw new LocalizedError({
+        en: `Node ${raw.id}: invalid data.step: ${String(data.step)}`,
+        ko: `노드 ${raw.id} 의 data.step 이 유효하지 않습니다: ${String(data.step)}`,
+      });
+    }
+    return { ...base, type: 'fc-step', data: { ...nodeData, step: data.step } };
   }
   if (raw.type === 'act-bar') {
     if (!isBarOrientation(data.orientation)) {

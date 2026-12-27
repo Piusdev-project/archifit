@@ -6,6 +6,7 @@ import { ComponentNode, InterfaceNode } from './nodes/ComponentNodes';
 import { ArtifactNode, DeploymentNode } from './nodes/DeploymentNodes';
 import { DomainNode } from './nodes/DomainNode';
 import { EntityNode } from './nodes/EntityNode';
+import { FlowStepNode } from './nodes/FlowchartNodes';
 import { ActivationNode, FragmentNode, LifelineNode } from './nodes/SequenceNodes';
 import { CompositeStateNode, PseudoStateNode, StateNode } from './nodes/StateMachineNodes';
 import { StaticFrame } from './nodes/StaticFrame';
@@ -26,6 +27,7 @@ export const STATIC_NODE_TYPES = {
   'act-control': ActivityControlNode,
   'act-bar': ForkJoinNode,
   'act-partition': SwimlaneNode,
+  'fc-step': FlowStepNode,
   'cmp-component': ComponentNode,
   'cmp-interface': InterfaceNode,
   'dep-node': DeploymentNode,

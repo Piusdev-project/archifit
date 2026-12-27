@@ -85,6 +85,11 @@ export function buildNode(
       return { id, position, type: 'act-bar', data: { ...data, orientation: 'horizontal' } };
     case 'partition':
       return { id, position, type: 'act-partition', data: { ...data, width: 300, height: 480 } };
+    case 'flow-terminator':
+    case 'flow-process':
+    case 'flow-decision':
+    case 'flow-data':
+      return { id, position, type: 'fc-step', data: { ...data, step: item.shape } };
     case 'component':
       return { id, position, type: 'cmp-component', data: { ...data, ports: [] } };
     case 'provided-interface':

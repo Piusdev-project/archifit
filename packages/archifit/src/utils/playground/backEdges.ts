@@ -13,6 +13,8 @@ interface Turn {
   id: string;
   source: Rect;
   target: Rect;
+  // Ends that may meet the node only at the middle of a side
+  corners: { source: boolean; target: boolean };
 }
 
 interface Scene {
@@ -84,7 +86,7 @@ export function arcBackEdges(
   const at = (f: number, c: number): Point => (flow === 'x' ? { x: f, y: c } : { x: c, y: f });
 
   // `points` starts at the node. `sign` is the way the track runs from there along the flow.
-  const turnEnd = (points: Point[], node: Rect, id: string, sign: 1 | -1) => {
+  const turnEnd = (points: Point[], node: Rect, id: string, sign: 1 | -1, cornersOnly: boolean) => {
     const [start, corner, bend, next] = points;
     if (!next || Math.abs(start[cross] - corner[cross]) > 1) return null;
     const track = bend[cross];
@@ -106,7 +108,7 @@ export function arcBackEdges(
     const own = routes[id].label;
     const allowed = crossings([start, corner, bend, next], others);
 
-    for (const spot of SPOTS) {
+    for (const spot of cornersOnly ? SPOTS.slice(0, 1) : SPOTS) {
       const f = node[flow] + node[SIZE[flow]] * spot;
       const inset = Math.min(f - node[flow], node[flow] + node[SIZE[flow]] - f);
       if (inset < Math.min(CORNER, node[SIZE[flow]] / 2)) continue;
@@ -128,15 +130,15 @@ export function arcBackEdges(
     return null;
   };
 
-  for (const { id, source, target } of turns) {
+  for (const { id, source, target, corners } of turns) {
     const route = routes[id];
     if (!route || target[flow] + target[SIZE[flow]] > source[flow]) continue;
-    const start = turnEnd(route.points, source, id, -1);
+    const start = turnEnd(route.points, source, id, -1, corners.source);
     if (start) {
       routes[id] = { ...route, points: start.points };
       handles[id] = { ...handles[id], sourceHandle: start.side };
     }
-    const end = turnEnd([...routes[id].points].reverse(), target, id, 1);
+    const end = turnEnd([...routes[id].points].reverse(), target, id, 1, corners.target);
     if (end) {
       routes[id] = { ...routes[id], points: end.points.reverse() };
       handles[id] = { ...handles[id], targetHandle: end.side };

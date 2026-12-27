@@ -361,6 +361,16 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     labelFields: ['guard'],
   },
 
+  // ===== Flowchart (1) =====
+  'fc-flow': {
+    kind: 'fc-flow',
+    domain: 'flowchart',
+    label: 'flow line',
+    stroke: 'var(--xyflow-muted)',
+    marker: 'arrow',
+    weight: 6,
+  },
+
   // ===== Component (2) =====
   // Drawn from the requiring side to the providing side. The label is the joined interface name.
   'cmp-assembly': {
@@ -484,6 +494,7 @@ export const EDGE_KINDS_BY_DOMAIN: Record<Domain, EdgeKind[]> = {
   sequence: ['seq-sync', 'seq-async', 'seq-return', 'seq-self', 'seq-create', 'seq-destroy'],
   'state-machine': ['sm-transition'],
   activity: ['act-flow'],
+  flowchart: ['fc-flow'],
   component: ['cmp-assembly', 'cmp-interface', 'uml-dependency'],
   deployment: ['dep-deploy', 'dep-communication', 'uml-dependency'],
   erd: ['erd-identifying', 'erd-non-identifying'],
@@ -502,6 +513,7 @@ export const DEFAULT_EDGE_KIND_BY_DOMAIN: Record<Domain, EdgeKind> = {
   sequence: 'seq-sync',
   'state-machine': 'sm-transition',
   activity: 'act-flow',
+  flowchart: 'fc-flow',
   component: 'cmp-interface',
   deployment: 'dep-communication',
   erd: 'erd-non-identifying',
