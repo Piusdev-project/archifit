@@ -18,6 +18,8 @@ export type Domain =
   | 'state-machine'
   | 'activity'
   | 'flowchart'
+  | 'layer-stack'
+  | 'tree'
   | 'data-flow'
   | 'component'
   | 'deployment'
@@ -45,11 +47,13 @@ export type EdgeKind =
   | 'lg-handoff'
   | 'lg-interrupt'
   | 'lg-stream'
-  // Backend (4)
+  // Backend (6)
   | 'be-depends-on'
   | 'be-calls'
   | 'be-implements'
   | 'be-publishes-to'
+  | 'be-emits'
+  | 'be-projects'
   // Infra (4)
   | 'infra-rest'
   | 'infra-grpc'
@@ -77,6 +81,8 @@ export type EdgeKind =
   | 'act-flow'
   // Flowchart (1)
   | 'fc-flow'
+  // Tree (1). From the parent to the child.
+  | 'tree-child'
   // Data flow (1). The label names the data.
   | 'df-flow'
   // Component (2). For dependency, UML's uml-dependency is used too.
@@ -107,6 +113,8 @@ export type NodeShape =
   | 'partition'
   | ActivityControlKind
   | FlowStepKind
+  | 'layer'
+  | 'tree-item'
   | DataFlowElementKind
   | 'trust-boundary'
   | 'component'
@@ -300,6 +308,9 @@ export type FlowStepKind = 'flow-terminator' | 'flow-process' | 'flow-decision' 
 
 export type FlowStepNodeData = NodeData & { step: FlowStepKind };
 
+// Nodes placed inside belong to the layer. Layers rest on each other from top to bottom.
+export type LayerNodeData = NodeData & { width: number; height: number };
+
 // Data flow element, told apart by shape and the type line. Names match the catalog shape.
 export type DataFlowElementKind = 'data-source' | 'data-process' | 'data-store' | 'data-consumer';
 
@@ -396,6 +407,8 @@ export type GraphNode =
   | (GraphNodeBase & { type: 'act-bar'; data: ForkJoinNodeData })
   | (GraphNodeBase & { type: 'act-partition'; data: PartitionNodeData })
   | (GraphNodeBase & { type: 'fc-step'; data: FlowStepNodeData })
+  | (GraphNodeBase & { type: 'ls-layer'; data: LayerNodeData })
+  | (GraphNodeBase & { type: 'tree-item'; data: NodeData })
   | (GraphNodeBase & { type: 'df-element'; data: DataFlowElementNodeData })
   | (GraphNodeBase & { type: 'df-boundary'; data: TrustBoundaryNodeData })
   | (GraphNodeBase & { type: 'cmp-component'; data: ComponentNodeData })

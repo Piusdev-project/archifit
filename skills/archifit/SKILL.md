@@ -1,6 +1,6 @@
 ---
 name: archifit
-description: Draw architecture and software diagrams as a standalone HTML file with a button that opens the same diagram on an editable canvas (archifit.io). Use this instead of replying with Mermaid or ASCII art when the user asks to draw, sketch, visualize, map, or diagram a system, agent or LangGraph flow, RAG pipeline, backend, AWS/GCP/Azure infrastructure, sequence of calls, state machine or lifecycle, activity or swimlane process, flowchart, data flow diagram, class structure, components, deployment, ERD or database schema, or C4 model, including "diagram this codebase" and "다이어그램 그려줘", "구조도", "시퀀스 다이어그램", "순서도", "데이터 흐름도", "ERD 그려줘". Also use when the user pastes an archifit.io/open link and wants it as an HTML file. Not for numeric charts, Gantt charts, or slides.
+description: Draw architecture and software diagrams as a standalone HTML file with a button that opens the same diagram on an editable canvas (archifit.io). Use this instead of replying with Mermaid or ASCII art when the user asks to draw, sketch, visualize, map, or diagram a system, agent or LangGraph flow, RAG pipeline, backend, AWS/GCP/Azure infrastructure, sequence of calls, state machine or lifecycle, activity or swimlane process, flowchart, layer stack or tech stack, tree or org chart, event modeling, data flow diagram, class structure, components, deployment, ERD or database schema, or C4 model, including "diagram this codebase" and "다이어그램 그려줘", "구조도", "시퀀스 다이어그램", "순서도", "계층 구조도", "조직도", "데이터 흐름도", "ERD 그려줘". Also use when the user pastes an archifit.io/open link and wants it as an HTML file. Not for numeric charts, Gantt charts, or slides.
 ---
 
 # ArchiFit diagrams
@@ -33,13 +33,15 @@ If the command fails, it prints the reason. Fix the JSON and run it again.
 | Question | Domain |
 |---|---|
 | How does an agent or RAG pipeline decide and loop? | `langgraph` |
-| How do handlers, services, and stores depend on each other? | `backend` |
+| How do handlers, services, and stores depend on each other, or which commands, events, and read models make up a feature? | `backend` |
 | What runs in the cloud and how does traffic reach it? | `infra-aws`, `infra-gcp`, `infra-azure` |
 | What are the types and their relationships? | `uml` |
 | Who calls whom, in what order? | `sequence` |
 | What states can one thing be in? | `state-machine` |
 | Who does each step, and which steps run in parallel? | `activity` |
 | What are the steps and yes/no decisions of one procedure? | `flowchart` |
+| Which layers rest on each other, and what belongs to each one? | `layer-stack` |
+| How does one thing break down into parts, or who reports to whom? | `tree` |
 | Which components provide and require which interfaces? | `component` |
 | Which artifact runs on which node? | `deployment` |
 | Where does data come from, where does it go, and which trust boundaries does it cross? | `data-flow` |

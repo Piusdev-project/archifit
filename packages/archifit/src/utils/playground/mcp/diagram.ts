@@ -23,6 +23,7 @@ import {
 } from '../edges';
 import { CARDINALITIES, ON_DELETE } from '../erd';
 import { boundsOf, findFreeRegion, getFrameRect, getNodeRect, isContainerNode } from '../geometry';
+import { isLayer } from '../layerStack';
 import { applyLayoutResult, autoLayout } from '../layout';
 import { parseSnapshot } from '../persistence';
 import {
@@ -140,6 +141,7 @@ const DATA_HINT: Partial<Record<NodeShape, string>> = {
   state: 'activities: { entry, do, exit, internal: [{ event, guard, action }] }',
   'composite-state': `${SIZE_HINT} regions: number of regions to divide it into`,
   partition: SIZE_HINT,
+  layer: `${SIZE_HINT} Layers rest on each other from top to bottom in the order you list them. Do not draw lines to a layer`,
   'trust-boundary': SIZE_HINT,
   component: 'ports: ("top"|"right"|"bottom"|"left")[]',
   'deployment-node': SIZE_HINT,
@@ -161,6 +163,9 @@ const EDGE_HINT: Partial<Record<EdgeKind, string>> = {
   'lg-tool-invoke': 'toolName',
   'lg-tool-result': 'toolName',
   'lg-interrupt': 'interruptReason',
+  'be-emits':
+    'From a Command to a Domain Event. A drawing of only commands, domain events, and read models becomes an event model: one row for each, stages left to right in the order you list them. Name a command as a request (Place order) and an event as a fact (Order placed)',
+  'be-projects': 'From a Domain Event to a Read Model',
   'df-flow': 'Name the data that moves in label, on every line',
 };
 
@@ -343,12 +348,20 @@ function addParts(draft: Draft, args: Args, names: Names, parentOf: Map<string, 
     if (parent) parentName.set(id, parent);
   }
 
+  // Lanes, layers, and stages keep the order of their positions, so new ones go after the old ones.
+  const drawn = boundsOf(draft.nodes.map(getNodeRect));
   const lifelines = draft.nodes.filter(isLifeline);
   let nextX = Math.max(0, ...lifelines.map((n) => n.position.x + LANE_GAP));
   for (const spec of nodeSpecs) {
     const id = names.add(required(spec, 'id', 'A nodes item'), 'node');
     const node = makeNode(spec, id, nextX);
     nextX += LANE_GAP;
+    if (!isLifeline(node)) {
+      node.position = {
+        x: node.position.x + drawn.x + drawn.width,
+        y: drawn.y + drawn.height,
+      };
+    }
     draft.nodes.push(node);
     created.set(id, spec);
     const parent = text(spec, 'parent');
@@ -431,7 +444,13 @@ function addEdges(draft: Draft, specs: Args[], names: Names): void {
     const source = names.resolve(required(spec, 'from', 'An edges item'));
     const target = names.resolve(required(spec, 'to', 'An edges item'));
     const from = nodeById.get(source);
-    if (!from || !nodeById.has(target)) throw new Error('Edges can only connect nodes.');
+    const to = nodeById.get(target);
+    if (!from || !to) throw new Error('Edges can only connect nodes.');
+    if (isLayer(from) || isLayer(to)) {
+      throw new Error(
+        'A layer cannot be connected: the order already says which layer rests on which. Connect the parts inside.'
+      );
+    }
     const self = source === target && isLifeline(from);
     const kind =
       text(spec, 'kind') ?? (self ? 'seq-self' : DEFAULT_EDGE_KIND_BY_DOMAIN[from.data.domain]);
