@@ -458,6 +458,7 @@ function parseNode(raw: unknown, index: number, nodeIds: Set<string>): GraphNode
   if (
     raw.type === 'sm-composite' ||
     raw.type === 'act-partition' ||
+    raw.type === 'ls-layer' ||
     raw.type === 'df-boundary' ||
     raw.type === 'dep-node' ||
     raw.type === 'c4-boundary'
@@ -559,6 +560,7 @@ function parseNode(raw: unknown, index: number, nodeIds: Set<string>): GraphNode
       },
     };
   }
+  if (raw.type === 'tree-item') return { ...base, type: 'tree-item', data: nodeData };
   if (raw.type === 'legend') return { ...base, type: 'legend', data: nodeData };
   if (raw.type === 'dep-artifact') return { ...base, type: 'dep-artifact', data: nodeData };
   if (raw.type === 'act-action') return { ...base, type: 'act-action', data: nodeData };

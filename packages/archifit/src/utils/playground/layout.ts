@@ -14,6 +14,7 @@ import { arcBackEdges, crossingCount } from './backEdges';
 import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP } from './edgePath';
 import { EDGE_META, edgeLabelText } from './edges';
+import { eventModelIds, eventModelRow } from './eventModel';
 import { isDiamond } from './flowchart';
 import {
   boundsOf,
@@ -24,7 +25,9 @@ import {
   rectsIntersect,
   type Rect,
 } from './geometry';
+import { isLayer, LAYER_HEIGHT, LAYER_NAME_WIDTH, LAYER_WIDTH } from './layerStack';
 import { isSequenceNode, layoutSequence, sequenceDiagrams } from './sequence';
+import { isTreeItem } from './tree';
 
 // Options for the ELK layered algorithm.
 export interface LayoutOptions {
@@ -309,12 +312,17 @@ interface Part {
 }
 
 // A box given to ELK. Sequence parts are laid out first, then moved as one block per parent and
-// diagram. Swimlanes under one parent form one pool block with its own layout (layoutPool).
+// diagram. Swimlanes under one parent form one pool block with its own layout (layoutPool). Layers
+// under one parent, and the parts of an event model, form one block of rows (layoutRows).
 type LayoutBox =
   | ({ kind: 'node' } & Part)
   | { kind: 'sequence'; id: string; rect: Rect; memberIds: string[] }
   | ({ kind: 'frame' | 'container' } & Part)
-  | { kind: 'pool'; id: string; rect: Rect; lanes: Part[]; members: (Part & { lane: string })[] };
+  | { kind: 'pool'; id: string; rect: Rect; lanes: Part[]; members: (Part & { lane: string })[] }
+  // Layers are the holders of the rows, from top to bottom. An event model has none.
+  | { kind: 'rows'; id: string; rect: Rect; layers: Part[]; rowOf: ReadonlyMap<string, number> };
+
+type RowsBox = Extract<LayoutBox, { kind: 'rows' }>;
 
 // Inner padding of a holder (ELK padding). contains nodes leave extra room on top for the header.
 const PAD = 24;
@@ -323,6 +331,9 @@ const CONTAINER_PADDING = `[top=${HEAD},left=${PAD},bottom=${PAD},right=${PAD}]`
 // Height of the frame name above its border
 const FRAME_TITLE = 28;
 const NODE_SPACING = 60;
+// Room for an arrowhead between a label and the part below it, and between a label and a line
+const ARROW_ROOM = 16;
+const LABEL_GAP = 6;
 // Size that still fits the name when shrinking to content
 const HOLDER_MIN = { width: 200, height: 120 };
 
@@ -345,6 +356,7 @@ interface ElkNode {
   children?: ElkNode[];
   labels?: ElkLabel[];
   ports?: { id: string; x: number; y: number; layoutOptions: Record<string, string> }[];
+  edges?: ElkEdge[];
   layoutOptions?: Record<string, string>;
 }
 
@@ -361,7 +373,7 @@ interface ElkEdge {
 }
 
 interface Elk {
-  layout(graph: ElkNode & { edges?: ElkEdge[] }): Promise<unknown>;
+  layout(graph: ElkNode): Promise<unknown>;
 }
 
 const area = (r: Rect) => r.width * r.height;
@@ -411,6 +423,15 @@ interface Fit {
   dense?: boolean;
 }
 
+// Centers a parent over its children and keeps the order of siblings.
+const TREE_OPTIONS = {
+  'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
+  // Puts the line that joins siblings halfway between them and the parent.
+  'elk.layered.spacing.nodeNodeBetweenLayers': '64',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '32',
+  'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+};
+
 // Every label takes a layer gap on both sides, and nested frames add up their padding.
 const LAYER_SPACING = { normal: 100, dense: 40 };
 // The name of an inner frame sits above its border, and a line down the first part passes to the
@@ -445,6 +466,7 @@ function layeredOptions(direction: Direction, { wrap, dense }: Fit): Record<stri
 // and the smallest of several holders is the parent.
 function buildBoxes(
   nodes: ReadonlyArray<GraphNode>,
+  edges: ReadonlyArray<GraphEdge>,
   frames: ReadonlyArray<FrameNode>,
   sequence: Record<string, { x: number; y: number }>,
   diagramOf: ReadonlyMap<string, number>,
@@ -532,6 +554,59 @@ function buildBoxes(
     boxes = [...boxes.filter((b) => !moved.has(b.id)), pool];
     parentOf.set(pool.id, parent);
     for (const id of moved) boxOf.set(id, pool.id);
+  }
+
+  const addRows = (parent: string | null, layers: Part[], rowOf: Map<string, number>) => {
+    const inside = boxes.filter((b) => rowOf.has(b.id));
+    const rows: LayoutBox = {
+      kind: 'rows',
+      id: `rows:${(layers[0] ?? inside[0]).id}`,
+      rect: boundsOf((layers.length > 0 ? layers : inside).map((p) => p.rect)),
+      layers,
+      rowOf,
+    };
+    boxes = [...boxes.filter((b) => !layers.some((l) => l.id === b.id)), rows];
+    parentOf.set(rows.id, parent);
+    for (const layer of layers) boxOf.set(layer.id, rows.id);
+    for (const id of rowOf.keys()) parentOf.set(id, rows.id);
+  };
+
+  const layersByParent = new Map<string | null, Part[]>();
+  for (const n of nodes.filter(isLayer)) {
+    const parent = parentOf.get(n.id) ?? null;
+    const layer = boxes.find((b) => b.id === n.id) as Part;
+    layersByParent.set(parent, [...(layersByParent.get(parent) ?? []), layer]);
+  }
+  // Inner stacks first, so that an outer layer finds them as one block.
+  const largest = (layers: Part[]) => Math.max(...layers.map((l) => area(l.rect)));
+  for (const [parent, layers] of [...layersByParent].sort(
+    ([, p], [, q]) => largest(p) - largest(q)
+  )) {
+    layers.sort((p, q) => p.rect.y - q.rect.y || p.rect.x - q.rect.x);
+    const rowOf = new Map(layers.map((l, i) => [l.id, i]));
+    addRows(
+      parent,
+      layers,
+      new Map(
+        boxes.flatMap((b) => {
+          const row = rowOf.get(parentOf.get(b.id) ?? '');
+          return row === undefined ? [] : [[b.id, row] as const];
+        })
+      )
+    );
+  }
+
+  const eventIds = eventModelIds(nodes, edges);
+  const eventsByParent = new Map<string | null, Map<string, number>>();
+  for (const n of nodes) {
+    const parent = parentOf.get(n.id) ?? null;
+    if (!eventIds.has(n.id) || boxOf.get(n.id) !== n.id) continue;
+    const rowOf = eventsByParent.get(parent) ?? new Map<string, number>();
+    eventsByParent.set(parent, rowOf.set(n.id, eventModelRow(n)!));
+  }
+  for (const [parent, rowOf] of eventsByParent) {
+    // A layer already is a row, and a part alone has nothing to line up with.
+    if (rowOf.size > 1 && !parent?.startsWith('rows:')) addRows(parent, [], rowOf);
   }
   return { boxes, parentOf, boxOf };
 }
@@ -714,6 +789,222 @@ async function layoutPool(
   size[a.flowSize] =
     flowLength + Math.max(0, ...pool.lanes.map((l) => laneReasonSize(l)?.[a.flowSize] ?? 0));
   return { size, lanes, positions, routes };
+}
+
+interface LaidRows {
+  size: { width: number; height: number };
+  layers: Record<string, Rect>;
+  // Everything inside, at any depth, from the top left of the block
+  placed: Map<string, Rect>;
+  routes: Record<string, Pick<EdgeRoute, 'points' | 'label'>>;
+}
+
+// Layout of rows that keep their order whatever the lines say. Layers get equal widths and touch
+// each other, with a column for the names on the left.
+// `lowerRow` has the lower of the two rows for every line that joins different rows.
+async function layoutRows(
+  elk: Elk,
+  box: RowsBox,
+  children: ElkNode[],
+  edges: ElkEdge[],
+  lowerRow: ReadonlyMap<string, number>,
+  { dense }: Fit
+): Promise<LaidRows> {
+  const isStack = box.layers.length > 0;
+  const laid = (await elk.layout({
+    id: box.id,
+    layoutOptions: {
+      ...layeredOptions('DOWN', { dense }),
+      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+      'elk.separateConnectedComponents': 'false',
+      'elk.partitioning.activate': 'true',
+      'elk.layered.spacing.nodeNodeBetweenLayers': String(PAD * 2),
+      'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+      // Stages of an event model run from left to right in the order given.
+      ...(!isStack && {
+        'elk.layered.crossingMinimization.forceNodeModelOrder': 'true',
+        'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+      }),
+    },
+    children: children.map((c) => ({
+      ...c,
+      layoutOptions: {
+        ...c.layoutOptions,
+        'elk.partitioning.partition': String(box.rowOf.get(c.id)),
+      },
+    })),
+    // ELK gives a label its own layer, which would split a row in two. Labels between rows are
+    // placed below instead.
+    edges: edges.map((e) => (lowerRow.has(e.id) ? { ...e, labels: undefined } : e)),
+  })) as ElkNode;
+
+  const placed = placeAll(laid);
+  const routes: LaidRows['routes'] = {};
+  for (const e of laid.edges ?? []) {
+    const route = routeOf(e, placed);
+    if (route) routes[e.id] = route;
+  }
+  const lines = Object.values(routes).map((r) => r.points);
+  const feet = (laid.children ?? []).map((c) => {
+    const rect = placed.get(c.id)!;
+    const labels = (c.labels ?? []).map((l) => shift(sized(l), rect));
+    return { row: box.rowOf.get(c.id)!, rect: boundsOf([rect, ...labels]) };
+  });
+  const rowCount = Math.max(box.layers.length, ...feet.map((f) => f.row + 1));
+  const rows = Array.from({ length: rowCount }, (_, row) => {
+    const own = feet.filter((f) => f.row === row).map((f) => f.rect);
+    return own.length > 0 ? boundsOf(own) : null;
+  });
+
+  // Labels stand beside their lines just above the lower row, where every line runs straight down.
+  // Labels that would overlap go one above the other.
+  const labels = edges
+    .flatMap((e) => {
+      const row = lowerRow.get(e.id);
+      const [label] = e.labels ?? [];
+      if (row === undefined || !label || !routes[e.id]) return [];
+      const y = rows[row]!.y - 1;
+      return [{ id: e.id, row, size: label, x: crossingAt(routes[e.id].points, y)! }];
+    })
+    .sort((p, q) => p.x - q.x);
+  const slots = rows.map((): { x: number; width: number }[][] => []);
+  const spots = labels.map(({ id, row, size: { width, height }, x }) => {
+    const beside = lines.flatMap((l) => crossingAt(l, rows[row]!.y - 1) ?? []);
+    const covered = (left: number) => beside.filter((b) => b > left && b < left + width).length;
+    const [right, left] = [x + LABEL_GAP, x - LABEL_GAP - width];
+    const side = covered(left) < covered(right) ? ('left' as const) : ('right' as const);
+    const range = { x: side === 'left' ? left : right, width };
+    const taken = slots[row];
+    let slot = taken.findIndex((others) =>
+      others.every((o) => range.x >= o.x + o.width || o.x >= range.x + range.width)
+    );
+    if (slot < 0) slot = taken.push([]) - 1;
+    taken[slot].push(range);
+    return { id, row, slot, height, range, side };
+  });
+  const slotHeight = Math.max(0, ...labels.map((l) => l.size.height)) + LABEL_GAP;
+
+  const all = boundsOf([
+    ...feet.map((f) => f.rect),
+    ...lines.flat().map((p) => ({ ...p, width: 0, height: 0 })),
+    ...spots.map((s) => ({ ...s.range, y: rows[s.row]!.y, height: 0 })),
+  ]);
+  // Where each row starts and ends before it is stretched. An empty one takes no height.
+  const margin = isStack ? PAD : 0;
+  const spans: { row: number; top: number; bottom: number; extra: number }[] = [];
+  rows.forEach((rect, row) => {
+    if (!rect) return;
+    const last = spans[spans.length - 1];
+    let top = all.y - margin;
+    let extra = 0;
+    if (last) {
+      const turns = lines.flat().filter((p) => p.y > last.bottom && p.y < rect.y);
+      top = Math.max(last.bottom + PAD, ...turns.map((p) => p.y + LABEL_GAP));
+      extra = slots[row].length * slotHeight + Math.max(0, top + PAD - rect.y);
+      last.bottom = top;
+    }
+    spans.push({ row, top, bottom: rect.y + rect.height, extra });
+  });
+  const lastSpan = spans[spans.length - 1];
+  if (lastSpan) lastSpan.bottom = all.y + all.height + margin;
+
+  const width = isStack
+    ? Math.max(LAYER_WIDTH, lastSpan ? LAYER_NAME_WIDTH + all.width + PAD : 0)
+    : all.width;
+  const layers: Record<string, Rect> = {};
+  const startOf = new Map<number, number>();
+  let bottom = 0;
+  let right = width;
+  rows.forEach((_, row) => {
+    const span = spans.find((s) => s.row === row);
+    const content = span ? span.bottom - span.top + span.extra : 0;
+    const layer = box.layers[row];
+    if (!layer) {
+      startOf.set(row, bottom);
+      bottom += content;
+      return;
+    }
+    const reason =
+      layer.reason &&
+      reasonFootprint({ width, height: LAYER_HEIGHT }, layer.reason, SIDES.DOWN.reason);
+    const height = Math.max(LAYER_HEIGHT, content, reason ? reason.height + PAD : 0);
+    if (reason) right = Math.max(right, reason.x + reason.width);
+    layers[layer.id] = { x: 0, y: bottom, width, height };
+    startOf.set(row, bottom + (height - content) / 2);
+    // Two layers share one border line.
+    bottom += height - 1;
+  });
+
+  const by = (isStack ? LAYER_NAME_WIDTH : 0) - all.x;
+  const move = <T extends Point>(p: T): T => {
+    const { row, top, extra } = spans.find((s) => p.y < s.bottom) ?? lastSpan;
+    return shift(p, { x: by, y: startOf.get(row)! - top + extra });
+  };
+  const moved = Object.fromEntries(
+    Object.entries(routes).map(([id, { points, label }]) => [
+      id,
+      { points: points.map(move), ...(label && { label: move(label) }) } as (typeof routes)[string],
+    ])
+  );
+  for (const { id, row, slot, range, side } of spots) {
+    const { y } = move(rows[row]!);
+    moved[id].label = {
+      x: by + (side === 'left' ? range.x + range.width : range.x),
+      y: y - ARROW_ROOM - (slot + 0.5) * slotHeight,
+      side,
+    };
+  }
+  return {
+    size: { width: right, height: isStack ? bottom + 1 : bottom },
+    layers,
+    placed: new Map([...placed].map(([id, rect]) => [id, move(rect)])),
+    routes: moved,
+  };
+}
+
+// Where a line crosses a height. undefined if it does not.
+function crossingAt(points: Point[], y: number): number | undefined {
+  const i = points.findIndex((p, n) => {
+    const q = points[n + 1];
+    return q && Math.min(p.y, q.y) <= y && y <= Math.max(p.y, q.y);
+  });
+  return points[i]?.x;
+}
+
+const sized = ({ x = 0, y = 0, width = 0, height = 0 }: Partial<Rect>): Rect => ({
+  x,
+  y,
+  width,
+  height,
+});
+
+// Positions from the top left of the graph. ELK gives them from the top left of each holder.
+function placeAll(graph: ElkNode): Map<string, Rect> {
+  const placed = new Map<string, Rect>();
+  const walk = (parent: ElkNode, origin: Point) => {
+    for (const c of parent.children ?? []) {
+      const rect = shift(sized(c), origin);
+      placed.set(c.id, rect);
+      walk(c, rect);
+    }
+  };
+  walk(graph, { x: 0, y: 0 });
+  return placed;
+}
+
+// Route from the top left of the graph. null if ELK drew none.
+function routeOf(
+  edge: ElkEdge,
+  placed: ReadonlyMap<string, Rect>
+): Pick<EdgeRoute, 'points' | 'label'> | null {
+  const section = edge.sections?.[0];
+  if (!section) return null;
+  const origin = (edge.container && placed.get(edge.container)) || { x: 0, y: 0 };
+  const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map((p) =>
+    shift(p, origin)
+  );
+  const label = edge.labels?.[0];
+  return { points, ...(label && { label: labelSpot(shift(sized(label), origin), points) }) };
 }
 
 // ELK puts a label box beside the nearest segment. Keep the middle of the side facing the line, so
@@ -905,9 +1196,28 @@ async function layoutOnce(
     ...diagrams.map(layoutSequence)
   );
   const diagramOf = new Map(diagrams.flatMap((d, i) => d.map((n) => [n.id, i])));
-  const { boxes, parentOf, boxOf } = buildBoxes(nodes, frames, sequence, diagramOf, direction);
-  const layered = layeredOptions(direction, fit);
-  const inner = layeredOptions(direction, { ...fit, wrap: false });
+  const { boxes, parentOf, boxOf } = buildBoxes(
+    nodes,
+    edges,
+    frames,
+    sequence,
+    diagramOf,
+    direction
+  );
+  // Rows always run from top to bottom, so everything inside flows down.
+  const rowsAround = (id: string): string[] => {
+    const around: string[] = [];
+    for (let at = parentOf.get(id); at; at = parentOf.get(at)) {
+      if (at.startsWith('rows:')) around.push(at);
+    }
+    return around;
+  };
+  const directionIn = (id: string): Direction => (rowsAround(id).length > 0 ? 'DOWN' : direction);
+  const isTree = nodes.some(isTreeItem);
+  const layered = {
+    ...layeredOptions(direction, { ...fit, wrap: fit.wrap && !isTree }),
+    ...(isTree && TREE_OPTIONS),
+  };
 
   // Passes each edge's EDGE_META.weight as ELK priority. Sequence and pool edges also use node ids.
   // Labels are passed as center labels so they get room between layers.
@@ -928,20 +1238,51 @@ async function layoutOnce(
       },
     };
   };
-  const exits = diamondExits(nodes, edges, direction, first);
-  const portsOf = new Map(nodes.filter(isDiamond).map((n) => [n.id, new Set<NodeSide>()]));
+  const inRows = (n: GraphNode) => rowsAround(boxOf.get(n.id) ?? n.id).length > 0;
+  const exits = new Map([
+    ...diamondExits(
+      nodes.filter((n) => !inRows(n)),
+      edges,
+      direction,
+      first
+    ),
+    ...diamondExits(nodes.filter(inRows), edges, 'DOWN', first),
+  ]);
+  // Lines meet a diamond at its corners. Lines to the children of one item share a trunk.
+  const portsOf = new Map(
+    nodes.filter((n) => isDiamond(n) || isTreeItem(n)).map((n) => [n.id, new Set<NodeSide>()])
+  );
   const portAt = (id: string, side: NodeSide | undefined) => {
     const ports = portsOf.get(id);
     if (!ports || !side) return id;
     ports.add(side);
     return `${id}:${side}`;
   };
-  const elkEdges = edges.flatMap((edge) => {
-    const source = boxOf.get(edge.source);
-    const target = boxOf.get(edge.target);
-    if (!source || !target || source === target) return [];
-    return [toElkEdge(edge, portAt(source, exits.get(edge.id)), portAt(target, sides.in))];
-  });
+  // An edge belongs to the innermost block of rows that holds both ends, or to the whole drawing
+  // ('root'). An end deeper than that is drawn from the block around it.
+  const levels = (id: string): Map<string, string> => {
+    const found = new Map<string, string>();
+    let end = boxOf.get(id) ?? id;
+    for (const rows of rowsAround(end)) {
+      found.set(rows, end);
+      end = rows;
+    }
+    return found.set('root', end);
+  };
+  const elkEdges = new Map<string, ElkEdge[]>();
+  for (const edge of edges) {
+    const targets = levels(edge.target);
+    const [level, source] = [...levels(edge.source)].find(([id]) => targets.has(id))!;
+    const target = targets.get(level)!;
+    if (source === target) continue;
+    const { out, in: into } = SIDES[level === 'root' ? direction : 'DOWN'];
+    const elkEdge = toElkEdge(
+      edge,
+      portAt(source, exits.get(edge.id) ?? out),
+      portAt(target, into)
+    );
+    elkEdges.set(level, [...(elkEdges.get(level) ?? []), elkEdge]);
+  }
 
   // Dynamic import keeps elkjs out of the client bundle and the test cold start.
   const ELK = (await import('elkjs/lib/elk.bundled.js')).default;
@@ -967,12 +1308,20 @@ async function layoutOnce(
         layoutOptions: { 'elk.nodeLabels.placement': LOOP_PLACEMENT[loopSide(e)] },
       }));
 
-  const childrenOf = (parent: string | null) => boxes.filter((b) => parentOf.get(b.id) === parent);
+  // Siblings of a tree and parts in rows keep the order they have across the flow.
+  const childrenOf = (parent: string | null) => {
+    const children = boxes.filter((b) => parentOf.get(b.id) === parent);
+    const rows = parent?.startsWith('rows:');
+    if (!rows && !isTree) return children;
+    const { cross, flow } = AXIS[rows ? 'DOWN' : direction];
+    return children.sort((p, q) => p.rect[cross] - q.rect[cross] || p.rect[flow] - q.rect[flow]);
+  };
   const toElk = (box: LayoutBox): ElkNode => {
     switch (box.kind) {
       case 'frame':
       case 'container': {
         const children = childrenOf(box.id).map(toElk);
+        const flow = directionIn(box.id);
         const min =
           options.minSizes && children.length > 0
             ? (options.minSizes.get(box.id) ?? HOLDER_MIN)
@@ -980,11 +1329,16 @@ async function layoutOnce(
         return {
           id: box.id,
           children,
-          labels: [...(reasonLabels(box, sides.reason) ?? []), ...loopLabels(box.id)],
+          labels: [...(reasonLabels(box, SIDES[flow].reason) ?? []), ...loopLabels(box.id)],
           // Holders only grow to fit, never below the size the user set.
           layoutOptions: {
             // Only the outermost flow wraps. Folding the inside of a part too makes it hard to follow.
-            ...(parentOf.get(box.id) === null ? layered : inner),
+            ...(parentOf.get(box.id) === null
+              ? layered
+              : {
+                  ...layeredOptions(flow, { ...fit, wrap: false }),
+                  ...(isTree && TREE_OPTIONS),
+                }),
             'elk.padding':
               box.kind === 'frame'
                 ? FRAME_PADDING[fit.dense ? 'dense' : 'normal']
@@ -992,9 +1346,7 @@ async function layoutOnce(
             'elk.nodeSize.constraints': 'MINIMUM_SIZE',
             // With INCLUDE_CHILDREN, ELK reads this pair the other way round in a DOWN layout.
             'elk.nodeSize.minimum':
-              direction === 'DOWN'
-                ? `(${min.height}, ${min.width})`
-                : `(${min.width}, ${min.height})`,
+              flow === 'DOWN' ? `(${min.height}, ${min.width})` : `(${min.width}, ${min.height})`,
           },
         };
       }
@@ -1003,7 +1355,10 @@ async function layoutOnce(
           id: box.id,
           width: box.rect.width,
           height: box.rect.height,
-          labels: [...(reasonLabels(box, sides.reason) ?? []), ...loopLabels(box.id)],
+          labels: [
+            ...(reasonLabels(box, SIDES[directionIn(box.id)].reason) ?? []),
+            ...loopLabels(box.id),
+          ],
           ...(portsOf.has(box.id) && {
             ports: [...portsOf.get(box.id)!].map((side) => ({
               id: `${box.id}:${side}`,
@@ -1015,28 +1370,61 @@ async function layoutOnce(
         };
       case 'sequence':
       case 'pool':
+      case 'rows':
         return { id: box.id, width: box.rect.width, height: box.rect.height };
     }
   };
+
+  const rowsLaid = new Map<string, LaidRows>();
+  const rowsBoxes = boxes.filter((b) => b.kind === 'rows');
+  for (const box of rowsBoxes.sort((p, q) => rowsAround(q.id).length - rowsAround(p.id).length)) {
+    const children = childrenOf(box.id).map(toElk);
+    const rowAt = (id: string) => {
+      let at = boxOf.get(id) ?? id;
+      while (parentOf.get(at) !== box.id) at = parentOf.get(at)!;
+      return box.rowOf.get(at)!;
+    };
+    const own = elkEdges.get(box.id) ?? [];
+    const ids = new Set(own.map((e) => e.id));
+    const lowerRow = new Map(
+      edges.flatMap((e) => {
+        if (!ids.has(e.id)) return [];
+        const [source, target] = [rowAt(e.source), rowAt(e.target)];
+        return source === target ? [] : [[e.id, Math.max(source, target)] as const];
+      })
+    );
+    const laid = await layoutRows(elk, box, children, own, lowerRow, fit);
+    box.rect = { ...box.rect, ...laid.size };
+    rowsLaid.set(box.id, laid);
+  }
 
   const roots = childrenOf(null);
   const laid = (await elk.layout({
     id: 'root',
     layoutOptions: { ...layered, 'elk.hierarchyHandling': 'INCLUDE_CHILDREN' },
     children: roots.map(toElk),
-    edges: elkEdges,
-  })) as ElkNode & { edges: ElkEdge[] };
+    edges: elkEdges.get('root') ?? [],
+  })) as ElkNode;
 
-  const placed = new Map<string, Rect>();
-  const walk = (parent: ElkNode, ox: number, oy: number) => {
-    for (const c of parent.children ?? []) {
-      const x = ox + (c.x ?? 0);
-      const y = oy + (c.y ?? 0);
-      placed.set(c.id, { x, y, width: c.width ?? 0, height: c.height ?? 0 });
-      walk(c, x, y);
+  const placed = placeAll(laid);
+  const routed = new Map<string, Pick<EdgeRoute, 'points' | 'label'>>();
+  for (const e of laid.edges ?? []) {
+    const route = routeOf(e, placed);
+    if (route) routed.set(e.id, route);
+  }
+  // Outer blocks come last in the list, and an inner one needs its place in them.
+  for (const box of [...rowsBoxes].reverse()) {
+    const { x, y } = placed.get(box.id)!;
+    const rows = rowsLaid.get(box.id)!;
+    for (const [id, rect] of rows.placed) placed.set(id, shift(rect, { x, y }));
+    for (const [id, rect] of Object.entries(rows.layers)) placed.set(id, shift(rect, { x, y }));
+    for (const [id, { points, label }] of Object.entries(rows.routes)) {
+      routed.set(id, {
+        points: points.map((p) => shift(p, { x, y })),
+        ...(label && { label: shift(label, { x, y }) }),
+      });
     }
-  };
-  walk(laid, 0, 0);
+  }
 
   // Place at the old position, not the ELK origin, so nothing jumps off screen.
   const before = boundsOf(roots.map((b) => b.rect));
@@ -1058,7 +1446,19 @@ async function layoutOnce(
     switch (box.kind) {
       case 'node':
         result.positions[box.id] = at;
-        reasonAt(box, sides.reason);
+        reasonAt(box, SIDES[directionIn(box.id)].reason);
+        break;
+      case 'rows':
+        for (const layer of box.layers) {
+          const r = shift(placed.get(layer.id)!, offset);
+          result.positions[layer.id] = { x: r.x, y: r.y };
+          reasonAt(layer, SIDES.DOWN.reason);
+          result.nodeData[layer.id] = {
+            ...result.nodeData[layer.id],
+            width: r.width,
+            height: r.height,
+          };
+        }
         break;
       case 'sequence':
         for (const id of box.memberIds) {
@@ -1070,7 +1470,7 @@ async function layoutOnce(
         break;
       case 'container':
         result.positions[box.id] = at;
-        reasonAt(box, sides.reason);
+        reasonAt(box, SIDES[directionIn(box.id)].reason);
         result.nodeData[box.id] = { ...result.nodeData[box.id], width: p.width, height: p.height };
         break;
       case 'frame':
@@ -1122,7 +1522,6 @@ async function layoutOnce(
   const rectOf = new Map(movedNodes.map((n) => [n.id, getNodeRect(n)]));
   // With an ELK route, handles are where it meets the nodes. ELK routes backward edges too.
   // Edges with no route pick sides from the laid out positions.
-  const routed = new Map(laid.edges.map((e) => [e.id, e]));
   for (const e of edges) {
     if (isSelfLoop(e))
       result.handles[e.id] = { sourceHandle: loopSide(e), targetHandle: loopSide(e) };
@@ -1138,31 +1537,16 @@ async function layoutOnce(
       continue;
     }
 
-    const elkEdge = routed.get(e.id);
-    const section = elkEdge?.sections?.[0];
-    if (!section || boxOf.get(e.source) !== e.source || boxOf.get(e.target) !== e.target) continue;
-    const origin = shift(
-      (elkEdge.container && placed.get(elkEdge.container)) || { x: 0, y: 0 },
-      offset
-    );
-    const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map((p) =>
-      shift(p, origin)
-    );
+    const route = routed.get(e.id);
+    if (!route) continue;
+    const points = route.points.map((p) => shift(p, offset));
+    // No match when ELK drew the line from the block around an end.
     const ends = routeHandles(s, t, points);
     if (ends) {
       result.handles[e.id] = ends;
-      const label = elkEdge.labels?.[0];
       result.routes[e.id] = {
         points,
-        ...(label && {
-          label: labelSpot(
-            shift(
-              { x: label.x ?? 0, y: label.y ?? 0, width: label.width, height: label.height },
-              origin
-            ),
-            points
-          ),
-        }),
+        ...(route.label && { label: shift(route.label, offset) }),
         source: result.positions[e.source],
         target: result.positions[e.target],
       };
@@ -1174,12 +1558,15 @@ async function layoutOnce(
   const holderRects = holderNodes.map(getNodeRect);
   const frameRects = frames.map((f) => result.frames[f.id] ?? getFrameRect(f));
   arcBackEdges(
-    edges.map((e) => ({
-      id: e.id,
-      source: rectOf.get(e.source)!,
-      target: rectOf.get(e.target)!,
-      corners: { source: diamonds.has(e.source), target: diamonds.has(e.target) },
-    })),
+    // In rows a line goes up as a matter of course, not because it goes back.
+    edges
+      .filter((e) => levels(e.source).size === 1 || levels(e.target).size === 1)
+      .map((e) => ({
+        id: e.id,
+        source: rectOf.get(e.source)!,
+        target: rectOf.get(e.target)!,
+        corners: { source: diamonds.has(e.source), target: diamonds.has(e.target) },
+      })),
     result.routes,
     result.handles,
     new Map(edges.flatMap((e) => [[e.id, edgeLabelText(e.data) ?? ''] as const])),
@@ -1192,7 +1579,10 @@ async function layoutOnce(
         ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
         ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
         ...frameRects.map((r) => ({ ...r, y: r.y - FRAME_TITLE, height: FRAME_TITLE })),
-        ...holderRects.map((r) => ({ ...r, height: HEAD })),
+        ...holderNodes.map((n) => ({
+          ...getNodeRect(n),
+          ...(isLayer(n) ? { width: LAYER_NAME_WIDTH } : { height: HEAD }),
+        })),
       ],
       holders: [...frameRects, ...holderRects],
     }

@@ -38,12 +38,31 @@ export const backendCatalog: CatalogItem[] = [
     defaultTags: ['business'],
   },
   {
+    id: 'backend:command',
+    domain: 'backend',
+    label: 'Command',
+    description: { en: 'A request to change something', ko: '무언가를 바꾸라는 요청' },
+    icon: 'Zap',
+    defaultTags: ['business', 'cqrs'],
+  },
+  {
     id: 'backend:domain-event',
     domain: 'backend',
     label: 'Domain Event',
     description: { en: 'Publishes a domain event', ko: '도메인 이벤트 발행' },
     icon: 'Bell',
     defaultTags: ['business', 'event'],
+  },
+  {
+    id: 'backend:read-model',
+    domain: 'backend',
+    label: 'Read Model',
+    description: {
+      en: 'A view built from events, for reading',
+      ko: '이벤트로 만든 조회용 화면 데이터',
+    },
+    icon: 'Eye',
+    defaultTags: ['data', 'cqrs'],
   },
   {
     id: 'backend:consumer',

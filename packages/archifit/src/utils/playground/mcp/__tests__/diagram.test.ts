@@ -1,6 +1,8 @@
-import { edgeLabelText } from '../../edges';
-import { boundsOf, getNodeRect, rectContains, rectsIntersect } from '../../geometry';
-import { crossingCount } from '../../backEdges';
+import type { GraphNode } from '@/types/playground';
+
+import { EDGE_META, edgeLabelText } from '../../edges';
+import { boundsOf, getFrameRect, getNodeRect, rectContains, rectsIntersect } from '../../geometry';
+import { crossingCount, labelRect } from '../../backEdges';
 import { reasonRect } from '../../layout';
 import { buildDrawing, editDiagram, listParts } from '../diagram';
 
@@ -204,6 +206,241 @@ describe('buildDrawing', () => {
       expect(start('source')).toBeLessThan(start('process'));
     }
   );
+
+  describe.each(['RIGHT', 'DOWN'] as const)('a layer stack in %s', (direction) => {
+    const layer = (id: string) => ({ id, part: 'layer-stack:layer', label: id });
+    const part = (id: string, parent: string) => ({
+      id,
+      part: 'backend:component',
+      label: id,
+      parent,
+    });
+    const rectsByLabel = (nodes: GraphNode[]) =>
+      Object.fromEntries(nodes.map((n) => [n.data.label, getNodeRect(n)]));
+
+    it('stands the layers on each other in the order given', async () => {
+      const names = ['Application', 'Transport', 'Network', 'Link'];
+      const { snapshot } = await buildDrawing({ nodes: names.map(layer) }, direction);
+      const rects = names.map((name) => rectsByLabel(snapshot.nodes)[name]!);
+      expect(new Set(rects.map((r) => `${r.x}:${r.width}`)).size).toBe(1);
+      rects.slice(1).forEach((r, i) => {
+        // The two borders share one line.
+        expect(r.y).toBe(rects[i]!.y + rects[i]!.height - 1);
+      });
+    });
+
+    it('fits each layer around its parts and routes the lines between them', async () => {
+      const { snapshot } = await buildDrawing(
+        {
+          frames: [{ id: 'cluster', label: 'cluster', parent: 'App' }],
+          nodes: [
+            ...['Client', 'App', 'Cache', 'Data'].map(layer),
+            part('web', 'Client'),
+            part('ios', 'Client'),
+            part('api', 'App'),
+            part('worker', 'cluster'),
+            part('db', 'Data'),
+          ],
+          edges: [
+            { from: 'web', to: 'api', label: 'HTTPS' },
+            { from: 'ios', to: 'api' },
+            { from: 'api', to: 'worker' },
+            { from: 'worker', to: 'db' },
+            // Goes up, and passes a layer that has no parts.
+            { from: 'db', to: 'web' },
+          ],
+        },
+        direction
+      );
+      const rects = rectsByLabel(snapshot.nodes);
+      const parents = { web: 'Client', ios: 'Client', api: 'App', worker: 'App', db: 'Data' };
+      for (const [id, parent] of Object.entries(parents)) {
+        for (const name of ['Client', 'App', 'Cache', 'Data']) {
+          expect(rectsIntersect(rects[name]!, rects[id]!)).toBe(name === parent);
+        }
+        expect(rectContains(rects[parent]!, rects[id]!)).toBe(true);
+      }
+      const cluster = getFrameRect(snapshot.frames![0]!);
+      expect(rectContains(rects.App!, cluster)).toBe(true);
+      expect(rectContains(cluster, rects.worker!)).toBe(true);
+
+      const labelOf = new Map(snapshot.nodes.map((n) => [n.id, n.data.label]));
+      for (const e of snapshot.edges) {
+        const points = e.data.route!.points;
+        const [from, to] = [labelOf.get(e.source)!, labelOf.get(e.target)!];
+        const ends = [points[0]!, points[points.length - 1]!];
+        [from, to].forEach((name, i) => {
+          const r = rects[name]!;
+          expect(ends[i]!.x).toBeGreaterThanOrEqual(r.x);
+          expect(ends[i]!.x).toBeLessThanOrEqual(r.x + r.width);
+          expect([r.y, r.y + r.height]).toContain(ends[i]!.y);
+        });
+        // No line runs over a part it does not connect.
+        const others = Object.keys(parents).filter((id) => id !== from && id !== to);
+        for (const [a, b] of points.slice(1).map((p, i) => [points[i]!, p])) {
+          const line = boundsOf([a!, b!].map((q) => ({ ...q, width: 0, height: 0 })));
+          expect(others.filter((id) => rectsIntersect(line, rects[id]!))).toEqual([]);
+        }
+      }
+    });
+
+    it('keeps the parts of a layer side by side when only some lines have a label', async () => {
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: [
+            ...['Top', 'Bottom'].map(layer),
+            ...['a', 'b', 'c'].map((id) => part(id, 'Top')),
+            ...['x', 'y'].map((id) => part(id, 'Bottom')),
+          ],
+          edges: [
+            { from: 'a', to: 'x', label: 'HTTPS' },
+            { from: 'b', to: 'x', label: 'GraphQL over HTTP' },
+            { from: 'c', to: 'x', label: 'WebSocket' },
+            { from: 'c', to: 'y' },
+          ],
+        },
+        direction
+      );
+      const rects = rectsByLabel(snapshot.nodes);
+      expect(new Set(['a', 'b', 'c'].map((id) => rects[id]!.y)).size).toBe(1);
+      expect(new Set(['x', 'y'].map((id) => rects[id]!.y)).size).toBe(1);
+
+      const labels = snapshot.edges.flatMap(
+        (e) => labelRect(e.data.route!, edgeLabelText(e.data) ?? '') ?? []
+      );
+      expect(labels).toHaveLength(3);
+      const parts = ['a', 'b', 'c', 'x', 'y'].map((id) => rects[id]!);
+      labels.forEach((label, i) => {
+        expect(labels.slice(i + 1).some((other) => rectsIntersect(label, other))).toBe(false);
+        expect(parts.some((other) => rectsIntersect(label, other))).toBe(false);
+        expect(rectContains(boundsOf([rects.Top!, rects.Bottom!]), label)).toBe(true);
+      });
+    });
+
+    it('keeps the order of an edited stack and adds a new layer at the bottom', async () => {
+      const { snapshot } = await buildDrawing({ nodes: ['a', 'b', 'c'].map(layer) }, direction);
+      // The user swaps the first two on the canvas.
+      const [a, b] = snapshot.nodes;
+      [a!.position, b!.position] = [b!.position, a!.position];
+      const edited = await editDiagram(snapshot, { nodes: [layer('d')] }, direction);
+      const order = [...edited.snapshot.nodes].sort((p, q) => p.position.y - q.position.y);
+      expect(order.map((n) => n.data.label)).toEqual(['b', 'a', 'c', 'd']);
+    });
+  });
+
+  it('rejects a line to a layer, which has no place to attach one', async () => {
+    const nodes = ['a', 'b'].map((id) => ({ id, part: 'layer-stack:layer' }));
+    await expect(buildDrawing({ nodes, edges: [{ from: 'a', to: 'b' }] }, 'DOWN')).rejects.toThrow(
+      'A layer cannot be connected'
+    );
+  });
+
+  describe.each(['RIGHT', 'DOWN'] as const)('a tree in %s', (direction) => {
+    const [flow, size, cross, crossSize] =
+      direction === 'DOWN'
+        ? (['y', 'height', 'x', 'width'] as const)
+        : (['x', 'width', 'y', 'height'] as const);
+    const children = { cto: ['web', 'data', 'infra'], web: ['ui', 'api'], infra: ['sre', 'sec'] };
+    const draw = () =>
+      buildDrawing(
+        {
+          nodes: ['cto', 'web', 'data', 'infra', 'ui', 'api', 'sre', 'sec'].map((id) => ({
+            id,
+            part: 'tree:item',
+            label: id,
+          })),
+          edges: Object.entries(children).flatMap(([from, to]) => to.map((t) => ({ from, to: t }))),
+        },
+        direction
+      );
+
+    it('centers each parent over its children and keeps their order', async () => {
+      const { snapshot } = await draw();
+      const rects = Object.fromEntries(snapshot.nodes.map((n) => [n.data.label, getNodeRect(n)]));
+      const middle = (id: string) => rects[id]![cross] + rects[id]![crossSize] / 2;
+      for (const [parent, ids] of Object.entries(children)) {
+        const spots = ids.map(middle);
+        expect(spots).toEqual([...spots].sort((p, q) => p - q));
+        // Over the middle child, or between the two middle ones
+        const half = (spots.length - 1) / 2;
+        const center = (spots[Math.floor(half)]! + spots[Math.ceil(half)]!) / 2;
+        expect(middle(parent)).toBeCloseTo(center, 0);
+        expect(new Set(ids.map((id) => rects[id]![flow])).size).toBe(1);
+        expect(rects[ids[0]!]![flow]).toBeGreaterThan(rects[parent]![flow] + rects[parent]![size]);
+      }
+    });
+
+    it('draws the lines of one parent from one point, without arrowheads', async () => {
+      const { snapshot } = await draw();
+      const starts = new Map<string, Set<string>>();
+      for (const e of snapshot.edges) {
+        expect(EDGE_META[e.data.kind].marker).toBe('none');
+        const [start] = e.data.route!.points;
+        starts.set(e.source, (starts.get(e.source) ?? new Set()).add(`${start!.x}:${start!.y}`));
+      }
+      expect([...starts.values()].every((s) => s.size === 1)).toBe(true);
+    });
+  });
+
+  describe.each(['RIGHT', 'DOWN'] as const)('event modeling in %s', (direction) => {
+    const PARTS = { c: 'command', e: 'domain-event', r: 'read-model' };
+    const node = (id: string) => ({
+      id,
+      part: `backend:${PARTS[id[0] as keyof typeof PARTS]}`,
+      label: id,
+    });
+    const emits = (from: string, to: string) => ({ from, to, kind: 'be-emits' });
+    const projects = (from: string, to: string) => ({ from, to, kind: 'be-projects' });
+    const labelsBy = (nodes: GraphNode[], axis: 'x' | 'y') =>
+      [...nodes].sort((p, q) => p.position[axis] - q.position[axis]).map((n) => n.data.label);
+
+    it('puts commands, events, and read models in three rows with the stages in order', async () => {
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: ['c1', 'e1', 'r1', 'c2', 'e2', 'c3', 'e3', 'r3'].map(node),
+          edges: [
+            emits('c1', 'e1'),
+            projects('e1', 'r1'),
+            emits('c2', 'e2'),
+            projects('e2', 'r1'),
+            emits('c3', 'e3'),
+            projects('e3', 'r3'),
+            { ...projects('e1', 'r3'), label: 'nightly' },
+          ],
+        },
+        direction
+      );
+      const row = (letter: string) => snapshot.nodes.filter((n) => n.data.label.startsWith(letter));
+      const tops = ['c', 'e', 'r'].map((letter) => {
+        const ys = new Set(row(letter).map((n) => n.position.y));
+        expect(ys.size).toBe(1);
+        return [...ys][0]!;
+      });
+      expect(tops).toEqual([...tops].sort((a, b) => a - b));
+      expect(labelsBy(row('c'), 'x')).toEqual(['c1', 'c2', 'c3']);
+      expect(labelsBy(row('e'), 'x')).toEqual(['e1', 'e2', 'e3']);
+      expect(labelsBy(row('r'), 'x')).toEqual(['r1', 'r3']);
+      expect(snapshot.edges.every((e) => e.data.route)).toBe(true);
+    });
+
+    it('lays the parts out along the flow when others take part', async () => {
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: [
+            { id: 'api', part: 'backend:controller', label: 'api' },
+            ...['c1', 'e1'].map(node),
+          ],
+          edges: [{ from: 'api', to: 'c1' }, emits('c1', 'e1')],
+        },
+        direction
+      );
+      expect(labelsBy(snapshot.nodes, direction === 'RIGHT' ? 'x' : 'y')).toEqual([
+        'api',
+        'c1',
+        'e1',
+      ]);
+    });
+  });
 
   it('says where to write a field that would be dropped', async () => {
     const nodes = ['a', 'b'].map((id) => ({ id, part: 'erd:entity' }));

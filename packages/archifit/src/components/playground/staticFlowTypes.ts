@@ -8,9 +8,11 @@ import { ArtifactNode, DeploymentNode } from './nodes/DeploymentNodes';
 import { DomainNode } from './nodes/DomainNode';
 import { EntityNode } from './nodes/EntityNode';
 import { FlowStepNode } from './nodes/FlowchartNodes';
+import { LayerNode } from './nodes/LayerNode';
 import { ActivationNode, FragmentNode, LifelineNode } from './nodes/SequenceNodes';
 import { CompositeStateNode, PseudoStateNode, StateNode } from './nodes/StateMachineNodes';
 import { StaticFrame } from './nodes/StaticFrame';
+import { TreeItemNode } from './nodes/TreeItemNode';
 import { UmlClassNode } from './nodes/UmlClassNode';
 import { SemanticEdge } from './edges';
 
@@ -29,6 +31,8 @@ export const STATIC_NODE_TYPES = {
   'act-bar': ForkJoinNode,
   'act-partition': SwimlaneNode,
   'fc-step': FlowStepNode,
+  'ls-layer': LayerNode,
+  'tree-item': TreeItemNode,
   'df-element': DataFlowElementNode,
   'df-boundary': TrustBoundaryNode,
   'cmp-component': ComponentNode,

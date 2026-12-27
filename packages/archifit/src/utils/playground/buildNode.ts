@@ -2,6 +2,7 @@
 
 import type { CatalogItem, GraphEdge, GraphNode, NodeData } from '@/types/playground';
 
+import { LAYER_HEIGHT, LAYER_WIDTH } from './layerStack';
 import { DEFAULT_ROWS, lifelineAnchor, type LifelineNode } from './sequence';
 import { emptyActivities } from './stateMachine';
 import { emptyMembers } from './uml';
@@ -90,6 +91,15 @@ export function buildNode(
     case 'flow-decision':
     case 'flow-data':
       return { id, position, type: 'fc-step', data: { ...data, step: item.shape } };
+    case 'layer':
+      return {
+        id,
+        position,
+        type: 'ls-layer',
+        data: { ...data, width: LAYER_WIDTH, height: LAYER_HEIGHT },
+      };
+    case 'tree-item':
+      return { id, position, type: 'tree-item', data };
     case 'data-source':
     case 'data-process':
     case 'data-store':
