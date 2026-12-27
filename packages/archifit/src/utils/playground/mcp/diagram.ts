@@ -139,6 +139,7 @@ const DATA_HINT: Partial<Record<NodeShape, string>> = {
   state: 'activities: { entry, do, exit, internal: [{ event, guard, action }] }',
   'composite-state': `${SIZE_HINT} regions: number of regions to divide it into`,
   partition: SIZE_HINT,
+  'trust-boundary': SIZE_HINT,
   component: 'ports: ("top"|"right"|"bottom"|"left")[]',
   'deployment-node': SIZE_HINT,
   'execution-environment': SIZE_HINT,
@@ -159,6 +160,7 @@ const EDGE_HINT: Partial<Record<EdgeKind, string>> = {
   'lg-tool-invoke': 'toolName',
   'lg-tool-result': 'toolName',
   'lg-interrupt': 'interruptReason',
+  'df-flow': 'Name the data that moves in label, on every line',
 };
 
 function edgeHint(meta: EdgeMeta): string | undefined {

@@ -11,6 +11,7 @@ import { sequenceCatalog } from './sequence';
 import { stateMachineCatalog } from './state-machine';
 import { activityCatalog } from './activity';
 import { flowchartCatalog } from './flowchart';
+import { dataFlowCatalog } from './data-flow';
 import { componentCatalog } from './component';
 import { deploymentCatalog } from './deployment';
 import { erdCatalog } from './erd';
@@ -31,6 +32,7 @@ export const CATALOG: ReadonlyArray<CatalogItem> = Object.freeze([
   ...flowchartCatalog,
   ...componentCatalog,
   ...deploymentCatalog,
+  ...dataFlowCatalog,
   ...erdCatalog,
   ...c4Catalog,
 ]);
@@ -128,6 +130,13 @@ export const DOMAIN_META: readonly DomainMeta[] = Object.freeze([
     id: 'deployment',
     label: 'UML Deployment',
     question: 'Which artifact runs on which node?',
+    tone: 'muted',
+  },
+  {
+    id: 'data-flow',
+    label: 'Data Flow',
+    question:
+      'Where does data come from, where does it go, and which trust boundaries does it cross?',
     tone: 'muted',
   },
   {

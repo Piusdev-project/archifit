@@ -90,6 +90,13 @@ export function buildNode(
     case 'flow-decision':
     case 'flow-data':
       return { id, position, type: 'fc-step', data: { ...data, step: item.shape } };
+    case 'data-source':
+    case 'data-process':
+    case 'data-store':
+    case 'data-consumer':
+      return { id, position, type: 'df-element', data: { ...data, element: item.shape } };
+    case 'trust-boundary':
+      return { id, position, type: 'df-boundary', data: { ...data, width: 520, height: 240 } };
     case 'component':
       return { id, position, type: 'cmp-component', data: { ...data, ports: [] } };
     case 'provided-interface':

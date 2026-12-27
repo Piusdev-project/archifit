@@ -3,6 +3,7 @@
 import { ActionNode, ActivityControlNode, ForkJoinNode, SwimlaneNode } from './nodes/ActivityNodes';
 import { C4BoundaryNode, C4ElementNode } from './nodes/C4Nodes';
 import { ComponentNode, InterfaceNode } from './nodes/ComponentNodes';
+import { DataFlowElementNode, TrustBoundaryNode } from './nodes/DataFlowNodes';
 import { ArtifactNode, DeploymentNode } from './nodes/DeploymentNodes';
 import { DomainNode } from './nodes/DomainNode';
 import { EntityNode } from './nodes/EntityNode';
@@ -28,6 +29,8 @@ export const STATIC_NODE_TYPES = {
   'act-bar': ForkJoinNode,
   'act-partition': SwimlaneNode,
   'fc-step': FlowStepNode,
+  'df-element': DataFlowElementNode,
+  'df-boundary': TrustBoundaryNode,
   'cmp-component': ComponentNode,
   'cmp-interface': InterfaceNode,
   'dep-node': DeploymentNode,

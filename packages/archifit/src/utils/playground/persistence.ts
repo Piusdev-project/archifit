@@ -29,6 +29,7 @@ import { FRAGMENT_OPERATORS, assignMissingOrders, isMessageKind } from './sequen
 import { isPseudoStateKind, parseActivities } from './stateMachine';
 import { isActivityControlKind, isBarOrientation } from './activity';
 import { isFlowStepKind } from './flowchart';
+import { isDataFlowElementKind } from './dataFlow';
 import { isInterfaceKind, isNodeSide } from './component';
 import { isDeploymentNodeKind } from './deployment';
 import { isCardinality, parseColumns } from './erd';
@@ -457,6 +458,7 @@ function parseNode(raw: unknown, index: number, nodeIds: Set<string>): GraphNode
   if (
     raw.type === 'sm-composite' ||
     raw.type === 'act-partition' ||
+    raw.type === 'df-boundary' ||
     raw.type === 'dep-node' ||
     raw.type === 'c4-boundary'
   ) {
@@ -572,6 +574,15 @@ function parseNode(raw: unknown, index: number, nodeIds: Set<string>): GraphNode
       });
     }
     return { ...base, type: 'fc-step', data: { ...nodeData, step: data.step } };
+  }
+  if (raw.type === 'df-element') {
+    if (!isDataFlowElementKind(data.element)) {
+      throw new LocalizedError({
+        en: `Node ${raw.id}: invalid data.element: ${String(data.element)}`,
+        ko: `노드 ${raw.id} 의 data.element 가 유효하지 않습니다: ${String(data.element)}`,
+      });
+    }
+    return { ...base, type: 'df-element', data: { ...nodeData, element: data.element } };
   }
   if (raw.type === 'act-bar') {
     if (!isBarOrientation(data.orientation)) {

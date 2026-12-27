@@ -2,7 +2,7 @@
 // so they must not mention the CLI, a tool name, or files.
 
 export const WHEN_NOTHING_FITS: readonly string[] = [
-  '**The kind of diagram is missing**, such as a mind map, a use case diagram, or a data flow diagram: do not draw it as another kind without asking. Say that ArchiFit does not support it, name the closest domain and what the diagram would lose, and ask whether to draw that or answer in another format such as Mermaid.',
+  '**The kind of diagram is missing**, such as a mind map, a use case diagram, or a timeline: do not draw it as another kind without asking. Say that ArchiFit does not support it, name the closest domain and what the diagram would lose, and ask whether to draw that or answer in another format such as Mermaid.',
   '**Only a part is missing**, such as a cloud service: use `backend:component`, or `langgraph:custom` in an agent flow, with the real name in `label`. Do not use the part of a different product. Say in the reply which parts are generic.',
   'One diagram can mix parts from several domains, for example an API from `backend` and a database from `infra-aws`.',
   'When the user names only a subject, such as "draw our payment system", choose the domain yourself and do not ask.',

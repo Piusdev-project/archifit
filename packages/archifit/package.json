@@ -1,6 +1,6 @@
 {
   "name": "archifit",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
   "license": "MIT",
   "homepage": "https://archifit.io",
@@ -43,6 +43,10 @@
     "./component": {
       "types": "./lib/utils/playground/component.d.ts",
       "default": "./lib/utils/playground/component.js"
+    },
+    "./dataFlow": {
+      "types": "./lib/utils/playground/dataFlow.d.ts",
+      "default": "./lib/utils/playground/dataFlow.js"
     },
     "./deployment": {
       "types": "./lib/utils/playground/deployment.d.ts",
