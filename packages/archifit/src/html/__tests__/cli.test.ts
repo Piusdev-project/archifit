@@ -78,6 +78,29 @@ describe('archifit command', () => {
     expect(layer('Holder')).toBeLessThan(layer('Inside'));
   });
 
+  it.each([
+    ['a label', 'backend:component', { label: 'reads' }],
+    [
+      'the ends of an association',
+      'uml:class',
+      { kind: 'uml-association', data: { sourceEnd: { multiplicity: '1' } } },
+    ],
+    ['a message', 'sequence:lifeline', { label: 'reads' }],
+  ])('paints %s over the border of a frame', (_, part, edge) => {
+    const { html } = draw('label', {
+      frames: [{ id: 'frame', label: 'Frame' }],
+      nodes: [
+        { id: 'a', part, label: 'A', parent: 'frame' },
+        { id: 'b', part, label: 'B' },
+      ],
+      edges: [{ from: 'a', to: 'b', ...edge }],
+    });
+    const layer = (tag: RegExp) => Number(html.match(tag)?.[0].match(/z-index:(-?\d+)/)?.[1]);
+    expect(layer(/<div [^>]*data-edge-id[^>]*>/)).toBeGreaterThan(
+      layer(/<div class="react-flow__node [^>]*aria-label="Frame"[^>]*>/)
+    );
+  });
+
   it('shows the text of a flowchart decision and its branches', () => {
     const { html } = draw('flowchart', {
       nodes: [
