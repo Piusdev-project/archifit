@@ -51,6 +51,32 @@ describe('archifit command', () => {
     expect(html.match(/<g [^>]*class="react-flow__edge /g)).toHaveLength(SMALL.edges.length);
   });
 
+  it.each([
+    ['a frame', undefined],
+    ['a composite state', 'state-machine:composite'],
+    ['a swimlane', 'activity:swimlane'],
+    ['a deployment node', 'deployment:node'],
+    ['a C4 boundary', 'c4:system-boundary'],
+    ['a trust boundary', 'data-flow:trust-boundary'],
+  ])('paints the name of %s over the lines and under the parts inside', (_, part) => {
+    const { html } = draw('holder', {
+      frames: part ? [] : [{ id: 'holder', label: 'Holder' }],
+      nodes: [
+        { id: 'out', part: 'backend:component', label: 'Outside' },
+        ...(part ? [{ id: 'holder', part, label: 'Holder' }] : []),
+        { id: 'in', part: 'backend:component', label: 'Inside', parent: 'holder' },
+      ],
+      edges: [{ from: 'out', to: 'in' }],
+    });
+    const nodes = [...html.matchAll(/<div class="react-flow__node [^>]*?z-index:(-?\d+)[^>]*/g)];
+    const layer = (name: string) =>
+      Number(nodes.find(([tag]) => tag.includes(`aria-label="${name}"`))?.[1]);
+    const line = Number(html.match(/<svg style="z-index:(-?\d+)"><g [^>]*react-flow__edge/)?.[1]);
+    // React Flow writes nodes after lines, so a node on the same layer is painted over them.
+    expect(layer('Holder')).toBeGreaterThanOrEqual(line);
+    expect(layer('Holder')).toBeLessThan(layer('Inside'));
+  });
+
   it('shows the text of a flowchart decision and its branches', () => {
     const { html } = draw('flowchart', {
       nodes: [

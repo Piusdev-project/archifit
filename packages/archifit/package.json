@@ -112,6 +112,10 @@
       "types": "./lib/components/playground/preview/ExplanationCard.d.ts",
       "default": "./lib/components/playground/preview/ExplanationCard.js"
     },
+    "./react/HolderFill": {
+      "types": "./lib/components/playground/nodes/HolderFill.d.ts",
+      "default": "./lib/components/playground/nodes/HolderFill.js"
+    },
     "./react/StaticFrame": {
       "types": "./lib/components/playground/nodes/StaticFrame.d.ts",
       "default": "./lib/components/playground/nodes/StaticFrame.js"

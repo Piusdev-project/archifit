@@ -6,13 +6,17 @@ import type { EdgeData, FrameNode, GraphEdge, GraphNode, NodeData } from '@/type
 
 import { isContainerNode } from './geometry';
 
+// Lines are at 0 too, and React Flow paints nodes after them.
+const HOLDER_Z = 0;
+
 interface Selected {
   nodeIds: string[];
   edgeIds: string[];
   frameIds: string[];
 }
 
-// Frames are containers behind graph nodes (low zIndex).
+// Frames and holders sit behind the other nodes but over the lines, so a line never covers a name.
+// HolderFill paints their background under the lines.
 // The wrapper has pointerEvents:none so the empty body passes to the pane (marquee can start).
 // Moving: the FrameNode title/border strip (pointer-events-auto) bubbles to the wrapper.
 export function toFlowNodes(
@@ -34,8 +38,7 @@ export function toFlowNodes(
     selected: frameSelectedSet.has(f.id),
     draggable: true,
     connectable: false,
-    // Behind edges (z 0) too. The frame fill is opaque, so 0 would cover edges.
-    zIndex: -1,
+    zIndex: HOLDER_Z,
   }));
 
   const graphNodes: RFNode<NodeData>[] = nodes.map((n) => ({
@@ -45,11 +48,11 @@ export function toFlowNodes(
     type: n.type ?? 'domain',
     selected: selectedSet.has(n.id),
     // Clicks pass through Lifeline dashes and the inside of Fragments and holders.
-    // Holders (Fragment, Composite state, Swimlane) sit behind edges like frames.
     ...(n.type === 'seq-lifeline' || n.type === 'seq-fragment' || isContainerNode(n)
       ? { style: { pointerEvents: 'none' as const } }
       : {}),
-    zIndex: n.type === 'seq-fragment' || isContainerNode(n) ? -1 : 1,
+    // A Fragment fills its name tab itself, and messages are drawn over its body.
+    zIndex: n.type === 'seq-fragment' ? -1 : isContainerNode(n) ? HOLDER_Z : 1,
   }));
 
   // Frames come first so they paint behind nodes.

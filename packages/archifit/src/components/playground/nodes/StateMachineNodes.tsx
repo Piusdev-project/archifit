@@ -21,6 +21,7 @@ import type {
   StateNodeData,
 } from '@/types/playground';
 
+import { HolderFill } from './HolderFill';
 import { NodeReason } from './NodeReason';
 
 const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
@@ -126,12 +127,19 @@ export function PseudoStateNode({
 export function CompositeStateNode({
   data,
   selected,
+  ...node
 }: NodeProps<Node<CompositeStateNodeData, 'sm-composite'>>) {
   return (
     <div
       style={{ width: data.width, height: data.height }}
-      className={cn('relative rounded-2xl border bg-muted/30', rule, selected && selectedRing)}
+      className={cn('relative rounded-2xl border', rule, selected && selectedRing)}
     >
+      <HolderFill
+        node={node}
+        width={data.width}
+        height={data.height}
+        className="rounded-2xl bg-muted/30"
+      />
       <SideHandles />
       <div
         style={{ height: COMPOSITE_HEADER }}

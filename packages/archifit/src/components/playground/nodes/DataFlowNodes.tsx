@@ -10,6 +10,7 @@ import type {
 } from '@/types/playground';
 import { DATA_FLOW_HEIGHT, DATA_FLOW_TYPE, DATA_FLOW_WIDTH } from '@/utils/playground/dataFlow';
 
+import { NAME_HALO } from './HolderFill';
 import { NodeReason } from './NodeReason';
 
 const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
@@ -75,7 +76,7 @@ export function TrustBoundaryNode({
       style={{ width: data.width, height: data.height }}
       className={cn('relative rounded-md border-2 border-dashed', rule, selected && selectedRing)}
     >
-      <div className="pointer-events-auto flex items-baseline gap-2 px-3 pt-2">
+      <div className={cn('pointer-events-auto flex items-baseline gap-2 px-3 pt-2', NAME_HALO)}>
         <span data-node-label className="truncate text-sm font-semibold text-foreground">
           {data.label}
         </span>

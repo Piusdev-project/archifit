@@ -3,6 +3,8 @@ import type { Node, NodeProps } from '@xyflow/react';
 import { cn } from '@/lib/utils';
 import type { FrameColor } from '@/types/playground';
 
+import { HolderFill, NAME_HALO } from './HolderFill';
+
 export interface FrameNodeData {
   label: string;
   color: FrameColor;
@@ -47,13 +49,16 @@ export const FRAME_COLOR: Record<FrameColor, { border: string; title: string; sw
 };
 
 // The canvas FrameNode has rename and color buttons, so only the shape is drawn here separately.
-export function StaticFrame({ data }: NodeProps<Node<FrameNodeData, 'frame'>>) {
+export function StaticFrame({ data, ...node }: NodeProps<Node<FrameNodeData, 'frame'>>) {
   const colors = FRAME_COLOR[data.color];
   return (
-    <div className={cn('h-full w-full border bg-card/70', colors.border)}>
+    <div className={cn('h-full w-full border', colors.border)}>
+      <HolderFill node={node} width={node.width!} height={node.height!} className="bg-card/70" />
       <div className="absolute -top-7 left-0 flex max-w-full items-center gap-1.5">
         <span aria-hidden className={cn('size-3.5 shrink-0 border border-border', colors.swatch)} />
-        <span className={cn('truncate text-xs font-medium', colors.title)}>{data.label}</span>
+        <span className={cn('truncate text-xs font-medium', NAME_HALO, colors.title)}>
+          {data.label}
+        </span>
       </div>
     </div>
   );
