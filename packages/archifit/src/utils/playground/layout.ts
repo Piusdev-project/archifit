@@ -319,10 +319,7 @@ type LayoutBox =
 // Inner padding of a holder (ELK padding). contains nodes leave extra room on top for the header.
 const PAD = 24;
 const HEAD = 56;
-const PADDING: Record<'frame' | 'container', string> = {
-  frame: '[top=40,left=40,bottom=40,right=40]',
-  container: `[top=${HEAD},left=${PAD},bottom=${PAD},right=${PAD}]`,
-};
+const CONTAINER_PADDING = `[top=${HEAD},left=${PAD},bottom=${PAD},right=${PAD}]`;
 // Height of the frame name above its border
 const FRAME_TITLE = 28;
 const NODE_SPACING = 60;
@@ -407,11 +404,27 @@ const READABLE_ZOOM = 0.5;
 // Enlargement that is worth wrapping lines or changing direction for
 const CLEAR_GAIN = 1.2;
 
-function layeredOptions(direction: Direction, wrap = false): Record<string, string> {
+// How to make a drawing smaller when it is too small to read
+interface Fit {
+  wrap?: boolean;
+  // Closer layers and thinner frame padding
+  dense?: boolean;
+}
+
+// Every label takes a layer gap on both sides, and nested frames add up their padding.
+const LAYER_SPACING = { normal: 100, dense: 40 };
+// The name of an inner frame sits above its border, and a line down the first part passes to the
+// right of it, so the top and left keep more room.
+const FRAME_PADDING = {
+  normal: '[top=40,left=40,bottom=40,right=40]',
+  dense: `[top=${FRAME_TITLE + 4},left=40,bottom=24,right=24]`,
+};
+
+function layeredOptions(direction: Direction, { wrap, dense }: Fit): Record<string, string> {
   return {
     'elk.algorithm': 'layered',
     'elk.direction': direction,
-    'elk.layered.spacing.nodeNodeBetweenLayers': '100',
+    'elk.layered.spacing.nodeNodeBetweenLayers': String(LAYER_SPACING[dense ? 'dense' : 'normal']),
     'elk.spacing.nodeNode': String(NODE_SPACING),
     'elk.spacing.labelNode': '0',
     // Room for an arrowhead between a part and a line that passes above or below it.
@@ -530,7 +543,8 @@ async function layoutPool(
   elk: Elk,
   pool: Extract<LayoutBox, { kind: 'pool' }>,
   edges: ElkEdge[],
-  direction: Direction
+  direction: Direction,
+  { dense }: Fit
 ) {
   const a = AXIS[direction];
   const sides = SIDES[direction];
@@ -538,7 +552,10 @@ async function layoutPool(
   const laid = (await elk.layout({
     id: pool.id,
     // Unconnected groups must share layers so the gaps between layers cross every lane.
-    layoutOptions: { ...layeredOptions(direction), 'elk.separateConnectedComponents': 'false' },
+    layoutOptions: {
+      ...layeredOptions(direction, { dense }),
+      'elk.separateConnectedComponents': 'false',
+    },
     children: pool.members.map((m) => ({
       id: m.id,
       width: m.rect.width,
@@ -813,16 +830,33 @@ async function layoutReadable(
   // Too small to read: drop the empty space that holders keep from their old size, then wrap.
   const tight = { ...options, minSizes: options.minSizes ?? new Map() };
   const shrunk = options.minSizes ? first : await layoutClear(nodes, edges, frames, tight);
-  if (shrunk.zoom >= READABLE_ZOOM) return shrunk;
+  const wrapped = await layoutWrapped(nodes, edges, frames, tight, shrunk);
+  if (wrapped.zoom >= READABLE_ZOOM) return wrapped;
 
+  // Still too small: pack parts closer.
+  const fit = { dense: true };
+  const packed = await layoutClear(nodes, edges, frames, tight, fit);
+  const dense = await layoutWrapped(nodes, edges, frames, tight, packed, fit);
+  return dense.zoom > wrapped.zoom && noWorse(dense, wrapped) ? dense : wrapped;
+}
+
+// Wraps the outermost flow when that is clearly easier to read, otherwise returns `straight`.
+async function layoutWrapped(
+  nodes: ReadonlyArray<GraphNode>,
+  edges: ReadonlyArray<GraphEdge>,
+  frames: ReadonlyArray<FrameNode>,
+  options: LayoutOptions,
+  straight: Laid,
+  fit: Fit = {}
+): Promise<Laid> {
+  if (straight.zoom >= READABLE_ZOOM) return straight;
   // ELK's wrapping can throw on nested graphs. The unwrapped drawing is still correct then.
-  const wrapped = await layoutClear(nodes, edges, frames, tight, true).catch(() => null);
+  const wrapped = await layoutClear(nodes, edges, frames, options, { ...fit, wrap: true }).catch(
+    () => null
+  );
   const better =
-    wrapped &&
-    wrapped.zoom >= shrunk.zoom * CLEAR_GAIN &&
-    lines(wrapped).length >= lines(shrunk).length &&
-    crossingCount(lines(wrapped)) <= crossingCount(lines(shrunk));
-  return better ? wrapped : shrunk;
+    wrapped && wrapped.zoom >= straight.zoom * CLEAR_GAIN && noWorse(wrapped, straight);
+  return better ? wrapped : straight;
 }
 
 interface Laid {
@@ -833,17 +867,21 @@ interface Laid {
 
 const lines = ({ result }: Laid) => Object.values(result.routes).map((r) => r.points);
 
+// Loses no line and adds no crossing
+const noWorse = (a: Laid, b: Laid) =>
+  lines(a).length >= lines(b).length && crossingCount(lines(a)) <= crossingCount(lines(b));
+
 // Which side a diamond uses first decides where a branch goes, so take the one with fewer crossings.
 async function layoutClear(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
   frames: ReadonlyArray<FrameNode>,
   options: LayoutOptions,
-  wrap = false
+  fit: Fit = {}
 ): Promise<Laid> {
-  const laid = await layoutOnce(nodes, edges, frames, options, wrap);
+  const laid = await layoutOnce(nodes, edges, frames, options, fit);
   if (!nodes.some(isDiamond) || crossingCount(lines(laid)) === 0) return laid;
-  const other = await layoutOnce(nodes, edges, frames, options, wrap, 'before');
+  const other = await layoutOnce(nodes, edges, frames, options, fit, 'before');
   return crossingCount(lines(other)) < crossingCount(lines(laid)) ? other : laid;
 }
 
@@ -852,7 +890,7 @@ async function layoutOnce(
   edges: ReadonlyArray<GraphEdge>,
   frames: ReadonlyArray<FrameNode>,
   options: LayoutOptions,
-  wrap = false,
+  fit: Fit,
   first: 'after' | 'before' = 'after'
 ): Promise<Laid> {
   // The legend explains from outside the graph, so it stays where the user put it.
@@ -868,7 +906,8 @@ async function layoutOnce(
   );
   const diagramOf = new Map(diagrams.flatMap((d, i) => d.map((n) => [n.id, i])));
   const { boxes, parentOf, boxOf } = buildBoxes(nodes, frames, sequence, diagramOf, direction);
-  const layered = layeredOptions(direction, wrap);
+  const layered = layeredOptions(direction, fit);
+  const inner = layeredOptions(direction, { ...fit, wrap: false });
 
   // Passes each edge's EDGE_META.weight as ELK priority. Sequence and pool edges also use node ids.
   // Labels are passed as center labels so they get room between layers.
@@ -912,7 +951,7 @@ async function layoutOnce(
   const pools = new Map<string, Awaited<ReturnType<typeof layoutPool>>>();
   for (const box of boxes) {
     if (box.kind !== 'pool') continue;
-    const laid = await layoutPool(elk, box, memberEdges, direction);
+    const laid = await layoutPool(elk, box, memberEdges, direction, fit);
     box.rect = { ...box.rect, ...laid.size };
     pools.set(box.id, laid);
   }
@@ -945,8 +984,11 @@ async function layoutOnce(
           // Holders only grow to fit, never below the size the user set.
           layoutOptions: {
             // Only the outermost flow wraps. Folding the inside of a part too makes it hard to follow.
-            ...(parentOf.get(box.id) === null ? layered : layeredOptions(direction)),
-            'elk.padding': PADDING[box.kind],
+            ...(parentOf.get(box.id) === null ? layered : inner),
+            'elk.padding':
+              box.kind === 'frame'
+                ? FRAME_PADDING[fit.dense ? 'dense' : 'normal']
+                : CONTAINER_PADDING,
             'elk.nodeSize.constraints': 'MINIMUM_SIZE',
             // With INCLUDE_CHILDREN, ELK reads this pair the other way round in a DOWN layout.
             'elk.nodeSize.minimum':
