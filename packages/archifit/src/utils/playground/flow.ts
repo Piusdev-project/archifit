@@ -8,6 +8,8 @@ import { isContainerNode } from './geometry';
 
 // Lines are at 0 too, and React Flow paints nodes after them.
 const HOLDER_Z = 0;
+// Over the border of a holder, which can cross a label. Other nodes are at 1 too and painted later.
+export const EDGE_LABEL_Z = 1;
 
 interface Selected {
   nodeIds: string[];

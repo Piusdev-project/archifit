@@ -28,6 +28,7 @@ import {
   type EdgeMeta,
 } from '@/utils/playground/edges';
 import { edgePath, routePoints, SELF_LOOP, toBorder } from '@/utils/playground/edgePath';
+import { EDGE_LABEL_Z } from '@/utils/playground/flow';
 import { ACTIVATION_WIDTH, LIFELINE_WIDTH, rowOffset } from '@/utils/playground/sequence';
 import type {
   AssociationEnd,
@@ -101,7 +102,10 @@ function EndLabels({
     <div
       data-edge-id={edgeId}
       className={`absolute pointer-events-none whitespace-nowrap text-xs leading-none text-foreground ${className}`}
-      style={{ transform: `translate(${x + p.dx}px, ${y + p.dy}px) ${p.align}` }}
+      style={{
+        zIndex: EDGE_LABEL_Z,
+        transform: `translate(${x + p.dx}px, ${y + p.dy}px) ${p.align}`,
+      }}
     >
       {text}
     </div>
@@ -321,6 +325,7 @@ function SequenceMessage({
             data-edge-id={id}
             className="absolute pointer-events-auto whitespace-nowrap bg-card/90 px-1 text-xs font-semibold text-foreground"
             style={{
+              zIndex: EDGE_LABEL_Z,
               transform: isSelf
                 ? `translate(0, -50%) translate(${labelX}px, ${y + SELF_DROP / 2}px)`
                 : `translate(-50%, -100%) translate(${labelX}px, ${y - 3}px)`,
@@ -485,6 +490,7 @@ export function SemanticEdge({
               meta.labelFields && 'whitespace-nowrap'
             )}
             style={{
+              zIndex: EDGE_LABEL_Z,
               transform: `translate(${-shape.anchor.x * 100}%, ${-shape.anchor.y * 100}%) translate(${shape.labelX}px, ${shape.labelY}px)`,
             }}
           >
