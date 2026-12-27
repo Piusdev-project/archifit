@@ -2,7 +2,7 @@ import type { FrameNode } from '@/types/playground';
 
 import { applyLayoutResult, autoLayout, loopRect, recommendDirection } from '../layout';
 import { buildDrawing } from '../mcp/diagram';
-import { getNodeRect, rectsIntersect } from '../geometry';
+import { getFrameRect, getNodeRect, rectsIntersect } from '../geometry';
 
 type Direction = 'DOWN' | 'RIGHT';
 
@@ -37,6 +37,29 @@ const chain = async (length: number, direction: Direction, loopAt?: number) => {
   return { ...graph, frame, old };
 };
 
+// A chain that ends inside three nested frames
+const nested = async (length: number, direction: Direction) => {
+  const ids = Array.from({ length }, (_, i) => `s${i}`);
+  const { snapshot } = await buildDrawing(
+    {
+      nodes: ids.map((id, i) => ({
+        id,
+        part: 'state-machine:state',
+        label: id,
+        parent: ['outer', 'middle', 'inner'][Math.min(i, 2)],
+      })),
+      edges: ids.slice(1).map((to, i) => ({ from: ids[i]!, to })),
+      frames: [
+        { id: 'outer', label: 'Outer' },
+        { id: 'middle', label: 'Middle', parent: 'outer' },
+        { id: 'inner', label: 'Inner', parent: 'middle' },
+      ],
+    },
+    direction
+  );
+  return snapshot;
+};
+
 describe('autoLayout', () => {
   it.each(['RIGHT', 'DOWN'] as const)(
     'keeps one line and the frame size when the drawing is readable in %s',
@@ -57,6 +80,33 @@ describe('autoLayout', () => {
       expect(new Set(nodes.map((n) => Math.round(n.position[across]))).size).toBeGreaterThan(1);
       expect(frame[along]).toBeLessThan(old[along]);
       expect(edges.every((e) => e.data.route)).toBe(true);
+    }
+  );
+
+  it.each(['RIGHT', 'DOWN'] as const)(
+    'packs nested frames closer only when they are too small to read in %s',
+    async (direction) => {
+      const [flow, size] =
+        direction === 'RIGHT' ? (['x', 'width'] as const) : (['y', 'height'] as const);
+      const gap = async (length: number) => {
+        const [a, b] = (await nested(length, direction)).nodes.slice(-2).map(getNodeRect);
+        return b![flow] - a![flow] - a![size];
+      };
+      const [short, long] = [await gap(4), await gap(10)];
+      expect(short).toBe(100);
+      expect(long).toBeLessThan(short);
+      // Room for an arrowhead
+      expect(long).toBeGreaterThanOrEqual(40);
+    }
+  );
+
+  it.each(['RIGHT', 'DOWN'] as const)(
+    'keeps the names of packed nested frames inside the frame around them in %s',
+    async (direction) => {
+      const [outer, middle, inner] = (await nested(10, direction)).frames!.map(getFrameRect);
+      // A frame name is drawn in the 28px above the border.
+      expect(middle!.y - 28).toBeGreaterThan(outer!.y);
+      expect(inner!.y - 28).toBeGreaterThan(middle!.y);
     }
   );
 
