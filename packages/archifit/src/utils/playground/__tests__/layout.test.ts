@@ -1,6 +1,6 @@
 import type { FrameNode } from '@/types/playground';
 
-import { applyLayoutResult, autoLayout, loopRect } from '../layout';
+import { applyLayoutResult, autoLayout, loopRect, recommendDirection } from '../layout';
 import { buildDrawing } from '../mcp/diagram';
 import { getNodeRect, rectsIntersect } from '../geometry';
 
@@ -31,7 +31,6 @@ const chain = async (length: number, direction: Direction, loopAt?: number) => {
     width: right - rects[0]!.x + 700,
     height: bottom - rects[0]!.y + 700,
   } as FrameNode;
-  for (const e of edges.filter((e) => e.source === e.target)) e.sourceHandle = 'bottom';
   const graph = { nodes, edges, frames: [frame] };
   const old = { width: frame.width, height: frame.height };
   applyLayoutResult(graph, await autoLayout(nodes, edges, graph.frames, { direction }));
@@ -61,11 +60,18 @@ describe('autoLayout', () => {
     }
   );
 
-  it('keeps wrapped lines out of a self-loop', async () => {
-    const { nodes, edges } = await chain(16, 'RIGHT', 5);
-    const loop = loopRect(edges.find((e) => e.source === e.target)!, getNodeRect(nodes[5]!));
+  it.each([
+    ['one line', 'RIGHT', 3],
+    ['one line', 'DOWN', 3],
+    ['wrapped lines', 'RIGHT', 16],
+    ['wrapped lines', 'DOWN', 16],
+  ] as const)('keeps %s off a self-loop in %s', async (_, direction, length) => {
+    const { nodes, edges } = await chain(length, direction, 1);
+    const loopEdge = edges.find((e) => e.source === e.target)!;
+    const loop = loopRect(loopEdge, getNodeRect(nodes[1]!));
+    expect(loopEdge.targetHandle).toBe(loopEdge.sourceHandle);
     const hits = edges
-      .filter((e) => e.source !== e.target)
+      .filter((e) => e !== loopEdge)
       .filter((e) =>
         e.data.route!.points.slice(1).some((p, i) => {
           const q = e.data.route!.points[i]!;
@@ -78,5 +84,33 @@ describe('autoLayout', () => {
         })
       );
     expect(hits).toEqual([]);
+    expect(nodes.filter((n) => rectsIntersect(loop, getNodeRect(n)))).toEqual([]);
+  });
+});
+
+describe('recommendDirection', () => {
+  const fan = async (width: number) => {
+    const ids = Array.from({ length: width }, (_, i) => `t${i}`);
+    const { snapshot } = await buildDrawing(
+      {
+        nodes: ['root', ...ids].map((id) => ({ id, part: 'state-machine:state', label: id })),
+        edges: ids.map((to) => ({ from: 'root', to })),
+      },
+      'DOWN'
+    );
+    return snapshot;
+  };
+
+  it('suggests the other direction only when it is clearly easier to read', async () => {
+    // Side by side, 8 parts are far wider than a stack of 8.
+    const { nodes, edges } = await fan(8);
+    expect(await recommendDirection(nodes, edges, [], 'DOWN')).toBe('RIGHT');
+    expect(await recommendDirection(nodes, edges, [], 'RIGHT')).toBeNull();
+  });
+
+  it('suggests nothing for a drawing that fits either way', async () => {
+    const { nodes, edges } = await fan(2);
+    expect(await recommendDirection(nodes, edges, [], 'DOWN')).toBeNull();
+    expect(await recommendDirection(nodes, edges, [], 'RIGHT')).toBeNull();
   });
 });
