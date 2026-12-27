@@ -18,6 +18,7 @@ export type Domain =
   | 'state-machine'
   | 'activity'
   | 'flowchart'
+  | 'data-flow'
   | 'component'
   | 'deployment'
   | 'erd'
@@ -76,6 +77,8 @@ export type EdgeKind =
   | 'act-flow'
   // Flowchart (1)
   | 'fc-flow'
+  // Data flow (1). The label names the data.
+  | 'df-flow'
   // Component (2). For dependency, UML's uml-dependency is used too.
   | 'cmp-assembly'
   | 'cmp-interface'
@@ -104,6 +107,8 @@ export type NodeShape =
   | 'partition'
   | ActivityControlKind
   | FlowStepKind
+  | DataFlowElementKind
+  | 'trust-boundary'
   | 'component'
   | InterfaceKind
   | DeploymentNodeKind
@@ -295,6 +300,14 @@ export type FlowStepKind = 'flow-terminator' | 'flow-process' | 'flow-decision' 
 
 export type FlowStepNodeData = NodeData & { step: FlowStepKind };
 
+// Data flow element, told apart by shape and the type line. Names match the catalog shape.
+export type DataFlowElementKind = 'data-source' | 'data-process' | 'data-store' | 'data-consumer';
+
+export type DataFlowElementNodeData = NodeData & { element: DataFlowElementKind };
+
+// Nodes placed inside are the ones trusted alike.
+export type TrustBoundaryNodeData = NodeData & { width: number; height: number };
+
 export type NodeSide = 'top' | 'right' | 'bottom' | 'left';
 export type ReasonSide = 'bottom' | 'right';
 
@@ -371,6 +384,8 @@ export type GraphNode =
   | (GraphNodeBase & { type: 'act-bar'; data: ForkJoinNodeData })
   | (GraphNodeBase & { type: 'act-partition'; data: PartitionNodeData })
   | (GraphNodeBase & { type: 'fc-step'; data: FlowStepNodeData })
+  | (GraphNodeBase & { type: 'df-element'; data: DataFlowElementNodeData })
+  | (GraphNodeBase & { type: 'df-boundary'; data: TrustBoundaryNodeData })
   | (GraphNodeBase & { type: 'cmp-component'; data: ComponentNodeData })
   | (GraphNodeBase & { type: 'cmp-interface'; data: InterfaceNodeData })
   | (GraphNodeBase & { type: 'dep-node'; data: DeploymentNodeData })

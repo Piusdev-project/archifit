@@ -61,7 +61,7 @@ Ask in your own words:
 - "Draw a sequence diagram of the login flow"
 - "Draw an ERD of this schema"
 
-ArchiFit draws agent and LangGraph flows, layered backends, AWS, GCP, and Azure infrastructure, UML (class, sequence, state machine, activity, component, deployment), flowcharts, ERD, and C4.
+ArchiFit draws agent and LangGraph flows, layered backends, AWS, GCP, and Azure infrastructure, UML (class, sequence, state machine, activity, component, deployment), flowcharts, data flow diagrams, ERD, and C4.
 
 ## Privacy
 

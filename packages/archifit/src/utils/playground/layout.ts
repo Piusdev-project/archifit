@@ -11,6 +11,7 @@ import type {
 
 import { barSize } from './activity';
 import { arcBackEdges, crossingCount } from './backEdges';
+import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP } from './edgePath';
 import { EDGE_META, edgeLabelText } from './edges';
 import { isDiamond } from './flowchart';
@@ -871,6 +872,8 @@ async function layoutOnce(
 
   // Passes each edge's EDGE_META.weight as ELK priority. Sequence and pool edges also use node ids.
   // Labels are passed as center labels so they get room between layers.
+  // ELK turns the lighter line of a cycle around, so a line out of a data source weighs double.
+  const dataSources = new Set(nodes.filter(isDataSource).map((n) => n.id));
   const toElkEdge = (edge: GraphEdge, source: string, target: string): ElkEdge => {
     const text = edgeLabelText(edge.data);
     return {
@@ -879,7 +882,9 @@ async function layoutOnce(
       targets: [target],
       labels: text ? [{ id: `${edge.id}:label`, text, ...edgeLabelSize(text) }] : undefined,
       layoutOptions: {
-        'elk.layered.priority.direction': String(EDGE_META[edge.data.kind].weight),
+        'elk.layered.priority.direction': String(
+          EDGE_META[edge.data.kind].weight * (dataSources.has(edge.source) ? 2 : 1)
+        ),
         'elk.edgeLabels.placement': 'CENTER',
       },
     };

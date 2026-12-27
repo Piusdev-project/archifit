@@ -371,6 +371,16 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     weight: 6,
   },
 
+  // ===== Data flow (1) =====
+  'df-flow': {
+    kind: 'df-flow',
+    domain: 'data-flow',
+    label: 'data flow',
+    stroke: 'var(--xyflow-muted)',
+    marker: 'arrow',
+    weight: 6,
+  },
+
   // ===== Component (2) =====
   // Drawn from the requiring side to the providing side. The label is the joined interface name.
   'cmp-assembly': {
@@ -495,6 +505,7 @@ export const EDGE_KINDS_BY_DOMAIN: Record<Domain, EdgeKind[]> = {
   'state-machine': ['sm-transition'],
   activity: ['act-flow'],
   flowchart: ['fc-flow'],
+  'data-flow': ['df-flow'],
   component: ['cmp-assembly', 'cmp-interface', 'uml-dependency'],
   deployment: ['dep-deploy', 'dep-communication', 'uml-dependency'],
   erd: ['erd-identifying', 'erd-non-identifying'],
@@ -514,6 +525,7 @@ export const DEFAULT_EDGE_KIND_BY_DOMAIN: Record<Domain, EdgeKind> = {
   'state-machine': 'sm-transition',
   activity: 'act-flow',
   flowchart: 'fc-flow',
+  'data-flow': 'df-flow',
   component: 'cmp-interface',
   deployment: 'dep-communication',
   erd: 'erd-non-identifying',

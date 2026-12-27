@@ -59,8 +59,11 @@ describe('persistence: exportSnapshot + parseSnapshot round trip', () => {
     expect(parsed.edges).toEqual(edges);
   });
 
-  it('keeps the shape of every flowchart part and rejects an unknown one', () => {
-    const nodes = listByDomain('flowchart').map((item) =>
+  it.each([
+    ['flowchart', 'step'],
+    ['data-flow', 'element'],
+  ] as const)('keeps every %s part and rejects an unknown %s', (domain, field) => {
+    const nodes = listByDomain(domain).map((item) =>
       buildNode(
         item,
         item.id,
@@ -72,8 +75,8 @@ describe('persistence: exportSnapshot + parseSnapshot round trip', () => {
     );
     const snap = JSON.parse(JSON.stringify(exportSnapshot(nodes, [])));
     expect(parseSnapshot(snap).nodes).toEqual(nodes);
-    snap.nodes[0].data.step = 'cloud';
-    expect(() => parseSnapshot(snap)).toThrow(/data\.step/);
+    snap.nodes[0].data[field] = 'cloud';
+    expect(() => parseSnapshot(snap)).toThrow(`data.${field}`);
   });
 
   const llmNode = (data: object) => ({

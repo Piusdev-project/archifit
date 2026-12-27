@@ -1,5 +1,5 @@
 import { edgeLabelText } from '../../edges';
-import { boundsOf, getNodeRect, rectsIntersect } from '../../geometry';
+import { boundsOf, getNodeRect, rectContains, rectsIntersect } from '../../geometry';
 import { crossingCount } from '../../backEdges';
 import { reasonRect } from '../../layout';
 import { buildDrawing, editDiagram, listParts } from '../diagram';
@@ -142,6 +142,69 @@ describe('buildDrawing', () => {
     }
   );
 
+  it.each(['RIGHT', 'DOWN'] as const)(
+    'fits a trust boundary around its parts and keeps the others out in %s',
+    async (direction) => {
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: [
+            { id: 'user', part: 'data-flow:source' },
+            { id: 'inside', part: 'data-flow:trust-boundary' },
+            { id: 'clean', part: 'data-flow:process', parent: 'inside' },
+            { id: 'db', part: 'data-flow:store', parent: 'inside' },
+            { id: 'report', part: 'data-flow:consumer' },
+          ],
+          edges: [
+            { from: 'user', to: 'clean', label: 'signup form' },
+            { from: 'clean', to: 'db', label: 'masked profile' },
+            { from: 'db', to: 'report', label: 'monthly counts' },
+          ],
+        },
+        direction
+      );
+      const rectOf = (part: string) =>
+        getNodeRect(snapshot.nodes.find((n) => n.data.catalogId === `data-flow:${part}`)!);
+      const boundary = rectOf('trust-boundary');
+      for (const part of ['process', 'store']) {
+        expect(rectContains(boundary, rectOf(part))).toBe(true);
+      }
+      for (const part of ['source', 'consumer']) {
+        expect(rectsIntersect(boundary, rectOf(part))).toBe(false);
+      }
+      expect(snapshot.edges.every((e) => e.data.kind === 'df-flow' && e.data.route)).toBe(true);
+    }
+  );
+
+  it.each(['RIGHT', 'DOWN'] as const)(
+    'starts at the source even when data comes back to it in %s',
+    async (direction) => {
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: [
+            { id: 'browser', part: 'data-flow:source' },
+            { id: 'public', part: 'data-flow:trust-boundary' },
+            { id: 'private', part: 'data-flow:trust-boundary' },
+            { id: 'auth', part: 'data-flow:process', parent: 'public' },
+            { id: 'users', part: 'data-flow:store', parent: 'private' },
+            { id: 'log', part: 'data-flow:store', parent: 'private' },
+          ],
+          edges: [
+            { from: 'browser', to: 'auth', label: 'password' },
+            { from: 'auth', to: 'users', label: 'email' },
+            { from: 'users', to: 'auth', label: 'password hash' },
+            { from: 'auth', to: 'browser', label: 'session token' },
+            { from: 'auth', to: 'log', label: 'sign-in event' },
+          ],
+        },
+        direction
+      );
+      const axis = direction === 'RIGHT' ? 'x' : 'y';
+      const start = (part: string) =>
+        getNodeRect(snapshot.nodes.find((n) => n.data.catalogId === `data-flow:${part}`)!)[axis];
+      expect(start('source')).toBeLessThan(start('process'));
+    }
+  );
+
   it('says where to write a field that would be dropped', async () => {
     const nodes = ['a', 'b'].map((id) => ({ id, part: 'erd:entity' }));
     const cardinality = { sourceCardinality: 'one', targetCardinality: 'many' };
@@ -186,6 +249,7 @@ describe('buildDrawing', () => {
     ['act-flow', { label: 'in stock' }, '[in stock]'],
     ['act-flow', { label: '[in stock]' }, '[in stock]'],
     ['fc-flow', { label: 'Yes' }, 'Yes'],
+    ['df-flow', { label: 'orders' }, 'orders'],
     ['lg-data', { label: 'query' }, 'query'],
   ])('shows the label of a %s edge written as %j', async (kind, spec, shown) => {
     const { snapshot } = await buildDrawing(
