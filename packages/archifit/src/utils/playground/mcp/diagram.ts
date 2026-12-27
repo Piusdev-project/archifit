@@ -21,7 +21,7 @@ import {
   EDGE_META,
   type EdgeMeta,
 } from '../edges';
-import { CARDINALITIES } from '../erd';
+import { CARDINALITIES, ON_DELETE } from '../erd';
 import { boundsOf, findFreeRegion, getFrameRect, getNodeRect, isContainerNode } from '../geometry';
 import { applyLayoutResult, autoLayout } from '../layout';
 import { parseSnapshot } from '../persistence';
@@ -120,7 +120,8 @@ export function readDirection(args: Args, fallback: Direction): Direction {
 
 // ---- Parts list ----
 
-const COLUMN_HINT = 'columns: [{ name, type, pk: boolean, fk: boolean }]';
+const COLUMN_HINT =
+  'columns: [{ name, type, pk: boolean, fk: boolean, unique: boolean, notNull: boolean }], indexes: [{ columns: [name], unique: boolean }]. unique, notNull, and indexes are for a database schema. Leave them out when only the design matters. A UNIQUE over several columns is a unique index';
 const MEMBER_HINT =
   'members: { attributes: [{ visibility: "+|-|#|~", name, type, isStatic }], operations: [{ visibility, name, params, returnType, isStatic, isAbstract }] }';
 const SIZE_HINT = 'Use it as the parent of other nodes. It resizes to fit.';
@@ -167,7 +168,8 @@ function edgeHint(meta: EdgeMeta): string | undefined {
   const hints = [
     EDGE_HINT[meta.kind],
     meta.labelFields && `${meta.labelFields.join(', ')}. label fills ${meta.labelFields[0]}`,
-    meta.cardinalityEnds && `sourceCardinality, targetCardinality: ${CARDINALITIES.join('|')}`,
+    meta.cardinalityEnds &&
+      `sourceCardinality, targetCardinality: ${CARDINALITIES.join('|')}. onDelete: ${ON_DELETE.join('|')}, what happens to the child row when the parent row is deleted`,
     meta.associationEnds && 'sourceEnd, targetEnd: { multiplicity: "0..*", role }',
     meta.sequence && 'The order you list them is the time order. Each message takes one row',
   ].filter(Boolean);
@@ -495,18 +497,30 @@ function validate(draft: Draft, current: PlaygroundSnapshot, names: Names): Play
   }
 }
 
+// Paths of what was written but is gone after parsing. A list that lost an item is named as a whole,
+// because the items after it have moved.
+function lost(written: unknown, kept: unknown, path: string): Array<[string, unknown]> {
+  if (written === undefined || written === null || written === '') return [];
+  if (kept === undefined || kept === null) return [[path, written]];
+  if (typeof written !== 'object' || typeof kept !== 'object') return [];
+  if (Array.isArray(written) && written.length !== (kept as unknown[]).length) {
+    return [[path, written]];
+  }
+  return Object.entries(written).flatMap(([key, value]) =>
+    lost(value, (kept as Args)[key], `${path}.${key}`)
+  );
+}
+
 // Parsing drops data fields it does not know and values it cannot read, so the diagram would lack
 // them without a word.
 function rejectDropped(draft: Draft, parsed: PlaygroundSnapshot, names: Names): void {
   const check = (where: string, written: Args, kept: Args) => {
-    const dropped = Object.entries(written).filter(
-      ([key, value]) =>
-        !(key in kept) &&
-        value !== undefined &&
-        value !== null &&
-        value !== false &&
-        !(key === 'reasonSide' && value === 'bottom')
-    );
+    const dropped = Object.entries(written)
+      .filter(
+        ([key, value]) =>
+          (value !== false || key in kept) && !(key === 'reasonSide' && value === 'bottom')
+      )
+      .flatMap(([key, value]) => lost(value, kept[key], key));
     if (dropped.length === 0) return;
     const fields = dropped.map(([key, value]) => `${key} = ${JSON.stringify(value)}`).join(', ');
     throw new Error(

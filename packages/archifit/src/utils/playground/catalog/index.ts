@@ -142,7 +142,7 @@ export const DOMAIN_META: readonly DomainMeta[] = Object.freeze([
   {
     id: 'erd',
     label: 'ERD',
-    question: 'Which tables exist and how are they related?',
+    question: 'Which tables exist, how are they related, and which constraints do they carry?',
     tone: 'muted',
   },
   {

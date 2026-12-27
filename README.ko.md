@@ -61,7 +61,7 @@ codex plugin add archifit@piusdev
 - "로그인 흐름을 시퀀스 다이어그램으로 그려줘"
 - "이 스키마로 ERD 그려줘"
 
-에이전트와 LangGraph 흐름, 계층형 백엔드, AWS·GCP·Azure 인프라, UML(class, sequence, state machine, activity, component, deployment), 순서도(flowchart), 데이터 흐름도(data flow), ERD, C4를 그립니다.
+에이전트와 LangGraph 흐름, 계층형 백엔드, AWS·GCP·Azure 인프라, UML(class, sequence, state machine, activity, component, deployment), 순서도(flowchart), 데이터 흐름도(data flow), ERD와 데이터베이스 스키마, C4를 그립니다.
 
 ## 개인정보
 

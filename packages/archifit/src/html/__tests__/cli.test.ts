@@ -93,6 +93,44 @@ describe('archifit command', () => {
     for (const text of ['Token valid?', 'Yes', 'No']) expect(body).toContain(`>${text}<`);
   });
 
+  it('shows the constraints of a database schema', () => {
+    const { html } = draw('schema', {
+      nodes: [
+        {
+          id: 'users',
+          part: 'erd:entity',
+          data: { columns: [{ name: 'id', type: 'uuid', pk: true }] },
+        },
+        {
+          id: 'orders',
+          part: 'erd:entity',
+          data: {
+            columns: [
+              { name: 'user_id', type: 'uuid', fk: true, notNull: true },
+              { name: 'code', type: 'text', unique: true },
+            ],
+            indexes: [{ columns: ['user_id', 'code'] }, { columns: ['code', 'id'], unique: true }],
+          },
+        },
+      ],
+      edges: [{ from: 'users', to: 'orders', data: { onDelete: 'cascade' } }],
+    });
+    const rows = [...html.matchAll(/data-table-row[^>]*>(.*?)<\/div>/g)].map((m) =>
+      m[1]!
+        .replace(/<[^>]+>/g, ' ')
+        .trim()
+        .split(/\s{2,}/)
+    );
+    expect(rows).toEqual([
+      ['PK', 'id', 'uuid'],
+      ['FK', 'user_id', 'uuid', 'NN'],
+      ['UQ', 'code', 'text'],
+      ['IDX', 'user_id, code'],
+      ['UQ', 'code, id'],
+    ]);
+    expect(html).toContain('ON DELETE CASCADE');
+  });
+
   it('does not treat text in the drawing as HTML', () => {
     const { html } = draw('escape', SMALL);
     expect(html).not.toContain('<img src=x');

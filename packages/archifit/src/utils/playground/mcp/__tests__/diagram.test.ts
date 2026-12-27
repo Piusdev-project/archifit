@@ -223,6 +223,7 @@ describe('buildDrawing', () => {
     ['a field of another part', { data: { columns: [] } }, {}, /a:.*columns/],
     ['an unknown edge field', {}, { data: { bogus: 1 } }, /a -> b:.*bogus/],
     ['a value that is not allowed', {}, { data: { sourceCardinality: '1' } }, /sourceCardinality/],
+    ['a rule of another edge kind', {}, { data: { onDelete: 'cascade' } }, /onDelete/],
   ])('rejects %s in data instead of dropping it', async (_, node, edge, message) => {
     const nodes = [
       { id: 'a', part: 'langgraph:start', ...node },
@@ -231,6 +232,45 @@ describe('buildDrawing', () => {
     await expect(
       buildDrawing({ nodes, edges: [{ from: 'a', to: 'b', ...edge }] }, 'RIGHT')
     ).rejects.toThrow(message);
+  });
+
+  it.each([
+    [
+      'an unknown column field',
+      { columns: [{ name: 'id', nullable: false }] },
+      /columns.0.nullable/,
+    ],
+    [
+      'a column without a name',
+      { columns: [{ name: 'id' }, { type: 'uuid' }] },
+      /columns = .*uuid/,
+    ],
+    ['a value of the wrong type', { columns: [{ name: 'id', unique: 'yes' }] }, /columns.0.unique/],
+    ['an index without columns', { indexes: [{ unique: true }] }, /indexes = /],
+  ])('rejects %s in an entity instead of dropping it', async (_, data, message) => {
+    const nodes = [{ id: 'a', part: 'erd:entity', data }];
+    await expect(buildDrawing({ nodes }, 'RIGHT')).rejects.toThrow(message);
+  });
+
+  it('keeps the constraints of a database schema', async () => {
+    const columns = [
+      { name: 'id', type: 'uuid', pk: true },
+      { name: 'user_id', type: 'uuid', fk: true, notNull: true },
+      { name: 'code', type: 'text', unique: true, notNull: false },
+    ];
+    const indexes = [{ columns: ['user_id', 'code'], unique: true }, { columns: ['code'] }];
+    const { snapshot } = await buildDrawing(
+      {
+        nodes: [
+          { id: 'a', part: 'erd:entity' },
+          { id: 'b', part: 'erd:entity', data: { columns, indexes } },
+        ],
+        edges: [{ from: 'a', to: 'b', data: { onDelete: 'set-null' } }],
+      },
+      'RIGHT'
+    );
+    expect(snapshot.nodes[1]!.data).toMatchObject({ columns, indexes });
+    expect(snapshot.edges[0]!.data).toMatchObject({ onDelete: 'set-null' });
   });
 
   it('accepts data that only repeats a default', async () => {
@@ -251,6 +291,12 @@ describe('buildDrawing', () => {
     ['fc-flow', { label: 'Yes' }, 'Yes'],
     ['df-flow', { label: 'orders' }, 'orders'],
     ['lg-data', { label: 'query' }, 'query'],
+    ['erd-identifying', { data: { onDelete: 'cascade' } }, 'ON DELETE CASCADE'],
+    [
+      'erd-identifying',
+      { label: 'has', data: { onDelete: 'no-action' } },
+      'has [ON DELETE NO ACTION]',
+    ],
   ])('shows the label of a %s edge written as %j', async (kind, spec, shown) => {
     const { snapshot } = await buildDrawing(
       { nodes: C4, edges: [{ from: 'a', to: 'b', kind, ...spec }] },

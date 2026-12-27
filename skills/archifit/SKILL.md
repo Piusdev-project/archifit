@@ -43,7 +43,7 @@ If the command fails, it prints the reason. Fix the JSON and run it again.
 | Which components provide and require which interfaces? | `component` |
 | Which artifact runs on which node? | `deployment` |
 | Where does data come from, where does it go, and which trust boundaries does it cross? | `data-flow` |
-| Which tables exist and how are they related? | `erd` |
+| Which tables exist, how are they related, and which constraints do they carry? | `erd` |
 | Who uses the system and what is it made of? | `c4` |
 <!-- end:domains -->
 

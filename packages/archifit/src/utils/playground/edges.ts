@@ -1,5 +1,7 @@
 import type { Domain, EdgeData, EdgeKind, Navigability } from '@/types/playground';
 
+import { ON_DELETE_LABEL } from './erd';
+
 // Edge visuals + ELK weight metadata. SVG stroke refers to CSS variables directly.
 export interface EdgeMeta {
   kind: EdgeKind;
@@ -572,9 +574,14 @@ export function formatEdgeLabel(
     .join(' ');
 }
 
-// Label at the middle of a canvas edge. Joins keyword and field label (or free label).
+// Label at the middle of a canvas edge. Joins keyword, field label (or free label), and the delete
+// rule of an ERD relationship.
 export function edgeLabelText(data: EdgeData): string | undefined {
   const meta = EDGE_META[data.kind];
   const text = meta.labelFields ? formatEdgeLabel(data, meta.labelFields) : data.label;
-  return [meta.keyword, text].filter(Boolean).join(' ') || undefined;
+  const rule =
+    meta.cardinalityEnds && data.onDelete && `ON DELETE ${ON_DELETE_LABEL[data.onDelete]}`;
+  return (
+    [meta.keyword, text, text && rule ? `[${rule}]` : rule].filter(Boolean).join(' ') || undefined
+  );
 }
