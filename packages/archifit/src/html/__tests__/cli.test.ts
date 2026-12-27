@@ -58,6 +58,7 @@ describe('archifit command', () => {
     ['a deployment node', 'deployment:node'],
     ['a C4 boundary', 'c4:system-boundary'],
     ['a trust boundary', 'data-flow:trust-boundary'],
+    ['a layer', 'layer-stack:layer'],
   ])('paints the name of %s over the lines and under the parts inside', (_, part) => {
     const { html } = draw('holder', {
       frames: part ? [] : [{ id: 'holder', label: 'Holder' }],

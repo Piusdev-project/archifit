@@ -11,7 +11,10 @@ import {
   rectContains,
   type Rect,
 } from '../geometry';
+import { isLayer } from '../layerStack';
 import { isSequenceNode, sequenceDiagrams } from '../sequence';
+
+type LayerNode = Extract<GraphNode, { type: 'ls-layer' }>;
 
 const GAP = 60;
 const PAD = 60;
@@ -88,7 +91,7 @@ export function arrange(
     });
   }
   for (const node of graph.nodes) {
-    if (node.type === 'legend' || isSequenceNode(node)) continue;
+    if (node.type === 'legend' || isSequenceNode(node) || isLayer(node)) continue;
     units.push({
       id: node.id,
       x: node.position.x,
@@ -100,6 +103,31 @@ export function arrange(
         const size = placeHolder(node.id, rect, x, y);
         Object.assign(node.data, size);
         return size;
+      },
+    });
+  }
+  // Layers of one stack keep their order from top to bottom.
+  const stacks = new Map<string | undefined, LayerNode[]>();
+  for (const node of graph.nodes.filter(isLayer).sort((a, b) => a.position.y - b.position.y)) {
+    const parent = parentOf.get(node.id);
+    stacks.set(parent, [...(stacks.get(parent) ?? []), node]);
+  }
+  for (const [parent, layers] of stacks) {
+    units.push({
+      id: layers[0]!.id,
+      x: Math.min(...layers.map((l) => l.position.x)),
+      parent,
+      place: (x, y) => {
+        let bottom = y;
+        let width = 0;
+        for (const layer of layers) {
+          layer.position = { x, y: bottom };
+          const size = placeHolder(layer.id, getNodeRect(layer), x, bottom);
+          Object.assign(layer.data, size);
+          bottom += size.height;
+          width = Math.max(width, size.width);
+        }
+        return { width, height: bottom - y };
       },
     });
   }

@@ -20,6 +20,8 @@ import { componentNodeSize, isComponentNode } from './component';
 import { deploymentNodeSize, isDeploymentNode } from './deployment';
 import { entityNodeSize, isErdNode } from './erd';
 import { c4NodeSize, isC4Node } from './c4';
+import { isLayer } from './layerStack';
+import { TREE_ITEM_SIZE, isTreeItem } from './tree';
 
 export interface Rect {
   x: number;
@@ -80,7 +82,11 @@ export function getNodeRect(node: GraphNode): Rect {
                       ? flowchartNodeSize(node)
                       : isDataFlowNode(node)
                         ? dataFlowNodeSize(node)
-                        : domainNodeSize(node.data);
+                        : isLayer(node)
+                          ? { width: node.data.width, height: node.data.height }
+                          : isTreeItem(node)
+                            ? TREE_ITEM_SIZE
+                            : domainNodeSize(node.data);
   return { x: node.position.x, y: node.position.y, width, height };
 }
 

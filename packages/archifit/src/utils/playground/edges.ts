@@ -148,7 +148,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     weight: 1,
   },
 
-  // ===== Backend (4) =====
+  // ===== Backend (6) =====
   // Same dashed open arrowhead as UML dependency
   'be-depends-on': {
     kind: 'be-depends-on',
@@ -183,6 +183,25 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     label: 'publishes to',
     stroke: 'var(--xyflow-creative)',
     dash: '6 4',
+    marker: 'arrow',
+    weight: 6,
+  },
+
+  // Event modeling: a command leads to an event, and read models are built from events.
+  'be-emits': {
+    kind: 'be-emits',
+    domain: 'backend',
+    label: 'emits',
+    stroke: 'var(--xyflow-creative)',
+    marker: 'open',
+    weight: 6,
+  },
+  'be-projects': {
+    kind: 'be-projects',
+    domain: 'backend',
+    label: 'projects',
+    stroke: 'var(--xyflow-primary)',
+    dash: '2 3',
     marker: 'arrow',
     weight: 6,
   },
@@ -373,6 +392,16 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
     weight: 6,
   },
 
+  // ===== Tree (1) =====
+  'tree-child': {
+    kind: 'tree-child',
+    domain: 'tree',
+    label: 'child',
+    stroke: 'var(--xyflow-muted)',
+    marker: 'none',
+    weight: 6,
+  },
+
   // ===== Data flow (1) =====
   'df-flow': {
     kind: 'df-flow',
@@ -482,7 +511,14 @@ export const EDGE_KINDS_BY_DOMAIN: Record<Domain, EdgeKind[]> = {
     'lg-interrupt',
     'lg-stream',
   ],
-  backend: ['be-depends-on', 'be-calls', 'be-implements', 'be-publishes-to'],
+  backend: [
+    'be-depends-on',
+    'be-calls',
+    'be-implements',
+    'be-publishes-to',
+    'be-emits',
+    'be-projects',
+  ],
   'infra-aws': ['infra-rest', 'infra-grpc', 'infra-async', 'infra-tcp'],
   'infra-gcp': ['infra-rest', 'infra-grpc', 'infra-async', 'infra-tcp'],
   'infra-azure': ['infra-rest', 'infra-grpc', 'infra-async', 'infra-tcp'],
@@ -507,6 +543,9 @@ export const EDGE_KINDS_BY_DOMAIN: Record<Domain, EdgeKind[]> = {
   'state-machine': ['sm-transition'],
   activity: ['act-flow'],
   flowchart: ['fc-flow'],
+  // Layers are not connected. These lines join the parts inside.
+  'layer-stack': ['be-calls', 'be-depends-on'],
+  tree: ['tree-child'],
   'data-flow': ['df-flow'],
   component: ['cmp-assembly', 'cmp-interface', 'uml-dependency'],
   deployment: ['dep-deploy', 'dep-communication', 'uml-dependency'],
@@ -527,6 +566,8 @@ export const DEFAULT_EDGE_KIND_BY_DOMAIN: Record<Domain, EdgeKind> = {
   'state-machine': 'sm-transition',
   activity: 'act-flow',
   flowchart: 'fc-flow',
+  'layer-stack': 'be-calls',
+  tree: 'tree-child',
   'data-flow': 'df-flow',
   component: 'cmp-interface',
   deployment: 'dep-communication',

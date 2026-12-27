@@ -11,6 +11,8 @@ import { sequenceCatalog } from './sequence';
 import { stateMachineCatalog } from './state-machine';
 import { activityCatalog } from './activity';
 import { flowchartCatalog } from './flowchart';
+import { layerStackCatalog } from './layer-stack';
+import { treeCatalog } from './tree';
 import { dataFlowCatalog } from './data-flow';
 import { componentCatalog } from './component';
 import { deploymentCatalog } from './deployment';
@@ -30,6 +32,8 @@ export const CATALOG: ReadonlyArray<CatalogItem> = Object.freeze([
   ...stateMachineCatalog,
   ...activityCatalog,
   ...flowchartCatalog,
+  ...layerStackCatalog,
+  ...treeCatalog,
   ...componentCatalog,
   ...deploymentCatalog,
   ...dataFlowCatalog,
@@ -78,7 +82,8 @@ export const DOMAIN_META: readonly DomainMeta[] = Object.freeze([
   {
     id: 'backend',
     label: 'Backend / Layered',
-    question: 'How do handlers, services, and stores depend on each other?',
+    question:
+      'How do handlers, services, and stores depend on each other, or which commands, events, and read models make up a feature?',
     tone: 'accent',
   },
   { id: 'infra-aws', label: 'Infra · AWS', question: INFRA_QUESTION, tone: 'creative' },
@@ -118,6 +123,18 @@ export const DOMAIN_META: readonly DomainMeta[] = Object.freeze([
     id: 'flowchart',
     label: 'Flowchart',
     question: 'What are the steps and yes/no decisions of one procedure?',
+    tone: 'muted',
+  },
+  {
+    id: 'layer-stack',
+    label: 'Layer Stack',
+    question: 'Which layers rest on each other, and what belongs to each one?',
+    tone: 'muted',
+  },
+  {
+    id: 'tree',
+    label: 'Tree',
+    question: 'How does one thing break down into parts, or who reports to whom?',
     tone: 'muted',
   },
   {
