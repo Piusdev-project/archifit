@@ -32,7 +32,7 @@ import { isFlowStepKind } from './flowchart';
 import { isDataFlowElementKind } from './dataFlow';
 import { isInterfaceKind, isNodeSide } from './component';
 import { isDeploymentNodeKind } from './deployment';
-import { isCardinality, parseColumns } from './erd';
+import { isCardinality, isOnDelete, parseColumns, parseIndexes } from './erd';
 import { isC4BoundaryKind, isC4ElementKind } from './c4';
 import { parseAssociationEnd, parseMembers } from './uml';
 
@@ -531,10 +531,15 @@ function parseNode(raw: unknown, index: number, nodeIds: Set<string>): GraphNode
     };
   }
   if (raw.type === 'erd-entity') {
+    const indexes = parseIndexes(data.indexes);
     return {
       ...base,
       type: 'erd-entity',
-      data: { ...nodeData, columns: parseColumns(data.columns) },
+      data: {
+        ...nodeData,
+        columns: parseColumns(data.columns),
+        ...(indexes.length > 0 ? { indexes } : {}),
+      },
     };
   }
   if (raw.type === 'c4-element') {
@@ -714,6 +719,7 @@ function parseEdge(
     ...(targetEnd ? { targetEnd } : {}),
     ...(isCardinality(d.sourceCardinality) ? { sourceCardinality: d.sourceCardinality } : {}),
     ...(isCardinality(d.targetCardinality) ? { targetCardinality: d.targetCardinality } : {}),
+    ...(EDGE_META[kind].cardinalityEnds && isOnDelete(d.onDelete) ? { onDelete: d.onDelete } : {}),
     ...(isNavigability(d.sourceNavigability) ? { sourceNavigability: d.sourceNavigability } : {}),
     ...(isNavigability(d.targetNavigability) ? { targetNavigability: d.targetNavigability } : {}),
     ...(isRoute(d.route) ? { route: d.route } : {}),

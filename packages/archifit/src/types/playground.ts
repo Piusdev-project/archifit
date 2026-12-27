@@ -335,9 +335,21 @@ export interface ErdColumn {
   type: string;
   pk: boolean;
   fk: boolean;
+  // Unset on drawings of the design only, which do not say how the table is built.
+  unique?: boolean;
+  notNull?: boolean;
 }
 
-export type EntityNodeData = NodeData & { columns: ErdColumn[] };
+// Columns are free text because an index can be on an expression, such as lower(email).
+export interface ErdIndex {
+  columns: string[];
+  unique?: boolean;
+}
+
+// What happens to the child row when its parent row is deleted
+export type OnDelete = 'cascade' | 'restrict' | 'set-null' | 'set-default' | 'no-action';
+
+export type EntityNodeData = NodeData & { columns: ErdColumn[]; indexes?: ErdIndex[] };
 
 // C4 element. Told apart by shape, border, and the [type] line, not color. Names match the catalog
 // shape.
@@ -447,6 +459,7 @@ export interface EdgeData {
   // entity.
   sourceCardinality?: Cardinality;
   targetCardinality?: Cardinality;
+  onDelete?: OnDelete;
   // Unset means nothing at the source and an open arrowhead at the target, as in lines saved before
   // the field existed.
   sourceNavigability?: Navigability;
