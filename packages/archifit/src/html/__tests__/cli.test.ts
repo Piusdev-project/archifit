@@ -51,6 +51,22 @@ describe('archifit command', () => {
     expect(html.match(/<g [^>]*class="react-flow__edge /g)).toHaveLength(SMALL.edges.length);
   });
 
+  it('shows the text of a flowchart decision and its branches', () => {
+    const { html } = draw('flowchart', {
+      nodes: [
+        { id: 'ask', part: 'flowchart:decision', label: 'Token valid?' },
+        { id: 'ok', part: 'flowchart:process', label: 'Load profile' },
+        { id: 'no', part: 'flowchart:terminator', label: 'Rejected' },
+      ],
+      edges: [
+        { from: 'ask', to: 'ok', label: 'Yes' },
+        { from: 'ask', to: 'no', label: 'No' },
+      ],
+    });
+    const body = html.slice(html.indexOf('<body'));
+    for (const text of ['Token valid?', 'Yes', 'No']) expect(body).toContain(`>${text}<`);
+  });
+
   it('does not treat text in the drawing as HTML', () => {
     const { html } = draw('escape', SMALL);
     expect(html).not.toContain('<img src=x');

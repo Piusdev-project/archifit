@@ -36,6 +36,7 @@ const BORDER: Record<string, number> = {
   'act-control': 0,
   'c4-element': 0,
   'cmp-interface': 0,
+  'fc-step': 0,
   'sm-pseudo': 0,
   'c4-boundary': 2,
 };

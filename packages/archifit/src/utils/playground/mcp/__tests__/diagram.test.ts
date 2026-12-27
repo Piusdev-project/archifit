@@ -1,5 +1,6 @@
 import { edgeLabelText } from '../../edges';
-import { boundsOf, rectsIntersect } from '../../geometry';
+import { boundsOf, getNodeRect, rectsIntersect } from '../../geometry';
+import { crossingCount } from '../../backEdges';
 import { reasonRect } from '../../layout';
 import { buildDrawing, editDiagram, listParts } from '../diagram';
 
@@ -75,6 +76,72 @@ describe('buildDrawing', () => {
     });
   });
 
+  it.each(['RIGHT', 'DOWN'] as const)(
+    'attaches lines to the corners of a flowchart decision in %s',
+    async (direction) => {
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: [
+            { id: 'in', part: 'flowchart:data' },
+            { id: 'ask', part: 'flowchart:decision', data: { reason: 'Why\nIt can fail.' } },
+            { id: 'again', part: 'flowchart:decision' },
+            { id: 'ok', part: 'flowchart:process' },
+            { id: 'stop', part: 'flowchart:terminator' },
+          ],
+          edges: [
+            { from: 'in', to: 'ask' },
+            { from: 'ask', to: 'ok', label: 'Yes' },
+            { from: 'ask', to: 'again', label: 'No' },
+            { from: 'again', to: 'in', label: 'Yes' },
+            { from: 'again', to: 'stop', label: 'No' },
+            { from: 'ok', to: 'stop' },
+          ],
+        },
+        direction
+      );
+      const out = direction === 'DOWN' ? 'bottom' : 'right';
+      const decisions = snapshot.nodes.filter((n) => n.data.catalogId === 'flowchart:decision');
+      expect(decisions).toHaveLength(2);
+      for (const node of decisions) {
+        const { x, y, width, height } = getNodeRect(node);
+        const corners = {
+          top: { x: x + width / 2, y },
+          right: { x: x + width, y: y + height / 2 },
+          bottom: { x: x + width / 2, y: y + height },
+          left: { x, y: y + height / 2 },
+        };
+        const leaving = snapshot.edges.filter((e) => e.source === node.id);
+        const ends = [
+          ...leaving.map((e) => [e.data.route!.points[0]!, e.sourceHandle] as const),
+          ...snapshot.edges
+            .filter((e) => e.target === node.id)
+            .map((e) => [e.data.route!.points.at(-1)!, e.targetHandle] as const),
+        ];
+        for (const [point, side] of ends) {
+          const corner = corners[side as keyof typeof corners];
+          expect(point.x).toBeCloseTo(corner.x);
+          expect(point.y).toBeCloseTo(corner.y);
+        }
+        const sides = leaving.map((e) => e.sourceHandle);
+        expect(new Set(sides).size).toBe(leaving.length);
+        expect(sides).toContain(out);
+      }
+      const reason = reasonRect(decisions[0]!)!;
+      const crossing = snapshot.edges.filter((e) =>
+        e.data
+          .route!.points.slice(1)
+          .some((p, i) =>
+            rectsIntersect(
+              boundsOf([p, e.data.route!.points[i]!].map((q) => ({ ...q, width: 0, height: 0 }))),
+              reason
+            )
+          )
+      );
+      expect(crossing.map((e) => e.data.label)).toEqual([]);
+      expect(crossingCount(snapshot.edges.map((e) => e.data.route!.points))).toBe(0);
+    }
+  );
+
   it('says where to write a field that would be dropped', async () => {
     const nodes = ['a', 'b'].map((id) => ({ id, part: 'erd:entity' }));
     const cardinality = { sourceCardinality: 'one', targetCardinality: 'many' };
@@ -118,6 +185,7 @@ describe('buildDrawing', () => {
     ['sm-transition', { label: 'submit', data: { guard: 'valid' } }, 'submit [valid]'],
     ['act-flow', { label: 'in stock' }, '[in stock]'],
     ['act-flow', { label: '[in stock]' }, '[in stock]'],
+    ['fc-flow', { label: 'Yes' }, 'Yes'],
     ['lg-data', { label: 'query' }, 'query'],
   ])('shows the label of a %s edge written as %j', async (kind, spec, shown) => {
     const { snapshot } = await buildDrawing(

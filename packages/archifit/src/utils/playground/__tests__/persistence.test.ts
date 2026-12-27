@@ -1,6 +1,7 @@
 import type { FragmentNodeData, GraphEdge, GraphNode } from '@/types/playground';
 
-import { DOMAIN_META } from '../catalog';
+import { buildNode } from '../buildNode';
+import { DOMAIN_META, listByDomain } from '../catalog';
 import { navigabilityEnds } from '../edges';
 import { exportSnapshot, parseSnapshot } from '../persistence';
 import { fragmentTag } from '../sequence';
@@ -56,6 +57,23 @@ describe('persistence: exportSnapshot + parseSnapshot round trip', () => {
     // Structural equality: key order is not compared.
     expect(parsed.nodes).toEqual(nodes);
     expect(parsed.edges).toEqual(edges);
+  });
+
+  it('keeps the shape of every flowchart part and rejects an unknown one', () => {
+    const nodes = listByDomain('flowchart').map((item) =>
+      buildNode(
+        item,
+        item.id,
+        { x: 0, y: 0 },
+        { catalogId: item.id, domain: item.domain, label: item.label, tags: [] },
+        [],
+        []
+      )
+    );
+    const snap = JSON.parse(JSON.stringify(exportSnapshot(nodes, [])));
+    expect(parseSnapshot(snap).nodes).toEqual(nodes);
+    snap.nodes[0].data.step = 'cloud';
+    expect(() => parseSnapshot(snap)).toThrow(/data\.step/);
   });
 
   const llmNode = (data: object) => ({

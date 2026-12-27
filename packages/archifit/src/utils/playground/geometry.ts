@@ -14,6 +14,7 @@ import {
 import { isSequenceNode, sequenceNodeSize } from './sequence';
 import { isStateMachineNode, stateMachineNodeSize } from './stateMachine';
 import { activityNodeSize, isActivityNode } from './activity';
+import { flowchartNodeSize, isFlowchartNode } from './flowchart';
 import { componentNodeSize, isComponentNode } from './component';
 import { deploymentNodeSize, isDeploymentNode } from './deployment';
 import { entityNodeSize, isErdNode } from './erd';
@@ -74,7 +75,9 @@ export function getNodeRect(node: GraphNode): Rect {
                   ? entityNodeSize(node)
                   : isC4Node(node)
                     ? c4NodeSize(node)
-                    : domainNodeSize(node.data);
+                    : isFlowchartNode(node)
+                      ? flowchartNodeSize(node)
+                      : domainNodeSize(node.data);
   return { x: node.position.x, y: node.position.y, width, height };
 }
 
