@@ -10,7 +10,7 @@ import type {
 } from '@/types/playground';
 
 import { barSize } from './activity';
-import { arcBackEdges, crossingCount } from './backEdges';
+import { arcBackEdges, crossingCount, labelRect } from './backEdges';
 import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP, textEm } from './edgePath';
 import { c4TypeLine } from './c4';
@@ -142,6 +142,21 @@ function nameWidth(node: GraphNode): number {
     default:
       return width;
   }
+}
+
+const frameNameWidth = (label: string) => FRAME_SWATCH + 12 * textEm(label);
+
+// Where the name of a frame starts, from the left edge: the first place above the border that is
+// free, or the edge itself if there is none.
+function frameNameX(frame: Rect, label: string, taken: ReadonlyArray<Rect>): number {
+  const width = Math.min(frame.width, frameNameWidth(label));
+  const row = { ...frame, y: frame.y - FRAME_TITLE, height: FRAME_TITLE };
+  let x = frame.x;
+  for (const r of taken.filter((t) => rectsIntersect(t, row)).sort((a, b) => a.x - b.x)) {
+    if (r.x >= x + width + FRAME_NAME_GAP) break;
+    x = Math.max(x, r.x + r.width + FRAME_NAME_GAP);
+  }
+  return x + width <= frame.x + frame.width ? x - frame.x : 0;
 }
 
 type Direction = LayoutOptions['direction'];
@@ -291,7 +306,7 @@ export interface NodePatch {
 export interface LayoutResult {
   positions: Record<string, { x: number; y: number }>;
   nodeData: Record<string, NodePatch>;
-  frames: Record<string, Rect>;
+  frames: Record<string, Rect & { titleX?: number }>;
   // Edge end sides picked again from the laid out positions.
   handles: Record<string, { sourceHandle: NodeSide; targetHandle: NodeSide }>;
   // Edge routes. Even when skipping layers or going back, they avoid nodes, reasons, and labels.
@@ -321,6 +336,8 @@ export function applyLayoutResult(
     frame.position = { x: rect.x, y: rect.y };
     frame.width = rect.width;
     frame.height = rect.height;
+    if (rect.titleX) frame.titleX = rect.titleX;
+    else delete frame.titleX;
   }
 }
 
@@ -351,6 +368,8 @@ const CONTAINER_PADDING = `[top=${HEAD},left=${PAD},bottom=${PAD},right=${PAD}]`
 const FRAME_TITLE = 28;
 // Color swatch and gap before the title
 const FRAME_SWATCH = 20;
+// Clear space between a frame name and a line beside it
+const FRAME_NAME_GAP = 8;
 const NODE_SPACING = 60;
 // Room for an arrowhead between a label and the part below it, and between a label and a line
 const ARROW_ROOM = 16;
@@ -1626,7 +1645,7 @@ async function layoutOnce(
         ...frameRects.map((r, i) => ({
           ...r,
           y: r.y - FRAME_TITLE,
-          width: Math.min(r.width, FRAME_SWATCH + 12 * textEm(frames[i].label)),
+          width: Math.min(r.width, frameNameWidth(frames[i].label)),
           height: FRAME_TITLE,
         })),
         ...holderNodes.map((n) => ({
@@ -1637,6 +1656,23 @@ async function layoutOnce(
       holders: [...frameRects, ...holderRects],
     }
   );
+
+  const spots = (points: Point[]) => points.map((p) => ({ ...p, width: 0, height: 0 }));
+  const taken = [
+    ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
+    ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
+    ...edges.flatMap((e) => {
+      const route = result.routes[e.id];
+      if (!route) return [];
+      const label = labelRect(route, edgeLabelText(e.data) ?? '');
+      const parts = route.points.slice(1).map((p, i) => boundsOf(spots([route.points[i], p])));
+      return label ? [...parts, label] : parts;
+    }),
+  ];
+  for (const f of frames) {
+    const rect = result.frames[f.id];
+    if (rect) rect.titleX = frameNameX(rect, f.label, taken);
+  }
 
   const size = boundsOf([
     ...movedNodes.map(getNodeRect),

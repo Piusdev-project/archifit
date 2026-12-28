@@ -4,6 +4,7 @@ import { EDGE_META, edgeLabelText } from '../../edges';
 import { boundsOf, getFrameRect, getNodeRect, rectContains, rectsIntersect } from '../../geometry';
 import { crossingCount, labelRect } from '../../backEdges';
 import { reasonRect } from '../../layout';
+import { parseSnapshot } from '../../persistence';
 import { buildDrawing, editDiagram, listParts } from '../diagram';
 
 describe('buildDrawing', () => {
@@ -28,6 +29,42 @@ describe('buildDrawing', () => {
     expect(direct.position.y).toBeGreaterThan(top.position.y);
     expect(direct.data.width).toBeGreaterThan(top.data.width!);
     expect(await draw({ data: place })).toEqual(direct);
+  });
+
+  describe('the name of a frame', () => {
+    const draw = async (label: string, others: string[] = []) => {
+      const { snapshot } = await buildDrawing(
+        {
+          frames: [{ id: 'review', label }],
+          nodes: [
+            { id: 'in', part: 'flowchart:process' },
+            { id: 'ask', part: 'flowchart:decision', parent: 'review' },
+            ...others.map((id) => ({ id, part: 'flowchart:process', parent: 'review' })),
+          ],
+          edges: [{ from: 'in', to: 'ask' }],
+        },
+        'DOWN'
+      );
+      const frame = snapshot.frames![0]!;
+      const line = snapshot.edges[0]!.data.route!.points[0]!.x - frame.position.x;
+      return { snapshot, frame, line };
+    };
+
+    it('stays at the left when no line passes there', async () => {
+      expect((await draw('Review')).frame.titleX).toBeUndefined();
+    });
+
+    it('moves past a line, and keeps its place when saved', async () => {
+      const { snapshot, frame, line } = await draw('Reviewed by staff', ['check', 'answer']);
+      // Without this the line would not pass through the name.
+      expect(line).toBeLessThan(12 * frame.label.length);
+      expect(frame.titleX).toBeGreaterThan(line);
+      expect(parseSnapshot(snapshot).frames![0]!.titleX).toBe(frame.titleX);
+    });
+
+    it('stays at the left when it fits nowhere else', async () => {
+      expect((await draw('Reviewed by staff')).frame.titleX).toBeUndefined();
+    });
   });
 
   describe('a backward edge', () => {
