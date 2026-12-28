@@ -75,11 +75,11 @@ codex plugin add archifit@piusdev
 ## 생성기 직접 실행
 
 ```
-node skills/archifit/scripts/archifit.mjs parts
-node skills/archifit/scripts/archifit.mjs draw input.json -o diagram.html --lang ko
+node plugins/archifit/skills/archifit/scripts/archifit.mjs parts
+node plugins/archifit/skills/archifit/scripts/archifit.mjs draw input.json -o diagram.html --lang ko
 ```
 
-입력 형식은 [SKILL.md](skills/archifit/SKILL.md)에 있습니다.
+입력 형식은 [SKILL.md](plugins/archifit/skills/archifit/SKILL.md)에 있습니다.
 
 ## 개발
 
@@ -90,13 +90,13 @@ pnpm build
 pnpm test
 ```
 
-`pnpm build`는 `skills/archifit/scripts/archifit.mjs`를 다시 만듭니다. 바뀐 파일을 함께 커밋하세요.
+`pnpm build`는 `plugins/archifit/skills/archifit/scripts/archifit.mjs`를 다시 만듭니다. 바뀐 파일을 함께 커밋하세요.
 
 npm 패키지에는 import 용 진입점도 있습니다. archifit.io 가 쓰는 것이라 버전이 오르면 바뀔 수 있습니다.
 
 ## 참고한 프로젝트
 
-그림을 읽는 방식은 [archify](https://github.com/tt-a1i/archify)와 [diagram-design](https://github.com/cathrynlavery/diagram-design)을 참고했습니다. [React Flow](https://reactflow.dev), [ELK](https://github.com/kieler/elkjs), [Lucide](https://lucide.dev)로 만들었습니다. 라이선스는 [THIRD_PARTY_NOTICES.md](skills/archifit/scripts/THIRD_PARTY_NOTICES.md)에 있습니다.
+그림을 읽는 방식은 [archify](https://github.com/tt-a1i/archify)와 [diagram-design](https://github.com/cathrynlavery/diagram-design)을 참고했습니다. [React Flow](https://reactflow.dev), [ELK](https://github.com/kieler/elkjs), [Lucide](https://lucide.dev)로 만들었습니다. 라이선스는 [THIRD_PARTY_NOTICES.md](plugins/archifit/skills/archifit/scripts/THIRD_PARTY_NOTICES.md)에 있습니다.
 
 ## 라이선스
 

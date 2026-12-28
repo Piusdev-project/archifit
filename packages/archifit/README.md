@@ -8,7 +8,7 @@ npx archifit parts erd
 npx archifit draw input.json -o diagram.html
 ```
 
-You need Node.js 20.12 or later. [SKILL.md](https://github.com/Piusdev-project/archifit/blob/main/skills/archifit/SKILL.md) describes the input format.
+You need Node.js 20.12 or later. [SKILL.md](https://github.com/Piusdev-project/archifit/blob/main/plugins/archifit/skills/archifit/SKILL.md) describes the input format.
 
 To have Claude Code or Codex draw for you, [install the plugin](https://github.com/Piusdev-project/archifit#install) instead.
 

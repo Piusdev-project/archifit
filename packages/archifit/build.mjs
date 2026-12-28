@@ -8,7 +8,9 @@ import { dirname, join, resolve } from 'node:path';
 import { build } from 'esbuild';
 
 process.chdir(import.meta.dirname);
-const OUT = resolve(process.argv[2] ?? '../../skills/archifit/scripts/archifit.mjs');
+const OUT = resolve(
+  process.argv[2] ?? '../../plugins/archifit/skills/archifit/scripts/archifit.mjs'
+);
 const require = createRequire(import.meta.url);
 
 execFileSync(
@@ -68,7 +70,8 @@ const roots = new Set(
 );
 roots.add(dirname(require.resolve('tailwindcss/package.json')));
 writeNotices([...roots]);
-if (process.argv[2] === undefined) await writeSkillGuide('../../skills/archifit/SKILL.md');
+if (process.argv[2] === undefined)
+  await writeSkillGuide('../../plugins/archifit/skills/archifit/SKILL.md');
 
 // Rewrites the marked regions of SKILL.md from the same data that listParts returns.
 async function writeSkillGuide(file) {

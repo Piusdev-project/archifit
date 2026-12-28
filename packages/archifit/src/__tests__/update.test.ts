@@ -61,13 +61,14 @@ describe('update check', () => {
   });
 });
 
-// The check compares the version built into the generator with the one in plugin.json.
-it('gives the package and both plugins the same version', () => {
+// Installed copies compare their own version with the one in the root plugin.json.
+it('gives the package, both plugins, and the update check the same version', () => {
   const root = resolve(import.meta.dirname, '../../../..');
-  const [npm, claude, codex] = [
+  const [npm, claude, codex, updateCheck] = [
     'packages/archifit/package.json',
+    'plugins/archifit/.claude-plugin/plugin.json',
+    'plugins/archifit/.codex-plugin/plugin.json',
     '.claude-plugin/plugin.json',
-    '.codex-plugin/plugin.json',
   ].map((file) => JSON.parse(readFileSync(join(root, file), 'utf8')).version);
-  expect([claude, codex]).toEqual([npm, npm]);
+  expect([claude, codex, updateCheck]).toEqual([npm, npm, npm]);
 });

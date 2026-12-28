@@ -10,7 +10,10 @@ import { version } from '../../../package.json';
 import { VISIBLE_DOMAINS, listByDomain } from '@/utils/playground/catalog';
 import { decodeDiagram } from '@/utils/playground/shareLink';
 
-const CLI = resolve(import.meta.dirname, '../../../../../skills/archifit/scripts/archifit.mjs');
+const CLI = resolve(
+  import.meta.dirname,
+  '../../../../../plugins/archifit/skills/archifit/scripts/archifit.mjs'
+);
 const dir = mkdtempSync(join(tmpdir(), 'archifit-'));
 const OFFLINE = { ARCHIFIT_NO_UPDATE_CHECK: '1' };
 
