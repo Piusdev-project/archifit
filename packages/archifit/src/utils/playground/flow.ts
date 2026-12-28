@@ -25,7 +25,7 @@ export interface Toned {
 }
 
 // Repaints a node of any shape: cards read their tone, and all shapes draw with these variables.
-export const pickedStyle = ({ color }: NodeData) =>
+export const pickedStyle = ({ color }: Pick<NodeData, 'color'>) =>
   color && {
     '--field-class': toneStroke(color),
     '--rule': toneStroke(color),
@@ -65,6 +65,10 @@ export function toFlowNodes(
     zIndex: HOLDER_Z,
   }));
 
+  // A card shows the color of its frame by itself and keeps its border.
+  const colorOf = (n: GraphNode) =>
+    n.data.color ?? ((n.type ?? 'domain') === 'domain' ? undefined : tones?.nodes.get(n.id));
+
   const graphNodes: RFNode<NodeData>[] = nodes.map((n) => ({
     id: n.id,
     position: n.position,
@@ -72,7 +76,7 @@ export function toFlowNodes(
     type: n.type ?? 'domain',
     selected: selectedSet.has(n.id),
     style: {
-      ...pickedStyle(n.data),
+      ...pickedStyle({ color: colorOf(n) }),
       // Clicks pass through Lifeline dashes and the inside of Fragments and holders.
       ...((n.type === 'seq-lifeline' || n.type === 'seq-fragment' || isContainerNode(n)) && {
         pointerEvents: 'none' as const,

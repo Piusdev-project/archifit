@@ -176,6 +176,27 @@ describe('archifit command', () => {
     for (const english of ['>writes<', '>Data<']) expect(legend).not.toContain(english);
   });
 
+  it('paints deployment parts and their lines in the color of the frame', () => {
+    const { html } = draw('deployment-tones', {
+      frames: [
+        { id: 'app', label: 'App', color: 'blue' },
+        { id: 'data', label: 'Data', color: 'green' },
+      ],
+      nodes: [
+        { id: 'api', part: 'deployment:artifact', label: 'api', parent: 'app' },
+        { id: 'db', part: 'deployment:node', label: 'orders', parent: 'data' },
+      ],
+      edges: [{ from: 'api', to: 'db' }],
+    });
+    const styleOf = (label: string) =>
+      html.match(new RegExp(`style="([^"]*)" data-id="[^"]*"[^>]*aria-label="${label}"`))![1];
+    expect(styleOf('api')).toContain('--field-class:var(--frame-blue)');
+    expect(styleOf('orders')).toContain('--field-class:var(--frame-green)');
+    expect(html.match(/<path[^>]*react-flow__edge-path[^>]*>/)![0]).toContain('var(--frame-green)');
+    // The side faces of a deployment node are painted outside the node.
+    expect(html.match(/<svg[^>]*stroke-rule[^>]*>/)![0]).toContain('var(--frame-green)');
+  });
+
   it('draws a picked color on any shape, keeps it in the link, and rejects an unknown one', async () => {
     const input = (color: string) => ({
       nodes: [

@@ -25,7 +25,7 @@ interface Props {
 
 const HEADING = 'mt-4 text-[13px] font-semibold text-muted-foreground';
 
-// Shapes other than cards have a color on the canvas only when the user picked one.
+// Shapes other than cards have a color on the canvas only when frameTones gives them one.
 const styleOf = (node: GraphNode, tone: FrameColor | undefined) =>
   tone || (node.type ?? 'domain') === 'domain' ? partStyle(node.data.domain, tone) : undefined;
 
