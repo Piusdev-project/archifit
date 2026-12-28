@@ -9,15 +9,7 @@
 // MarkerType does match ArrowClosed color to the stroke, but custom markers are used throughout
 // to force the fill through CSS variables too).
 
-import {
-  BaseEdge,
-  EdgeLabelRenderer,
-  Position,
-  useStore,
-  type Edge,
-  type EdgeProps,
-  type ReactFlowState,
-} from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, Position, useStore, type EdgeProps } from '@xyflow/react';
 import type { CSSProperties } from 'react';
 
 import { cn } from '@/lib/utils';
@@ -27,8 +19,8 @@ import {
   navigabilityEnds,
   type EdgeMeta,
 } from '@/utils/playground/edges';
-import { edgePath, routePoints, SELF_LOOP, toBorder } from '@/utils/playground/edgePath';
-import { EDGE_LABEL_Z, type Toned } from '@/utils/playground/flow';
+import { SELF_LOOP } from '@/utils/playground/edgePath';
+import { EDGE_LABEL_Z } from '@/utils/playground/flow';
 import { toneStroke } from '@/utils/playground/frameTones';
 import { ACTIVATION_WIDTH, LIFELINE_WIDTH, rowOffset } from '@/utils/playground/sequence';
 import type {
@@ -40,17 +32,12 @@ import type {
 } from '@/types/playground';
 
 import { CardinalityGlyph } from './CardinalityGlyph';
-
-// React Flow Edge type alias: a 'semantic' edge carries EdgeData as data.
-type SemanticEdgeType = Edge<EdgeData & Toned, 'semantic'>;
+import { positionOf, useEdgeShape, type SemanticEdgeType } from './useEdgeShape';
 
 // Default fallback, a safety net when data.kind is empty.
 const DEFAULT_KIND: EdgeKind = 'lg-data';
 
 const SELF_DROP = 16;
-
-const positionOf = (s: ReactFlowState, id: string) =>
-  s.nodeLookup.get(id)?.internals.userNode.position;
 
 const HALO_STYLE: CSSProperties = {
   stroke: 'var(--ring)',
@@ -340,25 +327,11 @@ function SequenceMessage({
   );
 }
 
-export function SemanticEdge({
-  id,
-  source,
-  target,
-  sourceX: rawSourceX,
-  sourceY: rawSourceY,
-  targetX: rawTargetX,
-  targetY: rawTargetY,
-  sourcePosition,
-  targetPosition,
-  data,
-  selected,
-}: EdgeProps<SemanticEdgeType>) {
+export function SemanticEdge(props: EdgeProps<SemanticEdgeType>) {
+  const { id, source, target, sourcePosition, targetPosition, data, selected } = props;
+  const shape = useEdgeShape(props);
   // Fallback when kind is missing (runtime safety net).
   const kind: EdgeKind = data?.kind ?? DEFAULT_KIND;
-  // The auto layout route is used only after checking both end nodes moved together since then.
-  const route = data?.route;
-  const sourceAt = useStore((s) => (route ? positionOf(s, source) : undefined));
-  const targetAt = useStore((s) => (route ? positionOf(s, target) : undefined));
   const meta = data?.tone ? { ...EDGE_META[kind], stroke: toneStroke(data.tone) } : EDGE_META[kind];
   if (meta.sequence && data) {
     return (
@@ -372,22 +345,6 @@ export function SemanticEdge({
       />
     );
   }
-
-  const [sourceX, sourceY] = toBorder(rawSourceX, rawSourceY, sourcePosition);
-  const [targetX, targetY] = toBorder(rawTargetX, rawTargetY, targetPosition);
-
-  // Drawn with right angles. Only a cycle/back-edge sharing the same side goes around outside.
-  const isSelf = source === target;
-  const shape = edgePath({
-    self: isSelf,
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-    route: routePoints(route, sourceAt, targetAt),
-  });
 
   const labelText = data ? edgeLabelText(data) : undefined;
 

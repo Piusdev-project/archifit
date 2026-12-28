@@ -5,6 +5,7 @@
 import { localePath, type Locale, type Localized } from '@/i18n/localized';
 import type { FrameNode, GraphEdge, GraphNode, PlaygroundSnapshot } from '@/types/playground';
 
+import { routePoints } from './edgePath';
 import { boundsOf, getFrameRect, getNodeRect, type Rect } from './geometry';
 import { reasonRect } from './layout';
 import { parseSnapshot } from './persistence';
@@ -184,10 +185,28 @@ export async function decodeDiagram(hash: string): Promise<Diagram> {
   }
 }
 
-// Bounds of the diagram, including reason text
-export function diagramBounds({ nodes, frames }: Pick<Diagram, 'nodes' | 'frames'>): Rect {
+// Room around an edge. A little more than half the label height.
+const EDGE_ROOM = 16;
+
+// Bounds of the diagram, including reason text and, when given, edges that go around outside the nodes.
+export function diagramBounds({
+  nodes,
+  frames,
+  edges = [],
+}: Pick<Diagram, 'nodes' | 'frames'> & Partial<Diagram>): Rect {
+  const at = new Map(nodes.map((n) => [n.id, n.position]));
+  const corners = edges.flatMap(({ source, target, data: { route } }) => {
+    const drawn = routePoints(route, at.get(source), at.get(target));
+    return drawn ? [...drawn.points, ...(drawn.label ? [drawn.label] : [])] : [];
+  });
   return boundsOf([
     ...nodes.flatMap((n) => [getNodeRect(n), reasonRect(n) ?? []].flat()),
     ...frames.map(getFrameRect),
+    ...corners.map(({ x, y }) => ({
+      x: x - EDGE_ROOM,
+      y: y - EDGE_ROOM,
+      width: EDGE_ROOM * 2,
+      height: EDGE_ROOM * 2,
+    })),
   ]);
 }

@@ -1,6 +1,6 @@
 {
   "name": "archifit",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
   "license": "MIT",
   "homepage": "https://archifit.io",
@@ -27,6 +27,10 @@
     "./activity": {
       "types": "./lib/utils/playground/activity.d.ts",
       "default": "./lib/utils/playground/activity.js"
+    },
+    "./bends": {
+      "types": "./lib/utils/playground/bends.d.ts",
+      "default": "./lib/utils/playground/bends.js"
     },
     "./buildNode": {
       "types": "./lib/utils/playground/buildNode.d.ts",
@@ -139,6 +143,14 @@
     "./react/partLook": {
       "types": "./lib/components/playground/nodes/partLook.d.ts",
       "default": "./lib/components/playground/nodes/partLook.js"
+    },
+    "./react/useEdgeShape": {
+      "types": "./lib/components/playground/edges/useEdgeShape.d.ts",
+      "default": "./lib/components/playground/edges/useEdgeShape.js"
+    },
+    "./react/SemanticEdge": {
+      "types": "./lib/components/playground/edges/SemanticEdge.d.ts",
+      "default": "./lib/components/playground/edges/SemanticEdge.js"
     },
     "./selection": {
       "types": "./lib/utils/playground/selection.d.ts",
