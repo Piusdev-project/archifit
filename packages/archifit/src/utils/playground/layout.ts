@@ -21,6 +21,7 @@ import {
   boundsOf,
   getFrameRect,
   getNodeRect,
+  inflate,
   isContainerNode,
   rectContains,
   rectsIntersect,
@@ -400,6 +401,15 @@ interface ElkNode {
   layoutOptions?: Record<string, string>;
 }
 
+// Takes the place of a label on a line without one. ELK skips a label with empty text.
+const SPACER: ElkLabel = {
+  id: 'spacer',
+  text: ' ',
+  width: 0,
+  height: 0,
+  layoutOptions: { 'elk.edgeLabels.placement': 'CENTER' },
+};
+
 type Point = { x: number; y: number };
 
 interface ElkEdge {
@@ -433,16 +443,18 @@ function layoutRect(n: GraphNode, direction: Direction): Rect {
   return n.type === 'act-bar' ? { ...rect, ...barSize(orientationFor(direction)) } : rect;
 }
 
-function reasonLabels(part: Part, side: ReasonSide): ElkLabel[] | undefined {
+// With `overhang`, reason text wider than its node takes that width from the gap beside the node.
+function reasonLabels(part: Part, side: ReasonSide, overhang = false): ElkLabel[] | undefined {
   if (!part.reason) return undefined;
   const f = reasonFootprint(part.rect, part.reason, side);
+  const width = f.x + f.width;
   return [
     {
       // With empty text, ELK treats the label as absent and reserves no space.
       id: `${part.id}:reason`,
       text: part.reason,
       // ELK aligns a bottom label to the node's left edge, so add the leader offset to the width.
-      width: side === 'bottom' ? f.x + f.width : f.width,
+      width: side === 'right' ? f.width : overhang ? Math.min(width, part.rect.width) : width,
       height: f.height,
       layoutOptions: { 'elk.nodeLabels.placement': LABEL_PLACEMENT[side] },
     },
@@ -462,6 +474,8 @@ interface Fit {
   wrap?: 'SINGLE_EDGE' | 'MULTI_EDGE';
   // Closer layers and thinner frame padding
   dense?: boolean;
+  // Some line has a label that takes a layer of its own
+  labeled?: boolean;
 }
 
 // Centers a parent over its children and keeps the order of siblings.
@@ -473,8 +487,9 @@ const TREE_OPTIONS = {
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
 };
 
-// Every label takes a layer gap on both sides, and nested frames add up their padding.
-const LAYER_SPACING = { normal: 100, dense: 40 };
+// Every label takes a layer gap on both sides, so labels need the closer gap. Nested frames add up
+// their padding.
+const LAYER_SPACING = { normal: 100, close: 40 };
 // The name of an inner frame sits above its border, and a line down the first part passes to the
 // right of it, so the top and left keep more room.
 const FRAME_PADDING = {
@@ -482,11 +497,15 @@ const FRAME_PADDING = {
   dense: `[top=${FRAME_TITLE + 4},left=40,bottom=24,right=24]`,
 };
 
-function layeredOptions(direction: Direction, { wrap, dense }: Fit): Record<string, string> {
+function layeredOptions(
+  direction: Direction,
+  { wrap, dense, labeled }: Fit
+): Record<string, string> {
+  const spacing = LAYER_SPACING[dense || labeled ? 'close' : 'normal'];
   return {
     'elk.algorithm': 'layered',
     'elk.direction': direction,
-    'elk.layered.spacing.nodeNodeBetweenLayers': String(LAYER_SPACING[dense ? 'dense' : 'normal']),
+    'elk.layered.spacing.nodeNodeBetweenLayers': String(spacing),
     'elk.spacing.nodeNode': String(NODE_SPACING),
     'elk.spacing.labelNode': '0',
     // Room for an arrowhead between a part and a line that passes above or below it.
@@ -1044,7 +1063,7 @@ function routeOf(
   const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map((p) =>
     shift(p, origin)
   );
-  const label = edge.labels?.[0];
+  const label = edge.labels?.find((l) => l.id !== SPACER.id);
   return { points, ...(label && { label: labelSpot(shift(sized(label), origin), points) }) };
 }
 
@@ -1234,7 +1253,9 @@ async function layoutOnce(
   frames: ReadonlyArray<FrameNode>,
   options: LayoutOptions,
   fit: Fit,
-  first: 'after' | 'before' = 'after'
+  first: 'after' | 'before' = 'after',
+  // Nodes whose reason text would run into something unless the layout makes room for its full width
+  roomy: ReadonlySet<string> = new Set()
 ): Promise<Laid> {
   // The legend explains from outside the graph, so it stays where the user put it.
   nodes = nodes.filter((n) => n.type !== 'legend');
@@ -1266,10 +1287,6 @@ async function layoutOnce(
   };
   const directionIn = (id: string): Direction => (rowsAround(id).length > 0 ? 'DOWN' : direction);
   const isTree = nodes.some(isTreeItem);
-  const layered = {
-    ...layeredOptions(direction, { ...fit, wrap: isTree ? undefined : fit.wrap }),
-    ...(isTree && TREE_OPTIONS),
-  };
 
   // Passes each edge's EDGE_META.weight as ELK priority. Sequence and pool edges also use node ids.
   // Labels are passed as center labels so they get room between layers. An answer sits right where it
@@ -1277,6 +1294,12 @@ async function layoutOnce(
   // ELK turns the lighter line of a cycle around, so a line out of a data source weighs double.
   const dataSources = new Set(nodes.filter(isDataSource).map((n) => n.id));
   const decisions = new Set(nodes.filter(isDiamond).map((n) => n.id));
+  const takesLayer = (e: GraphEdge) =>
+    !!edgeLabelText(e.data) &&
+    !decisions.has(e.source) &&
+    !isSelfLoop(e) &&
+    !EDGE_META[e.data.kind].sequence;
+  fit = { ...fit, labeled: !isTree && edges.some(takesLayer) };
   const toElkEdge = (edge: GraphEdge, source: string, target: string): ElkEdge => {
     const text = edgeLabelText(edge.data);
     return {
@@ -1301,6 +1324,11 @@ async function layoutOnce(
         ),
       },
     };
+  };
+
+  const layered = {
+    ...layeredOptions(direction, { ...fit, wrap: isTree ? undefined : fit.wrap }),
+    ...(isTree && TREE_OPTIONS),
   };
   const inRows = (n: GraphNode) => rowsAround(boxOf.get(n.id) ?? n.id).length > 0;
   const exits = new Map([
@@ -1345,6 +1373,10 @@ async function layoutOnce(
       portAt(source, exits.get(edge.id) ?? out),
       portAt(target, into)
     );
+    // Without a label a line has one closer gap instead of two, which leaves it too short.
+    if (level === 'root' && fit.labeled && !fit.dense && !takesLayer(edge)) {
+      elkEdge.labels = [...(elkEdge.labels ?? []), { ...SPACER }];
+    }
     elkEdges.set(level, [...(elkEdges.get(level) ?? []), elkEdge]);
   }
 
@@ -1420,7 +1452,7 @@ async function layoutOnce(
           width: box.rect.width,
           height: box.rect.height,
           labels: [
-            ...(reasonLabels(box, SIDES[directionIn(box.id)].reason) ?? []),
+            ...(reasonLabels(box, SIDES[directionIn(box.id)].reason, !roomy.has(box.id)) ?? []),
             ...loopLabels(box.id),
           ],
           ...(portsOf.has(box.id) && {
@@ -1658,16 +1690,42 @@ async function layoutOnce(
   );
 
   const spots = (points: Point[]) => points.map((p) => ({ ...p, width: 0, height: 0 }));
+  const drawn = edges.flatMap((e) => {
+    const route = result.routes[e.id];
+    if (!route) return [];
+    const label = labelRect(route, edgeLabelText(e.data) ?? '');
+    const parts = route.points.slice(1).map((p, i) => boundsOf(spots([route.points[i], p])));
+    return label ? [...parts, label] : parts;
+  });
+
+  const nodeBoxes = new Set(boxes.filter((b) => b.kind === 'node').map((b) => b.id));
+  const crowded = movedNodes.filter((n) => {
+    const below = nodeBoxes.has(n.id) && n.data.reasonSide === 'bottom';
+    const reason = below && !roomy.has(n.id) ? reasonRect(n) : null;
+    if (!reason) return false;
+    const node = getNodeRect(n);
+    const room = inflate(reason, LABEL_GAP * 2);
+    const others = movedNodes.filter((o) => o.id !== n.id);
+    return (
+      [
+        ...others.filter((o) => !isContainerNode(o)).map(getNodeRect),
+        ...others.flatMap((o) => reasonRect(o) ?? []),
+        ...drawn,
+      ].some((r) => rectsIntersect(room, r)) ||
+      [...frameRects, ...holderRects].some((h) =>
+        rectContains(h, node) ? !rectContains(h, room) : rectsIntersect(room, h)
+      )
+    );
+  });
+  if (crowded.length > 0) {
+    const ids = [...roomy, ...crowded.map((n) => n.id)];
+    return layoutOnce(nodes, edges, frames, options, fit, first, new Set(ids));
+  }
+
   const taken = [
     ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
     ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
-    ...edges.flatMap((e) => {
-      const route = result.routes[e.id];
-      if (!route) return [];
-      const label = labelRect(route, edgeLabelText(e.data) ?? '');
-      const parts = route.points.slice(1).map((p, i) => boundsOf(spots([route.points[i], p])));
-      return label ? [...parts, label] : parts;
-    }),
+    ...drawn,
   ];
   for (const f of frames) {
     const rect = result.frames[f.id];
