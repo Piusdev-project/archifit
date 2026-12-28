@@ -61,6 +61,8 @@ Ask in your own words:
 - "Draw a sequence diagram of the login flow"
 - "Draw an ERD of this schema"
 
+The files go to the folder where your project already keeps diagrams, or to `diagrams/`. To keep them somewhere else, say so when you ask, or write the folder in `CLAUDE.md` or `AGENTS.md`.
+
 ArchiFit draws agent and LangGraph flows, layered backends, AWS, GCP, Azure, Cloudflare, and Oracle Cloud infrastructure, UML (class, sequence, state machine, activity, component, deployment), flowcharts, layer stacks, trees and org charts, event models, data flow diagrams, ERDs and database schemas, and C4.
 
 ## Privacy
