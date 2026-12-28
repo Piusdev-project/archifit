@@ -1,5 +1,4 @@
-import { nameIn } from '@/i18n/localized';
-import { useLocale } from '@/i18n/useT';
+import { DEFAULT_LOCALE, nameIn, type Locale } from '@/i18n/localized';
 import { cn } from '@/lib/utils';
 import type { EdgeKind } from '@/types/playground';
 import { EDGE_META } from '@/utils/playground/edges';
@@ -60,24 +59,24 @@ export function EdgeLineSample({
 
 // List of line samples and names. Shared by the guide figure legend and the canvas legend part.
 // If interactive, hover or focus on an item highlights its type (Highlight reads data-legend-edge).
+// The language is a prop, since a server component cannot read it from context.
 export function EdgeLegendList({
   kinds,
   interactive = false,
-  toned,
+  locale = DEFAULT_LOCALE,
   className,
 }: {
   kinds: readonly EdgeKind[];
   interactive?: boolean;
-  toned?: boolean;
+  locale?: Locale;
   className?: string;
 }) {
-  const locale = useLocale();
   return (
     <ul className={className}>
       {kinds.map((kind) => {
         const item = (
           <>
-            <EdgeLineSample kind={kind} width={44} toned={toned} />
+            <EdgeLineSample kind={kind} width={44} />
             {nameIn(EDGE_META[kind], locale)}
           </>
         );
