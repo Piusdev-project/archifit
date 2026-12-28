@@ -28,6 +28,7 @@ import { diagramBounds, type Diagram } from '@/utils/playground/shareLink';
 import css from '../../dist/page.css';
 import runtime from '../../dist/runtime.js';
 import { DATA_ID, type Lit, type PageData } from './pageData';
+import { TAB_ICON } from './tabIcon';
 import { takeLabels } from './xyflow-shim';
 
 const FRAME_TITLE_HEIGHT = 28;
@@ -221,6 +222,7 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
           />
           <meta name="referrer" content="no-referrer" />
           <title>{title}</title>
+          <link rel="icon" href={TAB_ICON} />
           <style dangerouslySetInnerHTML={{ __html: css }} />
           <script
             dangerouslySetInnerHTML={{
