@@ -33,7 +33,7 @@ describe('catalog and edge kind registration', () => {
   });
 
   it('every cloud has NAT, load balancer and private endpoint parts', () => {
-    // Cloudflare has no customer private network, so it has no NAT or private endpoint product.
+    // The Cloudflare parts have no NAT or private endpoint.
     const clouds = domains.filter((d) => defaultProviderFor(d) && d !== 'infra-cloudflare');
     expect(clouds.length).toBeGreaterThan(0);
     for (const d of clouds) {
