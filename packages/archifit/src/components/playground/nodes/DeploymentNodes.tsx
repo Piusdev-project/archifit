@@ -9,7 +9,7 @@ import {
   NODE_DEPTH,
   NODE_HEADER,
 } from '@/utils/playground/deployment';
-import { pickedStyle } from '@/utils/playground/flow';
+import { pickedStyle, type Toned } from '@/utils/playground/flow';
 import type { DeploymentNodeData, NodeData } from '@/types/playground';
 
 import { HolderFill, NAME_HALO } from './HolderFill';
@@ -30,8 +30,8 @@ function SideHandles() {
 }
 
 // The front face is the node size; the top and side faces extend NODE_DEPTH outside it.
-// They are painted outside the node, so the picked color has to be set on them again.
-function BoxFaces({ data }: { data: DeploymentNodeData }) {
+// They are painted outside the node, so the color has to be set on them again.
+function BoxFaces({ data }: { data: DeploymentNodeData & Toned }) {
   const { width, height } = data;
   const d = NODE_DEPTH;
   return (
@@ -39,7 +39,7 @@ function BoxFaces({ data }: { data: DeploymentNodeData }) {
       aria-hidden
       width={width + d}
       height={height + d}
-      style={{ ...pickedStyle(data), top: -d }}
+      style={{ ...pickedStyle({ color: data.color ?? data.tone }), top: -d }}
       className="pointer-events-none absolute left-0 overflow-visible fill-muted stroke-rule dark:stroke-field-class"
     >
       <path d={`M0 ${d}L${d} 0H${width + d}L${width} ${d}Z`} />

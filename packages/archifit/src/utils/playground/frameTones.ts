@@ -6,6 +6,7 @@
 import type { Domain, FrameColor, FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
 import { defaultProviderFor } from './catalog';
+import { isDeploymentNode } from './deployment';
 import { EDGE_META } from './edges';
 import { findContainingFrameId, getNodeRect } from './geometry';
 
@@ -31,9 +32,10 @@ function partTones(
   nodes: ReadonlyArray<GraphNode>,
   frames: ReadonlyArray<FrameNode>
 ): Map<string, FrameColor> {
-  // The other shapes have no field color.
-  const parts = nodes.filter((n) => (n.type ?? 'domain') === 'domain');
-  if (new Set(parts.map((n) => fieldOf(n.data.domain))).size !== 1) return new Map();
+  const isCard = (n: GraphNode) => (n.type ?? 'domain') === 'domain';
+  // Only cards have a field color. Deployment shapes have no color of their own to keep.
+  if (new Set(nodes.filter(isCard).map((n) => fieldOf(n.data.domain))).size > 1) return new Map();
+  const parts = nodes.filter((n) => isCard(n) || isDeploymentNode(n));
 
   const colorOf = new Map<string | null, FrameColor>(frames.map((f) => [f.id, f.color]));
   const framed = parts.map(

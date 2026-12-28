@@ -1,6 +1,9 @@
 import type { EdgeKind, FrameColor, FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
+import { buildNode } from '../buildNode';
+import { VISIBLE_DOMAINS, listByDomain } from '../catalog';
 import { frameTones } from '../frameTones';
+import { KEEP_IT_READABLE } from '../mcp/guide';
 
 const node = (id: string, x: number, catalogId = 'backend:service') =>
   ({
@@ -53,6 +56,52 @@ describe('frameTones', () => {
     const mixed = [NODES[0]!, NODES[1]!, node('db', 1000, 'infra-aws:rds')];
     expect(tones(mixed)).toEqual({ nodes: {}, edges: {} });
   });
+
+  describe('deployment parts', () => {
+    const artifact = (id: string, x: number) =>
+      ({ ...node(id, x, 'deployment:artifact'), type: 'dep-artifact' }) as unknown as GraphNode;
+
+    it('take the color of their frame, and lines the color of the part they reach', () => {
+      const found = tones(
+        [artifact('api', 0), artifact('orders', 500)],
+        [edge('api', 'orders', 'dep-communication')]
+      );
+      expect(found).toEqual({
+        nodes: { api: 'blue', orders: 'green' },
+        edges: { 'api-orders': 'green' },
+      });
+    });
+
+    it('do not count as another field beside cards', () => {
+      const found = tones([node('api', 0), artifact('index', 500)], [edge('api', 'index')]);
+      expect(found.nodes).toEqual({ api: 'blue', index: 'green' });
+    });
+  });
+
+  it.each(VISIBLE_DOMAINS.map(({ id }) => id))(
+    'the drawing rules say whether parts of %s take the color of their frame',
+    (domain) => {
+      const item = listByDomain(domain)[0]!;
+      const part = (id: string, x: number) =>
+        buildNode(
+          item,
+          id,
+          { x, y: 0 },
+          { catalogId: item.id, domain, label: id, tags: [] },
+          [],
+          []
+        );
+      const frames = [frame('left', 0, 'blue', 900), frame('right', 1000, 'green', 900)].map(
+        (f) => ({ ...f, height: 900 })
+      );
+      const colored = tones([part('a', 0), part('b', 1000)], [], frames).nodes;
+      const named = KEEP_IT_READABLE.join('\n').match(/Parts of (.*?) then take the color/)?.[1];
+      expect(named).toBeDefined();
+      expect(named!.includes(`\`${domain.replace(/^infra-.*/, 'infra-*')}\``)).toBe(
+        Object.keys(colored).length > 0
+      );
+    }
+  );
 
   it('keeps the line color when it tells the kinds apart', () => {
     const found = tones(NODES, [...EDGES, edge('db', 'api', 'be-publishes-to')]);

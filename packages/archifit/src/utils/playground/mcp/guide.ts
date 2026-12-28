@@ -11,7 +11,7 @@ export const WHEN_NOTHING_FITS: readonly string[] = [
 export const KEEP_IT_READABLE: readonly string[] = [
   'Aim for 6 to 14 nodes. Past 20, split into an overview and a detail diagram.',
   'Name the thing in `label` (up to about 20 characters) and say what it does in one short line of `description`: up to about 25 characters in English or 13 in Korean. Longer text is cut off with `…` on the diagram and shown in full only after a click.',
-  'Give each frame a different `color`. Parts then take the color of their frame, and lines the color of the part they reach, which tells apart lines that leave one part or run side by side.',
+  'Give each frame a different `color`. Parts of `langgraph`, `backend`, `infra-*`, and `deployment` then take the color of their frame, and lines the color of the part they reach, which tells apart lines that leave one part or run side by side. Parts of other domains keep their own color, so set `data.color` on them when they should match their frame.',
   'In a backend diagram, use `be-reads` and `be-writes` for lines to a database, an index, or a cache, and give a generic component the `variant` that matches its layer.',
   'Label an edge only when the label adds something: a condition, a protocol, a data name.',
   '`data.reason` writes a design reason beside a node: a short title, a line break, then one sentence. Use it on at most three nodes, and only for a decision the reader would question.',
