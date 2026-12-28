@@ -22,8 +22,8 @@ describe('catalog and edge kind registration', () => {
   });
 
   it('every part names an icon that is registered', () => {
-    const missing = CATALOG.filter((i) => !(i.icon in CATALOG_ICONS)).map((i) => [i.id, i.icon]);
-    expect(missing).toEqual([]);
+    const icons = CATALOG.flatMap((i) => [i, ...(i.variants ?? [])].map((p) => [i.id, p.icon]));
+    expect(icons.filter(([, icon]) => icon && !(icon in CATALOG_ICONS))).toEqual([]);
   });
 
   it('every infra domain sets the provider it is named after', () => {
