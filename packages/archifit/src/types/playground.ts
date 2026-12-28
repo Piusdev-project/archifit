@@ -469,8 +469,9 @@ export interface AssociationEnd {
   role?: string;
 }
 
-// Edge path from auto layout (ends and bends, absolute) and the node positions at that time.
-// If both nodes move by the same amount the path moves too; if they move apart it is not used.
+// Edge path (ends and bends, absolute) and the node positions at that time. If both nodes move by the
+// same amount the path moves too. If they move apart, a path from auto layout is not used, and one the
+// user bent keeps its bends.
 export interface EdgeRoute {
   points: { x: number; y: number }[];
   // Label spot reserved by layout. With side, the label box sits on that side of the line and the
@@ -479,6 +480,8 @@ export interface EdgeRoute {
   label?: { x: number; y: number; side?: NodeSide };
   source: { x: number; y: number };
   target: { x: number; y: number };
+  // The user moved a segment.
+  bent?: boolean;
 }
 
 // Mutable data of a graph edge

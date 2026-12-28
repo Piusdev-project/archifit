@@ -4,6 +4,8 @@ import { getSmoothStepPath, Position, type XYPosition } from '@xyflow/system';
 
 import type { EdgeRoute, NodeSide } from '@/types/playground';
 
+import { cornersOf, followNodes } from './bends';
+
 // Rounding of bent corners. Same value as the reference design diagram on the home page.
 const CORNER = 8;
 // How far a same-side line (cycle) loops outward. Fits inside the preset frame padding (40px).
@@ -97,16 +99,16 @@ function getDetourPath(p: {
   return [path, x, (sy + ty) / 2];
 }
 
-// Orthogonal path from auto layout. So the line still starts and ends on the border when node size
+// Orthogonal path from auto layout or bent by the user. So the line still starts and ends on the border when node size
 // differs slightly from layout, only the flow-axis coordinate of each end is fit to the current
 // handle.
 function getRoutedPath(
-  { points: route, label }: RoutedPoints,
+  { points: route, label, bent }: RoutedPoints,
   source: XYPosition,
   sourcePosition: Position,
   target: XYPosition,
   targetPosition: Position
-): EdgePath {
+): Omit<EdgePath, 'points'> {
   const points = route.map((p) => ({ ...p }));
   const align = (point: XYPosition, end: XYPosition, side: Position) => {
     if (side === Position.Top || side === Position.Bottom) point.y = end.y;
@@ -143,8 +145,21 @@ function getRoutedPath(
     };
   }
 
-  // The label sits at the middle of the path length.
   const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+  if (bent) {
+    // The middle of the path can be a corner the user just made, so take the longest segment.
+    const i = lengths.indexOf(Math.max(...lengths));
+    return {
+      path,
+      labelX: (points[i].x + points[i + 1].x) / 2,
+      labelY: (points[i].y + points[i + 1].y) / 2,
+      anchor: CENTER,
+      source: points[0],
+      target: last,
+    };
+  }
+
+  // The label sits at the middle of the path length.
   let half = lengths.reduce((sum, l) => sum + l, 0) / 2;
   let i = 0;
   while (i < lengths.length - 1 && half > lengths[i]) half -= lengths[i++];
@@ -162,16 +177,22 @@ function getRoutedPath(
 
 export interface RoutedPoints {
   points: XYPosition[];
+  bent?: boolean;
   label?: XYPosition & { side?: NodeSide };
 }
 
-// If both nodes moved by the same amount after layout, the shifted path and label spot, else null.
+// Path and label spot where the nodes are now, or null if the path no longer fits. A path from auto layout
+// fits only while both nodes have moved by the same amount.
 export function routePoints(
   route: EdgeRoute | undefined,
   source: XYPosition | undefined,
   target: XYPosition | undefined
 ): RoutedPoints | null {
   if (!route || !source || !target) return null;
+  if (route.bent) {
+    const points = followNodes(route, source, target);
+    return points && { points, bent: true };
+  }
   const dx = source.x - route.source.x;
   const dy = source.y - route.source.y;
   if (target.x - route.target.x !== dx || target.y - route.target.y !== dy) return null;
@@ -182,10 +203,11 @@ export function routePoints(
   };
 }
 
-// Path, label spot, its ratio inside the label box, and the line's real ends. Ends are on node
-// borders.
+// Path, its ends and corners, label spot, its ratio inside the label box, and the line's real ends.
+// Ends are on node borders.
 export interface EdgePath {
   path: string;
+  points: XYPosition[];
   labelX: number;
   labelY: number;
   anchor: XYPosition;
@@ -193,7 +215,7 @@ export interface EdgePath {
   target: XYPosition;
 }
 
-export function edgePath(p: {
+interface EdgeEnds {
   self: boolean;
   sourceX: number;
   sourceY: number;
@@ -202,7 +224,14 @@ export function edgePath(p: {
   targetY: number;
   targetPosition: Position;
   route: RoutedPoints | null;
-}): EdgePath {
+}
+
+export function edgePath(p: EdgeEnds): EdgePath {
+  const drawn = drawPath(p);
+  return { ...drawn, points: cornersOf(drawn.path) };
+}
+
+function drawPath(p: EdgeEnds): Omit<EdgePath, 'points'> {
   const { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition } = p;
   const ends = { source: { x: sourceX, y: sourceY }, target: { x: targetX, y: targetY } };
   const at = ([path, labelX, labelY]: [string, number, number], anchor = CENTER) => ({

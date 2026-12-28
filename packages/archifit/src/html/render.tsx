@@ -14,7 +14,7 @@ import { LocaleContext } from '@/i18n/useT';
 import type { GraphEdge, GraphNode } from '@/types/playground';
 import { EDGE_META, edgeLabelText, usedEdgeKinds } from '@/utils/playground/edges';
 import { toFlowEdges, toFlowNodes } from '@/utils/playground/flow';
-import { boundsOf, getNodeRect } from '@/utils/playground/geometry';
+import { getNodeRect } from '@/utils/playground/geometry';
 import { frameTones, type FrameTones } from '@/utils/playground/frameTones';
 import {
   describeNodeKind,
@@ -33,8 +33,6 @@ import { takeLabels } from './xyflow-shim';
 const FRAME_TITLE_HEIGHT = 28;
 const HANDLE = 9;
 const CAPSULE_HEIGHT = 40;
-// Room around an edge. A little more than half the label height.
-const EDGE_ROOM = 16;
 
 // Handles are placed from the inner border corner. Types not listed here have a 1px border.
 const BORDER: Record<string, number> = {
@@ -158,20 +156,7 @@ function pageData(
         return found ? [[id, [[...found.nodeIds], [...found.edgeIds]]]] : [];
       })
     );
-  // Keeps edges that loop outside nodes, and their labels, inside the view.
-  const bounds = boundsOf([
-    diagramBounds({ nodes, frames }),
-    ...edges.flatMap(({ data: { route } }) =>
-      route
-        ? [...route.points, ...(route.label ? [route.label] : [])].map(({ x, y }) => ({
-            x: x - EDGE_ROOM,
-            y: y - EDGE_ROOM,
-            width: EDGE_ROOM * 2,
-            height: EDGE_ROOM * 2,
-          }))
-        : []
-    ),
-  ]);
+  const bounds = diagramBounds({ nodes, frames, edges });
   return {
     bounds: {
       ...bounds,

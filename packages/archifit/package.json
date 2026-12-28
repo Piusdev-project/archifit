@@ -28,6 +28,10 @@
       "types": "./lib/utils/playground/activity.d.ts",
       "default": "./lib/utils/playground/activity.js"
     },
+    "./bends": {
+      "types": "./lib/utils/playground/bends.d.ts",
+      "default": "./lib/utils/playground/bends.js"
+    },
     "./buildNode": {
       "types": "./lib/utils/playground/buildNode.d.ts",
       "default": "./lib/utils/playground/buildNode.js"
@@ -139,6 +143,14 @@
     "./react/partLook": {
       "types": "./lib/components/playground/nodes/partLook.d.ts",
       "default": "./lib/components/playground/nodes/partLook.js"
+    },
+    "./react/useEdgeShape": {
+      "types": "./lib/components/playground/edges/useEdgeShape.d.ts",
+      "default": "./lib/components/playground/edges/useEdgeShape.js"
+    },
+    "./react/SemanticEdge": {
+      "types": "./lib/components/playground/edges/SemanticEdge.d.ts",
+      "default": "./lib/components/playground/edges/SemanticEdge.js"
     },
     "./selection": {
       "types": "./lib/utils/playground/selection.d.ts",
