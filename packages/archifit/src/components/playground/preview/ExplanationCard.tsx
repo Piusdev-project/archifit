@@ -25,9 +25,9 @@ interface Props {
 
 const HEADING = 'mt-4 text-[13px] font-semibold text-muted-foreground';
 
-// Shapes other than cards have no color of their own on the canvas.
+// Shapes other than cards have a color on the canvas only when the user picked one.
 const styleOf = (node: GraphNode, tone: FrameColor | undefined) =>
-  (node.type ?? 'domain') === 'domain' ? partStyle(node.data.domain, tone) : undefined;
+  tone || (node.type ?? 'domain') === 'domain' ? partStyle(node.data.domain, tone) : undefined;
 
 function NodeButton({
   node,

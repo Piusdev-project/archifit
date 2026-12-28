@@ -39,7 +39,7 @@ function ComponentGlyph() {
     <svg
       aria-hidden
       viewBox="0 0 18 18"
-      className="absolute top-2 right-2 size-[18px] fill-card stroke-foreground"
+      className="absolute top-2 right-2 size-[18px] fill-card stroke-mark"
       strokeWidth={1.5}
     >
       <rect x={4} y={1} width={13} height={16} />
@@ -120,14 +120,14 @@ export function InterfaceNode({
       <SideHandles />
       <svg viewBox="0 0 24 24" className="block size-full overflow-visible">
         {provided ? (
-          <circle cx={12} cy={12} r={10} strokeWidth={2} className="fill-card stroke-foreground" />
+          <circle cx={12} cy={12} r={10} strokeWidth={2} className="fill-card stroke-mark" />
         ) : (
           <path
             d="M14 1A11 11 0 0 0 14 23"
             strokeWidth={2}
             fill="none"
             transform={`rotate(${SOCKET_ROTATION[attached]} 12 12)`}
-            className="stroke-foreground"
+            className="stroke-mark"
           />
         )}
       </svg>

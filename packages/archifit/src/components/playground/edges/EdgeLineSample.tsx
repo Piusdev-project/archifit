@@ -63,11 +63,13 @@ export function EdgeLineSample({
 export function EdgeLegendList({
   kinds,
   interactive = false,
+  toned,
   locale = DEFAULT_LOCALE,
   className,
 }: {
   kinds: readonly EdgeKind[];
   interactive?: boolean;
+  toned?: boolean;
   locale?: Locale;
   className?: string;
 }) {
@@ -76,7 +78,7 @@ export function EdgeLegendList({
       {kinds.map((kind) => {
         const item = (
           <>
-            <EdgeLineSample kind={kind} width={44} />
+            <EdgeLineSample kind={kind} width={44} toned={toned} />
             {nameIn(EDGE_META[kind], locale)}
           </>
         );

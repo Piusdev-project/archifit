@@ -95,6 +95,7 @@ Reuse a file name only to update that same diagram: `draw` replaces an existing 
 - `direction` is `RIGHT` (default) or `DOWN`.
 - `parent` puts a node inside a frame or inside a part that can hold others, such as a swimlane or a C4 boundary. Frames can have a `parent` too.
 - Frame `color` is `neutral`, `blue`, `green`, `amber`, `purple`, or `red`.
+- `data.color` on a node or an edge takes the same values. Leave it out unless the user asks for a color: parts and lines already get one from their frames.
 - `kind` defaults to the usual kind for the source node's domain. Choose another when the relationship means something else.
 - `data` holds the extra fields listed by `parts`, for nodes and for edges, and `variant` when the part has variants. For example, an ERD edge takes `"data": { "sourceCardinality": "one", "targetCardinality": "zero-or-many" }`.
 

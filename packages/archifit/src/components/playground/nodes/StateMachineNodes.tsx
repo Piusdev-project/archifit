@@ -47,7 +47,7 @@ export function StateNode({ data, selected }: NodeProps<Node<StateNodeData, 'sm-
       className={cn(
         'relative flex flex-col rounded-2xl border',
         rule,
-        filled ? 'bg-foreground text-background dark:bg-field-class' : 'bg-card text-foreground',
+        filled ? 'bg-mark text-background dark:bg-field-class' : 'bg-card text-foreground',
         selected && selectedRing
       )}
     >
@@ -96,23 +96,19 @@ export function PseudoStateNode({
       className={cn('relative', selected && selectedRing)}
     >
       <SideHandles />
-      {data.pseudo === 'initial' && <span className="block size-full rounded-full bg-foreground" />}
+      {data.pseudo === 'initial' && <span className="block size-full rounded-full bg-mark" />}
       {data.pseudo === 'final' && (
-        <span className="flex size-full items-center justify-center rounded-full border-2 border-foreground">
-          <span className="block size-[60%] rounded-full bg-foreground" />
+        <span className="flex size-full items-center justify-center rounded-full border-2 border-mark">
+          <span className="block size-[60%] rounded-full bg-mark" />
         </span>
       )}
       {data.pseudo === 'choice' && (
         <svg viewBox="0 0 36 36" className="block size-full overflow-visible">
-          <path
-            d="M18 1L35 18L18 35L1 18Z"
-            strokeWidth={1.5}
-            className="fill-card stroke-foreground"
-          />
+          <path d="M18 1L35 18L18 35L1 18Z" strokeWidth={1.5} className="fill-card stroke-mark" />
         </svg>
       )}
       {mark && (
-        <span className="flex size-full items-center justify-center rounded-full border-[1.5px] border-foreground bg-card font-mono text-xs font-bold text-foreground">
+        <span className="flex size-full items-center justify-center rounded-full border-[1.5px] border-mark bg-card font-mono text-xs font-bold text-foreground">
           {mark}
         </span>
       )}
@@ -146,7 +142,7 @@ export function CompositeStateNode({
         className={cn(
           'pointer-events-auto flex items-center rounded-t-2xl border-b px-4',
           rule,
-          data.emphasis ? 'bg-foreground text-background dark:bg-field-class' : 'bg-card'
+          data.emphasis ? 'bg-mark text-background dark:bg-field-class' : 'bg-card'
         )}
       >
         <span data-node-label className="truncate text-sm font-semibold">

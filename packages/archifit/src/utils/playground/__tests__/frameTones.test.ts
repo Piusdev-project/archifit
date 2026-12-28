@@ -60,6 +60,37 @@ describe('frameTones', () => {
     expect(found.nodes).toMatchObject({ api: 'blue' });
   });
 
+  describe('a color the user picked', () => {
+    const pick = <T extends GraphNode | GraphEdge>(item: T, color: FrameColor) =>
+      ({ ...item, data: { ...item.data, color } }) as T;
+
+    it('wins over the frame, and automatic lines follow the picked part', () => {
+      const found = tones([NODES[0]!, pick(NODES[1]!, 'red'), NODES[2]!]);
+      expect(found.nodes).toEqual({ api: 'blue', index: 'red', db: 'neutral' });
+      expect(found.edges).toMatchObject({ 'api-index': 'red', 'index-api': 'blue' });
+    });
+
+    it('on a line wins over the part it reaches', () => {
+      const found = tones(NODES, [pick(EDGES[0]!, 'purple'), ...EDGES.slice(1)]);
+      expect(found.edges).toMatchObject({ 'api-index': 'purple', 'index-api': 'blue' });
+    });
+
+    it('works on any shape without frames and leaves the rest alone', () => {
+      const steps = ['a', 'b', 'c'].map((id, i) => ({
+        ...node(id, i * 500, 'flowchart:process'),
+        type: 'fc-step',
+      })) as unknown as GraphNode[];
+      const lines = [edge('a', 'b', 'fc-flow'), edge('b', 'c', 'fc-flow')];
+      const found = tones([steps[0]!, pick(steps[1]!, 'green'), steps[2]!], lines, []);
+      expect(found).toEqual({ nodes: { b: 'green' }, edges: { 'a-b': 'green' } });
+    });
+
+    it('on a part does not recolor lines whose color tells the kinds apart', () => {
+      const lines = [...EDGES, edge('db', 'api', 'be-publishes-to')];
+      expect(tones([pick(NODES[0]!, 'red'), NODES[1]!, NODES[2]!], lines).edges).toEqual({});
+    });
+  });
+
   it('colors reads and writes, which differ by line style', () => {
     const lines = [edge('api', 'index', 'be-reads'), edge('db', 'index', 'be-writes')];
     expect(tones(NODES, lines).edges).toEqual({ 'api-index': 'green', 'db-index': 'green' });

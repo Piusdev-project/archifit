@@ -59,7 +59,7 @@ export function LifelineNode({
         style={{ height: LIFELINE_HEAD, marginTop: headTop }}
         className={cn(
           'pointer-events-auto relative flex items-center justify-center rounded-[3px] border border-rule bg-card px-3 dark:border-field-class',
-          data.emphasis && 'bg-foreground text-background dark:bg-field-class',
+          data.emphasis && 'bg-mark text-background dark:bg-field-class',
           selected && selectedRing
         )}
       >
@@ -73,7 +73,7 @@ export function LifelineNode({
       </div>
       <span
         aria-hidden
-        className="absolute left-1/2 border-l border-dashed border-muted-foreground"
+        className="absolute left-1/2 border-l border-dashed border-mark-quiet"
         style={
           end === undefined
             ? { top: headTop + LIFELINE_HEAD, bottom: 0 }
@@ -87,7 +87,7 @@ export function LifelineNode({
           viewBox="0 0 22 22"
           width={DESTROY_X}
           height={DESTROY_X}
-          className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 stroke-foreground"
+          className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 stroke-mark"
           style={{ top: end }}
         >
           <path d="M2 2L20 20M20 2L2 20" strokeWidth={2.5} />
@@ -123,11 +123,11 @@ export function FragmentNode({
 }: NodeProps<Node<FragmentNodeData, 'seq-fragment'>>) {
   return (
     <div
-      className={cn('relative border border-muted-foreground', selected && selectedRing)}
+      className={cn('relative border border-mark-quiet', selected && selectedRing)}
       style={{ width: data.width, height: fragmentHeight(data.operands) }}
     >
       <div className="absolute top-0 left-0 flex items-start gap-1.5">
-        <span className="pointer-events-auto rounded-br-md border-r border-b border-muted-foreground bg-card px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
+        <span className="pointer-events-auto rounded-br-md border-r border-b border-mark-quiet bg-card px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
           {fragmentTag(data)}
         </span>
         {data.operands[0]?.guard && (
@@ -142,7 +142,7 @@ export function FragmentNode({
           className="absolute inset-x-0"
           style={{ top: fragmentHeight(data.operands.slice(0, i + 1)) }}
         >
-          <span aria-hidden className="block border-t border-dashed border-muted-foreground" />
+          <span aria-hidden className="block border-t border-dashed border-mark-quiet" />
           {o.guard && (
             <span className="absolute top-1 left-2 bg-card/90 px-1 font-mono text-xs text-muted-foreground">
               [{o.guard}]

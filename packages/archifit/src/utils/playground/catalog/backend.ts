@@ -5,6 +5,24 @@ import type { CatalogItem } from '@/types/playground';
 // in the Property Panel: Spring/NestJS/Django/Generic.
 export const backendCatalog: CatalogItem[] = [
   {
+    id: 'backend:client',
+    domain: 'backend',
+    label: 'Client',
+    ko: '클라이언트',
+    description: {
+      en: 'What sends the requests from outside',
+      ko: '바깥에서 요청을 보내는 쪽',
+    },
+    icon: 'Monitor',
+    defaultTags: ['client'],
+    variants: [
+      { value: 'web', label: 'Web', ko: '웹' },
+      { value: 'mobile', label: 'Mobile App', ko: '모바일 앱', icon: 'Smartphone' },
+      { value: 'external', label: 'External System', ko: '외부 시스템', icon: 'Globe' },
+    ],
+    defaultVariant: 'web',
+  },
+  {
     id: 'backend:controller',
     domain: 'backend',
     label: 'Controller / Handler',

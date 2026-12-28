@@ -12,6 +12,7 @@ import type {
   NodeShape,
   PlaygroundSnapshot,
 } from '@/types/playground';
+import { FRAME_COLORS, isFrameColor } from '@/types/playground';
 
 import { buildNode, uuid } from '../buildNode';
 import { VISIBLE_DOMAINS, defaultProviderFor, getCatalogItem, listByDomain } from '../catalog';
@@ -82,6 +83,10 @@ function required(args: Args, key: string, where: string): string {
 function extra(args: Args): Args {
   if (args.data === undefined) return {};
   if (!isRecord(args.data)) throw new Error('data must be an object.');
+  const { color } = args.data;
+  if (color !== undefined && !isFrameColor(color)) {
+    throw new Error(`Unknown color: ${String(color)}. Colors: ${FRAME_COLORS.join(', ')}`);
+  }
   return args.data;
 }
 
