@@ -58,7 +58,7 @@ export function StaticFrame({ data, ...node }: NodeProps<Node<FrameNodeData, 'fr
       <HolderFill node={node} width={node.width!} height={node.height!} className="bg-card/70" />
       <div
         style={{ left: titleX, maxWidth: `calc(100% - ${titleX}px)` }}
-        className="absolute -top-7 flex items-center gap-1.5"
+        className="pointer-events-auto absolute -top-7 flex items-center gap-1.5"
       >
         <span aria-hidden className={cn('size-3.5 shrink-0 border border-border', colors.swatch)} />
         <span className={cn('truncate text-xs font-medium', NAME_HALO, colors.title)}>

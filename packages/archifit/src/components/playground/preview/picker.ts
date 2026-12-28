@@ -1,0 +1,265 @@
+// Selecting parts in a read-only diagram and copying them as a PNG. The HTML file and the shared
+// diagram page both use it, so it works on the DOM that React Flow leaves and not on React.
+
+import { translator, type Locale, type Localized } from '@/i18n/localized';
+import {
+  copiedParts,
+  partitionMarqueeSelection,
+  type PickParts,
+} from '@/utils/playground/selection';
+
+import { drawPng, viewOf } from './drawPng';
+
+// A press that moves less than this is a click.
+const DRAG_START = 4;
+const NOTE_TIME = 2500;
+
+const KEYS = () => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⇧C' : 'Ctrl+Shift+C');
+
+const NOTE = {
+  copying: { en: 'Copying…', ko: '복사하는 중…' },
+  copied: { en: 'Copied as PNG', ko: 'PNG로 복사했습니다' },
+  copiedAll: { en: 'Copied the whole diagram as PNG', ko: '그림 전체를 PNG로 복사했습니다' },
+  saved: {
+    en: 'This browser blocked the copy, so the PNG was saved as a file',
+    ko: '브라우저가 복사를 막아 PNG 파일로 저장했습니다',
+  },
+  failed: { en: "Couldn't create the PNG", ko: 'PNG를 만들지 못했습니다' },
+} satisfies Record<string, Localized>;
+
+export interface PickerOptions {
+  // The element around React Flow. Must be positioned.
+  canvas: HTMLElement;
+  parts: PickParts;
+  locale: Locale;
+  // The user is selecting parts here. A pinned highlight no longer applies, and while busy is true,
+  // highlighting what the pointer is over would hide the selection.
+  onPick: (busy: boolean) => void;
+}
+
+export interface Picker {
+  // Follows a selection made outside, such as a click that opens the explanation card.
+  select: (ids: string[]) => void;
+  // Space is held, so dragging moves the view.
+  readonly panning: boolean;
+  detach: () => void;
+}
+
+export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): Picker {
+  const t = translator(locale);
+  const listening = new AbortController();
+  const { signal } = listening;
+  const ids = [...parts.holders, ...parts.nodes].map((n) => n.id);
+
+  let picked = new Set<string>();
+  let pickedHere = false;
+  let space = false;
+  let press: { x: number; y: number; at: { x: number; y: number }; keep: Set<string> } | null =
+    null;
+  let dragging = false;
+
+  const outline = document.head.appendChild(document.createElement('style'));
+  const box = document.createElement('div');
+  box.style.cssText =
+    'position:fixed;z-index:20;pointer-events:none;border:1px solid var(--ring);' +
+    'background:color-mix(in srgb,var(--ring) 12%,transparent)';
+  const note = document.createElement('div');
+  note.setAttribute('role', 'status');
+  note.style.cssText =
+    'position:absolute;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);max-width:90%;' +
+    'pointer-events:none;padding:6px 12px;border:1px solid var(--border);border-radius:3px;' +
+    'background:var(--card);color:var(--foreground);font-size:13px';
+  note.hidden = true;
+  canvas.append(note);
+
+  let noteTimer = 0;
+  function say(text: Localized, stay = false) {
+    clearTimeout(noteTimer);
+    note.textContent = t(text);
+    note.hidden = false;
+    if (!stay) noteTimer = window.setTimeout(hint, NOTE_TIME);
+  }
+  function hint() {
+    clearTimeout(noteTimer);
+    const count = picked.size;
+    note.hidden = !pickedHere || count === 0;
+    note.textContent = t({
+      en: `${count} selected · ${KEYS()} to copy as PNG`,
+      ko: `${count}개 선택 · ${KEYS()} 로 PNG 복사`,
+    });
+  }
+
+  function show(next: Iterable<string>, here: boolean) {
+    picked = new Set(next);
+    pickedHere = here;
+    outline.textContent =
+      picked.size > 0
+        ? [...picked].map((id) => `.react-flow__node[data-id="${CSS.escape(id)}"]`).join(',') +
+          '{outline:2px solid var(--ring);outline-offset:2px}'
+        : '';
+    hint();
+  }
+  function pick(next: Iterable<string>) {
+    show(next, true);
+    onPick(dragging || picked.size > 0);
+  }
+
+  const toDiagram = (x: number, y: number) => {
+    const view = viewOf(canvas);
+    return { x: (x - view.x) / view.zoom, y: (y - view.y) / view.zoom };
+  };
+
+  canvas.addEventListener(
+    'pointerdown',
+    (e) => {
+      dragging = false;
+      press = null;
+      // A finger moves the view.
+      if (e.button || e.pointerType === 'touch' || space) return;
+      if ((e.target as Element).closest('button,a')) return;
+      const add = e.shiftKey || e.metaKey || e.ctrlKey;
+      press = {
+        x: e.clientX,
+        y: e.clientY,
+        at: toDiagram(e.clientX, e.clientY),
+        keep: new Set(add ? picked : []),
+      };
+    },
+    { capture: true, signal }
+  );
+  canvas.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!press) return;
+      if (!dragging) {
+        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_START) return;
+        dragging = true;
+        canvas.setPointerCapture(e.pointerId);
+        canvas.append(box);
+      }
+      const to = toDiagram(e.clientX, e.clientY);
+      const { nodeIds, frameIds } = partitionMarqueeSelection(
+        {
+          x: Math.min(press.at.x, to.x),
+          y: Math.min(press.at.y, to.y),
+          width: Math.abs(to.x - press.at.x),
+          height: Math.abs(to.y - press.at.y),
+        },
+        press.at,
+        parts.nodes,
+        parts.holders,
+        []
+      );
+      pick([...press.keep, ...frameIds, ...nodeIds]);
+      Object.assign(box.style, {
+        left: `${Math.min(press.x, e.clientX)}px`,
+        top: `${Math.min(press.y, e.clientY)}px`,
+        width: `${Math.abs(e.clientX - press.x)}px`,
+        height: `${Math.abs(e.clientY - press.y)}px`,
+      });
+    },
+    { signal }
+  );
+  const release = () => {
+    press = null;
+    box.remove();
+    if (dragging) onPick(picked.size > 0);
+  };
+  canvas.addEventListener('pointerup', release, { signal });
+  canvas.addEventListener('pointercancel', release, { signal });
+  // The right button moves the view.
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+  // Keeps a press from selecting text and from focusing a part, where Space would open its card.
+  canvas.addEventListener(
+    'mousedown',
+    (e) => {
+      if ((e.target as Element).closest('button,a')) return;
+      e.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur();
+    },
+    { signal }
+  );
+
+  // Runs before the click that opens the explanation card.
+  canvas.addEventListener(
+    'click',
+    (e) => {
+      const el = e.target as Element;
+      if (dragging) {
+        dragging = false;
+        e.stopPropagation();
+        return;
+      }
+      if (el.closest('button,a')) return;
+      const id = el.closest('.react-flow__node')?.getAttribute('data-id');
+      if (e.shiftKey || e.metaKey || e.ctrlKey) {
+        e.stopPropagation();
+        if (!id) return;
+        const next = new Set(picked);
+        if (!next.delete(id)) next.add(id);
+        pick(next);
+      } else if (id && el.closest('.react-flow__node-frame')) {
+        e.stopPropagation();
+        pick([id]);
+      }
+    },
+    { capture: true, signal }
+  );
+
+  async function copy() {
+    const kept = picked.size > 0 ? copiedParts(picked, parts) : null;
+    say(NOTE.copying, true);
+    const png = drawPng(canvas, kept);
+    try {
+      // Safari allows the copy only if it starts before the image is ready.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      say(kept ? NOTE.copied : NOTE.copiedAll);
+    } catch {
+      try {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(await png);
+        link.download = `${document.title}.png`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        say(NOTE.saved);
+      } catch (err) {
+        console.error(err);
+        say(NOTE.failed);
+      }
+    }
+  }
+
+  addEventListener(
+    'keydown',
+    (e) => {
+      const el = e.target as Element;
+      if (el.closest?.('input,textarea,[contenteditable]')) return;
+      // Space on a control presses it.
+      if (e.code === 'Space') space = !el.matches?.('button,a,:focus-visible');
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.repeat) return;
+      // The physical key, since a Korean keyboard sends another letter.
+      if (e.code === 'KeyC' && e.shiftKey) {
+        e.preventDefault();
+        void copy();
+      } else if (e.code === 'KeyA' && !e.shiftKey) {
+        e.preventDefault();
+        pick(ids);
+      }
+    },
+    { signal }
+  );
+  addEventListener('keyup', (e) => e.code === 'Space' && (space = false), { signal });
+  addEventListener('blur', () => (space = false), { signal });
+
+  return {
+    select: (next) => show(next, false),
+    get panning() {
+      return space;
+    },
+    detach() {
+      listening.abort();
+      clearTimeout(noteTimer);
+      for (const el of [outline, box, note]) el.remove();
+    },
+  };
+}
