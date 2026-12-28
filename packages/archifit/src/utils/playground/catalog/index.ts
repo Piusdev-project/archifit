@@ -5,6 +5,8 @@ import { backendCatalog } from './backend';
 import { infraAwsCatalog } from './infra-aws';
 import { infraGcpCatalog } from './infra-gcp';
 import { infraAzureCatalog } from './infra-azure';
+import { infraCloudflareCatalog } from './infra-cloudflare';
+import { infraOciCatalog } from './infra-oci';
 import { umlCatalog } from './uml';
 import { designPatternCatalog } from './design-pattern';
 import { sequenceCatalog } from './sequence';
@@ -26,6 +28,8 @@ export const CATALOG: ReadonlyArray<CatalogItem> = Object.freeze([
   ...infraAwsCatalog,
   ...infraGcpCatalog,
   ...infraAzureCatalog,
+  ...infraCloudflareCatalog,
+  ...infraOciCatalog,
   ...umlCatalog,
   ...designPatternCatalog,
   ...sequenceCatalog,
@@ -64,6 +68,10 @@ export function defaultProviderFor(domain: Domain): Provider | undefined {
       return 'gcp';
     case 'infra-azure':
       return 'azure';
+    case 'infra-cloudflare':
+      return 'cloudflare';
+    case 'infra-oci':
+      return 'oci';
     default:
       return undefined;
   }
@@ -89,6 +97,13 @@ export const DOMAIN_META: readonly DomainMeta[] = Object.freeze([
   { id: 'infra-aws', label: 'Infra · AWS', question: INFRA_QUESTION, tone: 'creative' },
   { id: 'infra-gcp', label: 'Infra · GCP', question: INFRA_QUESTION, tone: 'creative' },
   { id: 'infra-azure', label: 'Infra · Azure', question: INFRA_QUESTION, tone: 'creative' },
+  {
+    id: 'infra-cloudflare',
+    label: 'Infra · Cloudflare',
+    question: INFRA_QUESTION,
+    tone: 'creative',
+  },
+  { id: 'infra-oci', label: 'Infra · Oracle Cloud', question: INFRA_QUESTION, tone: 'creative' },
   {
     id: 'uml',
     label: 'UML Class',

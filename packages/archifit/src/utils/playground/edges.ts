@@ -490,7 +490,7 @@ export const EDGE_META: Record<EdgeKind, EdgeMeta> = {
 };
 
 // EdgeKinds available per domain (builds the kind select options in Property Panel).
-// AWS/GCP/Azure all share the 3 Infra kinds.
+// Every cloud domain shares the Infra kinds.
 // Legend rows. Each used kind once, in EDGE_META order.
 export function usedEdgeKinds(edges: ReadonlyArray<{ data: Pick<EdgeData, 'kind'> }>): EdgeKind[] {
   const used = new Set(edges.map((e) => e.data.kind));
@@ -522,6 +522,8 @@ export const EDGE_KINDS_BY_DOMAIN: Record<Domain, EdgeKind[]> = {
   'infra-aws': ['infra-rest', 'infra-grpc', 'infra-async', 'infra-tcp'],
   'infra-gcp': ['infra-rest', 'infra-grpc', 'infra-async', 'infra-tcp'],
   'infra-azure': ['infra-rest', 'infra-grpc', 'infra-async', 'infra-tcp'],
+  'infra-cloudflare': ['infra-rest', 'infra-grpc', 'infra-async', 'infra-tcp'],
+  'infra-oci': ['infra-rest', 'infra-grpc', 'infra-async', 'infra-tcp'],
   uml: [
     'uml-association',
     'uml-inheritance',
@@ -560,6 +562,8 @@ export const DEFAULT_EDGE_KIND_BY_DOMAIN: Record<Domain, EdgeKind> = {
   'infra-aws': 'infra-rest',
   'infra-gcp': 'infra-rest',
   'infra-azure': 'infra-rest',
+  'infra-cloudflare': 'infra-rest',
+  'infra-oci': 'infra-rest',
   uml: 'uml-association',
   'design-pattern': 'uml-association',
   sequence: 'seq-sync',

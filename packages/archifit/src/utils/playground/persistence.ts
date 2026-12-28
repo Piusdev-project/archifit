@@ -23,7 +23,7 @@ import type {
 
 import { LocalizedError } from '@/i18n/localized';
 
-import { DOMAIN_META } from './catalog';
+import { DOMAIN_META, defaultProviderFor } from './catalog';
 import { EDGE_META, isNavigability } from './edges';
 import { FRAGMENT_OPERATORS, assignMissingOrders, isMessageKind } from './sequence';
 import { isPseudoStateKind, parseActivities } from './stateMachine';
@@ -45,7 +45,10 @@ const DOMAIN_VALUES: ReadonlyArray<Domain> = DOMAIN_META.map((m) => m.id);
 
 const FRAMEWORK_VALUES: ReadonlyArray<Framework> = ['spring', 'nestjs', 'django', 'generic'];
 
-const PROVIDER_VALUES: ReadonlyArray<Provider> = ['aws', 'gcp', 'azure', 'generic'];
+const PROVIDER_VALUES: ReadonlyArray<Provider> = [
+  ...DOMAIN_META.flatMap((m) => defaultProviderFor(m.id) ?? []),
+  'generic',
+];
 
 // Literal arrays for runtime checks of the StateSchemaField / ToolDefinition unions
 const STATE_FIELD_TYPE_VALUES: ReadonlyArray<StateFieldType> = [

@@ -1,6 +1,6 @@
 'use client';
 
-// Domain node shared by LangGraph, Backend, and Infra (AWS/GCP/Azure).
+// Domain node shared by LangGraph, Backend, and Infra (cloud providers).
 // Looks up the CatalogItem by catalogId for the icon and label, and
 // picks border and accent colors by domain tone (primary/accent/creative/muted).
 
@@ -9,7 +9,7 @@ import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { AlertTriangle, Box, Radio, Sparkles } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { getCatalogItem } from '@/utils/playground/catalog';
+import { defaultProviderFor, getCatalogItem } from '@/utils/playground/catalog';
 import { capsuleSize } from '@/utils/playground/geometry';
 import type { Domain, NodeData } from '@/types/playground';
 
@@ -29,6 +29,14 @@ interface DomainStyleSpec {
 }
 
 function getDomainStyle(domain: Domain): DomainStyleSpec {
+  if (defaultProviderFor(domain)) {
+    return {
+      container: 'border-rule dark:border-field-cloud',
+      band: 'bg-field-cloud',
+      icon: 'text-field-cloud',
+      fill: 'bg-foreground dark:bg-field-cloud',
+    };
+  }
   switch (domain) {
     case 'langgraph':
       return {
@@ -43,15 +51,6 @@ function getDomainStyle(domain: Domain): DomainStyleSpec {
         band: 'bg-field-service',
         icon: 'text-field-service',
         fill: 'bg-foreground dark:bg-field-service',
-      };
-    case 'infra-aws':
-    case 'infra-gcp':
-    case 'infra-azure':
-      return {
-        container: 'border-rule dark:border-field-cloud',
-        band: 'bg-field-cloud',
-        icon: 'text-field-cloud',
-        fill: 'bg-foreground dark:bg-field-cloud',
       };
     case 'uml':
     case 'design-pattern':
@@ -134,8 +133,7 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
     data.domain === 'backend' && data.framework && data.framework !== 'generic';
 
   // provider chip for the Infra domain (generic is hidden).
-  const isInfra =
-    data.domain === 'infra-aws' || data.domain === 'infra-gcp' || data.domain === 'infra-azure';
+  const isInfra = Boolean(defaultProviderFor(data.domain));
   const showProviderChip = isInfra && data.provider && data.provider !== 'generic';
 
   // variant chip: shown only when the catalog defines variants and the node has one.
