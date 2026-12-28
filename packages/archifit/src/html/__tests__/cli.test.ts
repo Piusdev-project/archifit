@@ -261,6 +261,13 @@ describe('archifit command', () => {
     expect(html).toContain('ON DELETE CASCADE');
   });
 
+  it('carries its own tab icon, so the tab has one offline too', () => {
+    const { html } = draw('icon', SMALL);
+    const icons = [...html.matchAll(/<link rel="icon" href="data:image\/svg\+xml,([^"]+)"/g)];
+    expect(icons).toHaveLength(1);
+    expect(decodeURIComponent(icons[0]![1]!)).toMatch(/^<svg [^>]*>.*<\/svg>$/);
+  });
+
   it('does not treat text in the drawing as HTML', () => {
     const { html } = draw('escape', SMALL);
     expect(html).not.toContain('<img src=x');
