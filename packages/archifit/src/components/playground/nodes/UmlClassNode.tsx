@@ -70,7 +70,7 @@ export function UmlClassNode({ data, selected }: NodeProps<UmlClassNodeType>) {
         className={cn(
           'flex shrink-0 flex-col items-center justify-center rounded-t-[2px] border-b px-3',
           rule,
-          filled ? 'bg-foreground dark:bg-field-class' : 'bg-muted'
+          filled ? 'bg-mark dark:bg-field-class' : 'bg-muted'
         )}
       >
         {data.description && (

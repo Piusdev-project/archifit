@@ -192,6 +192,8 @@ export interface NodeData {
   description?: string;
   // Draws the spot where a decision happens as filled.
   emphasis?: boolean;
+  // Color the user picked. Unset means the one from frameTones.
+  color?: FrameColor;
   // Why this spot was chosen. First line is the title, the rest is the body, shown under the node.
   reason?: string;
   // Leader line length from the node edge to the reason text (px)
@@ -434,7 +436,11 @@ export type GraphNode =
 
 // Frame (section) color: key of the --frame-* tokens in globals.css. Hardcoding is banned,
 // so pick from the defined palette instead of an arbitrary hex.
-export type FrameColor = 'neutral' | 'blue' | 'green' | 'amber' | 'purple' | 'red';
+export const FRAME_COLORS = ['neutral', 'blue', 'green', 'amber', 'purple', 'red'] as const;
+export type FrameColor = (typeof FRAME_COLORS)[number];
+
+export const isFrameColor = (value: unknown): value is FrameColor =>
+  FRAME_COLORS.includes(value as FrameColor);
 
 // Figma/FigJam-style frame: a rectangle that holds nodes. Kept in its own array, apart from
 // GraphNode, and merged in at render time as a type:'frame' RF node drawn behind nodes.
@@ -476,6 +482,8 @@ export interface EdgeRoute {
 // Mutable data of a graph edge
 export interface EdgeData {
   kind: EdgeKind;
+  // Color the user picked. Unset means the one from frameTones.
+  color?: FrameColor;
   sourceEnd?: AssociationEnd;
   targetEnd?: AssociationEnd;
   // Crow's foot at both ends of an ERD relationship. sourceCardinality is the symbol at the source

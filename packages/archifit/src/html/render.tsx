@@ -307,12 +307,12 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
                     aria-pressed="false"
                     className={LEGEND_ITEM}
                   >
-                    <EdgeLineSample kind={kind} width={44} toned={tones.edges.size > 0} />
+                    <EdgeLineSample kind={kind} width={44} toned={tones.byTarget} />
                     {nameIn(EDGE_META[kind], locale)}
                   </button>
                 </li>
               ))}
-              {tones.edges.size > 0 && (
+              {tones.byTarget && (
                 <li data-legend-tone className="px-1.5 py-1 whitespace-nowrap">
                   {t({
                     en: 'Line color = where it goes',

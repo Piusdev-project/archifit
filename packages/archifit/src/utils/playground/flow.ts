@@ -11,7 +11,7 @@ import type {
   NodeData,
 } from '@/types/playground';
 
-import type { FrameTones } from './frameTones';
+import { toneStroke, type FrameTones } from './frameTones';
 import { isContainerNode } from './geometry';
 
 // Lines are at 0 too, and React Flow paints nodes after them.
@@ -23,6 +23,14 @@ export const EDGE_LABEL_Z = 1;
 export interface Toned {
   tone?: FrameColor;
 }
+
+// Repaints a node of any shape: cards read their tone, and all shapes draw with these variables.
+export const pickedStyle = ({ color }: NodeData) =>
+  color && {
+    '--field-class': toneStroke(color),
+    '--rule': toneStroke(color),
+    '--mark': toneStroke(color),
+  };
 
 interface Selected {
   nodeIds: string[];
@@ -63,10 +71,13 @@ export function toFlowNodes(
     data: tones?.nodes.has(n.id) ? { ...n.data, tone: tones.nodes.get(n.id) } : n.data,
     type: n.type ?? 'domain',
     selected: selectedSet.has(n.id),
-    // Clicks pass through Lifeline dashes and the inside of Fragments and holders.
-    ...(n.type === 'seq-lifeline' || n.type === 'seq-fragment' || isContainerNode(n)
-      ? { style: { pointerEvents: 'none' as const } }
-      : {}),
+    style: {
+      ...pickedStyle(n.data),
+      // Clicks pass through Lifeline dashes and the inside of Fragments and holders.
+      ...((n.type === 'seq-lifeline' || n.type === 'seq-fragment' || isContainerNode(n)) && {
+        pointerEvents: 'none' as const,
+      }),
+    },
     // A Fragment fills its name tab itself, and messages are drawn over its body.
     zIndex: n.type === 'seq-fragment' ? -1 : isContainerNode(n) ? HOLDER_Z : 1,
   }));

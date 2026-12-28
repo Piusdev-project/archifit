@@ -53,7 +53,7 @@ export function FlowStepNode({ data, selected }: NodeProps<Node<FlowStepNodeData
           d={outline(data.step)}
           className={cn(
             'stroke-rule dark:stroke-field-class',
-            data.emphasis ? 'fill-foreground dark:fill-field-class' : 'fill-card'
+            data.emphasis ? 'fill-mark dark:fill-field-class' : 'fill-card'
           )}
         />
         {data.reason && data.step === 'flow-decision' && (

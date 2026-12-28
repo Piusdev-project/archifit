@@ -14,9 +14,7 @@ export function TreeItemNode({ data, selected }: NodeProps<Node<NodeData, 'tree-
       style={TREE_ITEM_SIZE}
       className={cn(
         'relative rounded-md border border-rule dark:border-field-class',
-        data.emphasis
-          ? 'bg-foreground text-background dark:bg-field-class'
-          : 'bg-card text-foreground',
+        data.emphasis ? 'bg-mark text-background dark:bg-field-class' : 'bg-card text-foreground',
         selected && 'outline outline-2 outline-dashed outline-offset-4 outline-ring'
       )}
     >

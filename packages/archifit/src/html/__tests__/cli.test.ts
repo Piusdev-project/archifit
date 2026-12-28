@@ -173,6 +173,32 @@ describe('archifit command', () => {
     for (const english of ['>writes<', '>Data<']) expect(legend).not.toContain(english);
   });
 
+  it('draws a picked color on any shape, keeps it in the link, and rejects an unknown one', async () => {
+    const input = (color: string) => ({
+      nodes: [
+        { id: 'a', part: 'flowchart:process', label: 'A', data: { color } },
+        { id: 'b', part: 'flowchart:process', label: 'B' },
+      ],
+      edges: [{ from: 'a', to: 'b', data: { color: 'red' } }],
+    });
+    const { html, result } = draw('picked', input('green'));
+    const styleOf = (label: string) =>
+      html.match(new RegExp(`style="([^"]*)" data-id="[^"]*"[^>]*aria-label="${label}"`))![1];
+    expect(styleOf('A')).toContain('--field-class:var(--frame-green)');
+    expect(styleOf('B')).not.toContain('--field-class');
+    expect(html.match(/<path[^>]*react-flow__edge-path[^>]*>/)![0]).toContain('var(--frame-red)');
+    const { nodes, edges } = await decodeDiagram(new URL(result.link).hash);
+    expect([nodes[0]!.data.color, edges[0]!.data.color]).toEqual(['green', 'red']);
+    expect(() => draw('unknown', input('pink'))).toThrow(/pink/);
+
+    // The side faces of a deployment node are painted outside the node.
+    const box = draw('picked-box', {
+      nodes: [{ id: 'n', part: 'deployment:node', label: 'N', data: { color: 'red' } }],
+      edges: [],
+    }).html;
+    expect(box.match(/<svg[^>]*stroke-rule[^>]*>/)![0]).toContain('var(--frame-red)');
+  });
+
   it('shows the constraints of a database schema', () => {
     const { html } = draw('schema', {
       nodes: [

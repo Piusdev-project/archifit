@@ -43,9 +43,7 @@ export function DataFlowElementNode({
           'flex size-full flex-col items-center justify-center px-4 text-center',
           ELEMENT_BOX[data.element],
           rule,
-          data.emphasis
-            ? 'bg-foreground text-background dark:bg-field-class'
-            : 'bg-card text-foreground'
+          data.emphasis ? 'bg-mark text-background dark:bg-field-class' : 'bg-card text-foreground'
         )}
       >
         <span className={cn('text-[11px] leading-tight', quiet)}>

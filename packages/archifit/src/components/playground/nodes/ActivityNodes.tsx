@@ -40,9 +40,7 @@ export function ActionNode({ data, selected }: NodeProps<Node<NodeData, 'act-act
       className={cn(
         'relative flex items-center justify-center rounded-2xl border px-3',
         rule,
-        data.emphasis
-          ? 'bg-foreground text-background dark:bg-field-class'
-          : 'bg-card text-foreground',
+        data.emphasis ? 'bg-mark text-background dark:bg-field-class' : 'bg-card text-foreground',
         selected && selectedRing
       )}
     >
@@ -71,27 +69,21 @@ export function ActivityControlNode({
       className={cn('relative', selected && selectedRing)}
     >
       <SideHandles />
-      {data.control === 'initial-node' && (
-        <span className="block size-full rounded-full bg-foreground" />
-      )}
+      {data.control === 'initial-node' && <span className="block size-full rounded-full bg-mark" />}
       {data.control === 'activity-final' && (
-        <span className="flex size-full items-center justify-center rounded-full border-2 border-foreground">
-          <span className="block size-[60%] rounded-full bg-foreground" />
+        <span className="flex size-full items-center justify-center rounded-full border-2 border-mark">
+          <span className="block size-[60%] rounded-full bg-mark" />
         </span>
       )}
       {data.control === 'flow-final' && (
         <svg viewBox="0 0 28 28" className="block size-full overflow-visible">
-          <circle cx={14} cy={14} r={13} strokeWidth={2} className="fill-card stroke-foreground" />
-          <path d="M5 5L23 23M23 5L5 23" strokeWidth={2} className="stroke-foreground" />
+          <circle cx={14} cy={14} r={13} strokeWidth={2} className="fill-card stroke-mark" />
+          <path d="M5 5L23 23M23 5L5 23" strokeWidth={2} className="stroke-mark" />
         </svg>
       )}
       {data.control === 'decision' && (
         <svg viewBox="0 0 36 36" className="block size-full overflow-visible">
-          <path
-            d="M18 1L35 18L18 35L1 18Z"
-            strokeWidth={1.5}
-            className="fill-card stroke-foreground"
-          />
+          <path d="M18 1L35 18L18 35L1 18Z" strokeWidth={1.5} className="fill-card stroke-mark" />
         </svg>
       )}
       {data.reason && (
@@ -107,7 +99,7 @@ export function ForkJoinNode({ data, selected }: NodeProps<Node<ForkJoinNodeData
       role="img"
       aria-label={`fork/join ${data.label}`}
       style={barSize(data.orientation)}
-      className={cn('relative rounded-sm bg-foreground', selected && selectedRing)}
+      className={cn('relative rounded-sm bg-mark', selected && selectedRing)}
     >
       <SideHandles />
       {data.reason && (

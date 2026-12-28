@@ -3,7 +3,6 @@ import type {
   EdgeData,
   EdgeKind,
   EdgeRoute,
-  FrameColor,
   FragmentOperand,
   FragmentOperator,
   LoopBounds,
@@ -20,6 +19,7 @@ import type {
   ToolDefinition,
   ToolSource,
 } from '@/types/playground';
+import { isFrameColor } from '@/types/playground';
 
 import { LocalizedError } from '@/i18n/localized';
 
@@ -70,15 +70,6 @@ const STATE_FIELD_REDUCER_VALUES: ReadonlyArray<StateFieldReducer> = [
 const TOOL_SOURCE_VALUES: ReadonlyArray<ToolSource> = ['local', 'mcp'];
 
 const MODEL_TIER_VALUES: ReadonlyArray<string> = ['small', 'medium', 'large'];
-
-const FRAME_COLOR_VALUES: ReadonlyArray<FrameColor> = [
-  'neutral',
-  'blue',
-  'green',
-  'amber',
-  'purple',
-  'red',
-];
 
 // Safely narrows whether a key exists on an outside object.
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -390,6 +381,7 @@ function parseNode(raw: unknown, index: number, nodeIds: Set<string>): GraphNode
     tags: [...data.tags],
     ...(typeof data.description === 'string' ? { description: data.description } : {}),
     ...(data.emphasis === true ? { emphasis: true } : {}),
+    ...(isFrameColor(data.color) ? { color: data.color } : {}),
     ...(typeof data.reason === 'string' ? { reason: data.reason } : {}),
     ...(isFiniteNumber(data.reasonDrop) ? { reasonDrop: data.reasonDrop } : {}),
     ...(data.reasonSide === 'right' ? { reasonSide: 'right' as const } : {}),
@@ -699,6 +691,7 @@ function parseEdge(
   const targetEnd = parseAssociationEnd(d.targetEnd);
   const edgeData: EdgeData = {
     kind,
+    ...(isFrameColor(d.color) ? { color: d.color } : {}),
     ...(typeof d.order === 'number' ? { order: d.order } : {}),
     ...(typeof d.label === 'string' ? { label: d.label } : {}),
     ...(typeof d.event === 'string' ? { event: d.event } : {}),
@@ -919,7 +912,7 @@ function parseFrame(raw: unknown, index: number, ids: Set<string>): FrameNode {
       ko: `frame ${raw.id} 의 label 이 문자열이 아닙니다.`,
     });
   }
-  if (typeof raw.color !== 'string' || !FRAME_COLOR_VALUES.includes(raw.color as FrameColor)) {
+  if (!isFrameColor(raw.color)) {
     throw new LocalizedError({
       en: `Frame ${raw.id}: invalid color: ${String(raw.color)}`,
       ko: `frame ${raw.id} 의 color 가 유효하지 않습니다: ${String(raw.color)}`,
@@ -931,7 +924,7 @@ function parseFrame(raw: unknown, index: number, ids: Set<string>): FrameNode {
     width: raw.width,
     height: raw.height,
     label: raw.label,
-    color: raw.color as FrameColor,
+    color: raw.color,
   };
 }
 

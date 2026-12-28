@@ -37,6 +37,9 @@
   --radius-4xl: 4px;
   --color-destructive-foreground: var(--destructive-foreground);
   --color-rule: var(--rule);
+  /* Ink of symbols and filled parts, unless the user picked a color */
+  --color-mark: var(--mark, var(--foreground));
+  --color-mark-quiet: var(--mark, var(--muted-foreground));
   --color-band: var(--band);
   --color-signal: var(--signal);
   --color-field-llm: var(--field-llm);

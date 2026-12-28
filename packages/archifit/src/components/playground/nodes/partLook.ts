@@ -22,37 +22,37 @@ const TONE_STYLE: Record<FrameColor, DomainStyleSpec> = {
     container: 'border-rule dark:border-frame-neutral',
     band: 'bg-frame-neutral',
     icon: 'text-frame-neutral',
-    fill: 'bg-foreground dark:bg-frame-neutral',
+    fill: 'bg-mark dark:bg-frame-neutral',
   },
   blue: {
     container: 'border-rule dark:border-frame-blue',
     band: 'bg-frame-blue',
     icon: 'text-frame-blue',
-    fill: 'bg-foreground dark:bg-frame-blue',
+    fill: 'bg-mark dark:bg-frame-blue',
   },
   green: {
     container: 'border-rule dark:border-frame-green',
     band: 'bg-frame-green',
     icon: 'text-frame-green',
-    fill: 'bg-foreground dark:bg-frame-green',
+    fill: 'bg-mark dark:bg-frame-green',
   },
   amber: {
     container: 'border-rule dark:border-frame-amber',
     band: 'bg-frame-amber',
     icon: 'text-frame-amber',
-    fill: 'bg-foreground dark:bg-frame-amber',
+    fill: 'bg-mark dark:bg-frame-amber',
   },
   purple: {
     container: 'border-rule dark:border-frame-purple',
     band: 'bg-frame-purple',
     icon: 'text-frame-purple',
-    fill: 'bg-foreground dark:bg-frame-purple',
+    fill: 'bg-mark dark:bg-frame-purple',
   },
   red: {
     container: 'border-rule dark:border-frame-red',
     band: 'bg-frame-red',
     icon: 'text-frame-red',
-    fill: 'bg-foreground dark:bg-frame-red',
+    fill: 'bg-mark dark:bg-frame-red',
   },
 };
 
@@ -62,7 +62,7 @@ function getDomainStyle(domain: Domain): DomainStyleSpec {
       container: 'border-rule dark:border-field-cloud',
       band: 'bg-field-cloud',
       icon: 'text-field-cloud',
-      fill: 'bg-foreground dark:bg-field-cloud',
+      fill: 'bg-mark dark:bg-field-cloud',
     };
   }
   switch (domain) {
@@ -71,14 +71,14 @@ function getDomainStyle(domain: Domain): DomainStyleSpec {
         container: 'border-rule dark:border-field-llm',
         band: 'bg-field-llm',
         icon: 'text-field-llm',
-        fill: 'bg-foreground dark:bg-field-llm',
+        fill: 'bg-mark dark:bg-field-llm',
       };
     case 'backend':
       return {
         container: 'border-rule dark:border-field-service',
         band: 'bg-field-service',
         icon: 'text-field-service',
-        fill: 'bg-foreground dark:bg-field-service',
+        fill: 'bg-mark dark:bg-field-service',
       };
     case 'uml':
     case 'design-pattern':
@@ -87,7 +87,7 @@ function getDomainStyle(domain: Domain): DomainStyleSpec {
         container: 'border-rule dark:border-field-class',
         band: 'bg-field-class',
         icon: 'text-field-class',
-        fill: 'bg-foreground dark:bg-field-class',
+        fill: 'bg-mark dark:bg-field-class',
       };
   }
 }
