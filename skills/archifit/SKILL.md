@@ -21,8 +21,8 @@ It needs Node.js 20.12 or later and nothing else. Below, `ARCHIFIT` stands for `
 1. **Read the source first.** When the diagram is about code or a document, take names and connections from it. Do not draw a part or connection you have not confirmed.
 2. **Pick one question** the diagram answers, then pick the domain from the table. If the user named a kind of diagram that has no row, or no row answers the question, follow [When nothing fits](#when-nothing-fits) before you draw.
 3. **List the parts** with `ARCHIFIT parts <domain>`. It prints the `part` values, the edge kinds, and the `data` fields each accepts. Use only those values.
-4. **Write the JSON** to `<name>.input.json` with your file-writing tool, where the user asked or in the current directory. Do not put the JSON inside a shell command: quotes in it make the command stop for approval.
-5. **Draw** with `ARCHIFIT draw <name>.input.json -o <name>.html --lang <code>`. `--lang` is the language of the conversation, such as `en` or `ko`.
+4. **Write the JSON** to `<name>.input.json` with your file-writing tool, in the folder from [Where to save](#where-to-save). Do not put the JSON inside a shell command: quotes in it make the command stop for approval.
+5. **Draw** with `ARCHIFIT draw <folder>/<name>.input.json -o <folder>/<name>.html --lang <code>`. `--lang` is the language of the conversation, such as `en` or `ko`.
 6. **Reply** with a Markdown link to the HTML file on the last line: the full path as the text and its `file://` URL as the target, with spaces and other special characters percent-encoded. Say that the edit button at the top right of the page opens the diagram on the canvas. Do not paste the `link` value: it holds the whole diagram and runs to thousands of characters. Do not open a browser.
 
 Keep the `.input.json` file. To change the diagram later, edit it and draw again.
@@ -59,6 +59,16 @@ If the command fails, it prints the reason. Fix the JSON and run it again.
 - One diagram can mix parts from several domains, for example an API from `backend` and a database from `infra-aws`.
 - When the user names only a subject, such as "draw our payment system", choose the domain yourself and do not ask.
 <!-- end:when-nothing-fits -->
+
+## Where to save
+
+Save both files in the first place that applies:
+
+1. where the user asked
+2. where the project's instructions or existing diagrams put them
+3. `diagrams/` in the current project
+
+Reuse a file name only to update that same diagram: `draw` replaces an existing file without asking. Do not commit the files unless the user asks. In a temporary git worktree, say that the files disappear with it.
 
 ## Input
 
@@ -114,6 +124,6 @@ If the user does not want the check, tell them to set `ARCHIFIT_NO_UPDATE_CHECK=
 ## Other cases
 
 - **The user asks for the link**, or cannot open files on this machine: give the `link` value on its own line, complete and unshortened.
-- **The user edited the diagram on the canvas** and wants the file updated: they copy the link there, and `ARCHIFIT draw '<link>' -o <name>.html` turns it into HTML.
+- **The user edited the diagram on the canvas** and wants the file updated: they copy the link there, and `ARCHIFIT draw '<link>' -o <folder>/<name>.html` turns it into HTML.
 - **The diagram is too large for a link**: the output has `json` instead of `link`. The page has no edit button. Give the user that JSON file and tell them to import it at https://archifit.io/playground.
 - **The user does not want the "Made with ArchiFit" line**: add `--no-footer`.
