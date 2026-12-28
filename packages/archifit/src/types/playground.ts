@@ -453,6 +453,8 @@ export interface FrameNode {
   height: number;
   // Frame name (title bar, inline edit)
   label: string;
+  // Distance of the name from the left edge. Auto layout sets it when a line passes at the edge.
+  titleX?: number;
   color: FrameColor;
 }
 

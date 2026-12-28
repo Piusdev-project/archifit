@@ -108,6 +108,14 @@ export function arcBackEdges(
     const own = routes[id].label;
     const allowed = crossings([start, corner, bend, next], others);
 
+    const crowded = (a: Point, b: Point) =>
+      others.some((o) =>
+        segments(o).some(
+          ([c, d]) =>
+            Math.abs(c[flow] - d[flow]) < 1 && rectsIntersect(box(a, b, TRACK_GAP), box(c, d))
+        )
+      );
+
     for (const spot of cornersOnly ? SPOTS.slice(0, 1) : SPOTS) {
       const f = node[flow] + node[SIZE[flow]] * spot;
       const inset = Math.min(f - node[flow], node[flow] + node[SIZE[flow]] - f);
@@ -118,14 +126,28 @@ export function arcBackEdges(
       const stub = [at(f, edge), at(f, track)];
       const outside = [at(f, edge + Math.sign(track - edge) * (CLEAR + 1)), stub[1]] as const;
       if (avoid.some((r) => rectsIntersect(box(...outside, CLEAR), r))) continue;
-      const beside = box(...outside, TRACK_GAP);
-      const crowded = others.some((o) =>
-        segments(o).some(
-          ([a, b]) => Math.abs(a[flow] - b[flow]) < 1 && rectsIntersect(beside, box(a, b))
-        )
-      );
-      if (crowded || crossings([...stub, next], others) > allowed) continue;
+      if (crowded(...outside) || crossings([...stub, next], others) > allowed) continue;
       return { points: [...stub, ...points.slice(3)], side };
+    }
+
+    // The side is taken, for example by the name of a boundary. Keep the end where it is, and turn
+    // at the first clear spot past the node instead of past everything around it.
+    const borders = holders.flatMap((h) =>
+      [h[flow], h[flow] + h[SIZE[flow]]].map((f) =>
+        box(at(f, h[cross]), at(f, h[cross] + h[SIZE[cross]]))
+      )
+    );
+    let f = start[flow] - sign * STUB;
+    while ((f - corner[flow]) * sign > CLEAR && !(own && (own[flow] - f) * sign < CLEAR)) {
+      const turn = [at(f, start[cross]), at(f, track)] as const;
+      const hit = [...avoid, ...borders].find((r) => rectsIntersect(box(...turn, CLEAR), r));
+      if (hit) {
+        f = sign < 0 ? hit[flow] + hit[SIZE[flow]] + CLEAR + 1 : hit[flow] - CLEAR - 1;
+      } else if (crowded(...turn) || crossings([start, ...turn, next], others) > allowed) {
+        f -= sign * TRACK_GAP;
+      } else {
+        return { points: [start, ...turn, ...points.slice(3)], side: null };
+      }
     }
     return null;
   };
@@ -136,12 +158,12 @@ export function arcBackEdges(
     const start = turnEnd(route.points, source, id, -1, corners.source);
     if (start) {
       routes[id] = { ...route, points: start.points };
-      handles[id] = { ...handles[id], sourceHandle: start.side };
+      if (start.side) handles[id] = { ...handles[id], sourceHandle: start.side };
     }
     const end = turnEnd([...routes[id].points].reverse(), target, id, 1, corners.target);
     if (end) {
       routes[id] = { ...routes[id], points: end.points.reverse() };
-      handles[id] = { ...handles[id], targetHandle: end.side };
+      if (end.side) handles[id] = { ...handles[id], targetHandle: end.side };
     }
   }
 }

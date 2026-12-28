@@ -4,6 +4,7 @@ import { EDGE_META, edgeLabelText } from '../../edges';
 import { boundsOf, getFrameRect, getNodeRect, rectContains, rectsIntersect } from '../../geometry';
 import { crossingCount, labelRect } from '../../backEdges';
 import { reasonRect } from '../../layout';
+import { parseSnapshot } from '../../persistence';
 import { buildDrawing, editDiagram, listParts } from '../diagram';
 
 describe('buildDrawing', () => {
@@ -28,6 +29,42 @@ describe('buildDrawing', () => {
     expect(direct.position.y).toBeGreaterThan(top.position.y);
     expect(direct.data.width).toBeGreaterThan(top.data.width!);
     expect(await draw({ data: place })).toEqual(direct);
+  });
+
+  describe('the name of a frame', () => {
+    const draw = async (label: string, others: string[] = []) => {
+      const { snapshot } = await buildDrawing(
+        {
+          frames: [{ id: 'review', label }],
+          nodes: [
+            { id: 'in', part: 'flowchart:process' },
+            { id: 'ask', part: 'flowchart:decision', parent: 'review' },
+            ...others.map((id) => ({ id, part: 'flowchart:process', parent: 'review' })),
+          ],
+          edges: [{ from: 'in', to: 'ask' }],
+        },
+        'DOWN'
+      );
+      const frame = snapshot.frames![0]!;
+      const line = snapshot.edges[0]!.data.route!.points[0]!.x - frame.position.x;
+      return { snapshot, frame, line };
+    };
+
+    it('stays at the left when no line passes there', async () => {
+      expect((await draw('Review')).frame.titleX).toBeUndefined();
+    });
+
+    it('moves past a line, and keeps its place when saved', async () => {
+      const { snapshot, frame, line } = await draw('Reviewed by staff', ['check', 'answer']);
+      // Without this the line would not pass through the name.
+      expect(line).toBeLessThan(12 * frame.label.length);
+      expect(frame.titleX).toBeGreaterThan(line);
+      expect(parseSnapshot(snapshot).frames![0]!.titleX).toBe(frame.titleX);
+    });
+
+    it('stays at the left when it fits nowhere else', async () => {
+      expect((await draw('Reviewed by staff')).frame.titleX).toBeUndefined();
+    });
   });
 
   describe('a backward edge', () => {
@@ -76,10 +113,92 @@ describe('buildDrawing', () => {
         expect(lines.filter((line) => rectsIntersect(line, reason))).toEqual([]);
       }
     });
+
+    it.each([
+      ['data-flow:trust-boundary', 'App'],
+      ['data-flow:trust-boundary', 'Backend of the mobile app'],
+      ['c4:system-boundary', 'App'],
+      ['deployment:node', 'App'],
+    ])('leaves a %s named "%s" right past its name', async (part, label) => {
+      const reason = 'Why\nThe stored token has to match, so the old key alone is not enough.';
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: [
+            { id: 'bad', part: 'data-flow:source' },
+            { id: 'user', part: 'data-flow:source' },
+            { id: 'app', part, label },
+            { id: 'check', part: 'data-flow:process', parent: 'app' },
+            { id: 'renew', part: 'data-flow:process', parent: 'app', data: { reason } },
+            { id: 'data', part: 'data-flow:store', parent: 'app' },
+            { id: 'deny', part: 'data-flow:consumer' },
+          ],
+          edges: [
+            { from: 'bad', to: 'check', label: 'forged token' },
+            { from: 'check', to: 'deny', label: 'bad signature' },
+            { from: 'user', to: 'check', label: 'new token' },
+            { from: 'check', to: 'data', label: 'valid only' },
+            { from: 'user', to: 'renew', label: 'old refresh token' },
+            { from: 'renew', to: 'user', label: 'fresh token' },
+          ],
+        },
+        'RIGHT'
+      );
+      const back = snapshot.edges.find((e) => e.data.label === 'fresh token')!;
+      const holder = getNodeRect(snapshot.nodes.find((n) => n.data.catalogId === part)!);
+      const store = getNodeRect(snapshot.nodes.find((n) => n.data.catalogId.endsWith(':store'))!);
+      const { points } = back.data.route!;
+      expect(Math.max(...points.map((p) => p.x))).toBeLessThan(store.x);
+      // 7px is about the narrowest average letter at the size of the name.
+      const name = { x: holder.x + 12, y: holder.y, width: 7 * label.length, height: 28 };
+      const lines = points
+        .slice(1)
+        .map((p, i) => boundsOf([p, points[i]!].map((q) => ({ ...q, width: 0, height: 0 }))));
+      expect(lines.filter((line) => rectsIntersect(line, name))).toEqual([]);
+    });
+
+    // A drawing this large is packed closer, which leaves little room between a part and its frame.
+    it('does not run along the border of the frame it leaves', async () => {
+      const step = (id: string, parent?: string) => ({ id, part: 'data-flow:process', parent });
+      const table = (id: string, parent: string) => ({ id, part: 'data-flow:store', parent });
+      const reason =
+        'Why\nThe jobs that load rows and content read only this copy and never call the source, ' +
+        'so a change there does not stop them. Finding new places by area has ended.';
+      const { snapshot } = await buildDrawing(
+        {
+          frames: ['collect', 'app', 'db'].map((id) => ({ id, label: id })),
+          nodes: [
+            { id: 'list', part: 'data-flow:source' },
+            step('register', 'collect'),
+            { ...table('places', 'collect'), description: 'First copy', data: { reason } },
+            step('load'),
+            step('match'),
+            step('report', 'app'),
+            table('rows', 'db'),
+            table('links', 'db'),
+            table('content', 'db'),
+          ],
+          edges: [
+            { from: 'list', to: 'register', label: 'candidates' },
+            { from: 'register', to: 'places', label: 'place and content' },
+            { from: 'places', to: 'load', label: 'content' },
+            { from: 'links', to: 'load' },
+            { from: 'load', to: 'content' },
+            { from: 'match', to: 'rows', label: 'place ID' },
+            { from: 'report', to: 'rows' },
+          ],
+        },
+        'RIGHT'
+      );
+      const frame = getFrameRect(snapshot.frames!.find((f) => f.label === 'db')!);
+      const right = snapshot.edges.flatMap((e) => e.data.route!.points.map((p) => p.x));
+      const turn = Math.max(...right);
+      expect(turn).toBeGreaterThan(frame.x);
+      expect(Math.abs(turn - (frame.x + frame.width))).toBeGreaterThanOrEqual(8);
+    });
   });
 
   it.each(['RIGHT', 'DOWN'] as const)(
-    'attaches lines to the corners of a flowchart decision in %s',
+    'attaches lines and their labels to the corners of a flowchart decision in %s',
     async (direction) => {
       const { snapshot } = await buildDrawing(
         {
@@ -123,6 +242,15 @@ describe('buildDrawing', () => {
           const corner = corners[side as keyof typeof corners];
           expect(point.x).toBeCloseTo(corner.x);
           expect(point.y).toBeCloseTo(corner.y);
+        }
+        for (const e of leaving) {
+          const start = e.data.route!.points[0]!;
+          const label = labelRect(e.data.route!, edgeLabelText(e.data)!)!;
+          const dx = Math.max(label.x - start.x, start.x - label.x - label.width, 0);
+          const dy = Math.max(label.y - start.y, start.y - label.y - label.height, 0);
+          // Reason text can be up to 64px wider than its node, and the label stays clear of it.
+          expect(Math.hypot(dx, dy)).toBeLessThan(node.data.reason ? 70 : 10);
+          for (const n of snapshot.nodes) expect(rectsIntersect(label, getNodeRect(n))).toBe(false);
         }
         const sides = leaving.map((e) => e.sourceHandle);
         expect(new Set(sides).size).toBe(leaving.length);

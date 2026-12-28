@@ -924,6 +924,7 @@ function parseFrame(raw: unknown, index: number, ids: Set<string>): FrameNode {
     width: raw.width,
     height: raw.height,
     label: raw.label,
+    ...(isFiniteNumber(raw.titleX) ? { titleX: raw.titleX } : {}),
     color: raw.color,
   };
 }

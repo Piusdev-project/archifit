@@ -83,6 +83,49 @@ describe('autoLayout', () => {
     }
   );
 
+  it('wraps where one line passes instead of sending the lines of a branch around', async () => {
+    const step = (id: string, kind: string) => ({ id, part: `flowchart:${kind}`, label: id });
+    const { snapshot } = await buildDrawing(
+      {
+        nodes: [
+          step('in', 'data'),
+          ...['valid', 'id', 'name', 'address', 'generic', 'passed', 'owned'].map((id) =>
+            step(id, 'decision')
+          ),
+          ...['update', 'insert', 'record'].map((id) => step(id, 'process')),
+          ...['skip', 'none', 'stop', 'keep', 'replace'].map((id) => step(id, 'terminator')),
+        ],
+        edges: [
+          ['in', 'valid'],
+          ['valid', 'skip', 'No'],
+          ['valid', 'id', 'Yes'],
+          ['id', 'update', 'Yes'],
+          ['id', 'name', 'No'],
+          ['name', 'update', 'Yes'],
+          ['name', 'address', 'No'],
+          ['address', 'update', 'Yes'],
+          ['address', 'generic', 'No'],
+          ['generic', 'none', 'Yes'],
+          ['generic', 'insert', 'No'],
+          ['update', 'record'],
+          ['insert', 'record'],
+          ['record', 'passed'],
+          ['passed', 'stop', 'No'],
+          ['passed', 'owned', 'Yes'],
+          ['owned', 'keep', 'Yes'],
+          ['owned', 'replace', 'No'],
+        ].map(([from, to, label]) => ({ from: from!, to: to!, label })),
+      },
+      'DOWN'
+    );
+    const y = (id: string) => snapshot.nodes.find((n) => n.id === id)!.position.y;
+    const label = (id: string) => snapshot.nodes.find((n) => n.id === id)!.data.label;
+    const up = snapshot.edges
+      .filter((e) => y(e.target) < y(e.source))
+      .map((e) => `${label(e.source)} > ${label(e.target)}`);
+    expect(up).toEqual(['record > passed']);
+  });
+
   it.each(['RIGHT', 'DOWN'] as const)(
     'packs nested frames closer only when they are too small to read in %s',
     async (direction) => {

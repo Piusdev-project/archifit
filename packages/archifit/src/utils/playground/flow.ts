@@ -55,7 +55,7 @@ export function toFlowNodes(
     id: f.id,
     type: 'frame',
     position: f.position,
-    data: { label: f.label, color: f.color },
+    data: { label: f.label, titleX: f.titleX, color: f.color },
     style: { width: f.width, height: f.height, pointerEvents: 'none' },
     width: f.width,
     height: f.height,
