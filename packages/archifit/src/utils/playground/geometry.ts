@@ -131,7 +131,7 @@ export function boundsOf(rects: ReadonlyArray<Rect>): Rect {
 }
 
 // Expands a rect by `by` on all sides.
-function inflate(rect: Rect, by: number): Rect {
+export function inflate(rect: Rect, by: number): Rect {
   return {
     x: rect.x - by,
     y: rect.y - by,

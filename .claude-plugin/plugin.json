@@ -1,5 +1,9 @@
 {
   "name": "archifit",
+<<<<<<< HEAD
   "version": "0.15.0",
+=======
+  "version": "0.14.2",
+>>>>>>> origin/main
   "description": "Holds the latest version number for installed copies. The plugin is in plugins/archifit."
 }

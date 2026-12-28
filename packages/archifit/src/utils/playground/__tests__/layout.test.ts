@@ -1,8 +1,9 @@
-import type { FrameNode } from '@/types/playground';
+import type { FrameNode, GraphNode } from '@/types/playground';
 
-import { applyLayoutResult, autoLayout, loopRect, recommendDirection } from '../layout';
+import { applyLayoutResult, autoLayout, loopRect, reasonRect, recommendDirection } from '../layout';
+import { edgeLabelSize } from '../edgePath';
 import { buildDrawing } from '../mcp/diagram';
-import { getFrameRect, getNodeRect, rectsIntersect } from '../geometry';
+import { getFrameRect, getNodeRect, rectContains, rectsIntersect } from '../geometry';
 
 type Direction = 'DOWN' | 'RIGHT';
 
@@ -142,6 +143,60 @@ describe('autoLayout', () => {
       expect(long).toBeGreaterThanOrEqual(40);
     }
   );
+
+  it.each(['RIGHT', 'DOWN'] as const)(
+    'leaves no more space around a label than an unlabeled line takes in %s',
+    async (direction) => {
+      const [flow, size] =
+        direction === 'RIGHT' ? (['x', 'width'] as const) : (['y', 'height'] as const);
+      const gap = ([a, b]: GraphNode[]) => {
+        const [from, to] = [getNodeRect(a!), getNodeRect(b!)];
+        return to[flow] - from[flow] - from[size];
+      };
+      const plain = gap((await nested(4, direction)).nodes.slice(-2));
+      const labeled = gap((await chain(2, direction)).nodes);
+      expect(labeled - edgeLabelSize('next')[size]).toBeLessThanOrEqual(plain);
+    }
+  );
+
+  it('gives a line without a label about the same room as the labeled lines beside it', async () => {
+    const part = 'data-flow:process';
+    const { snapshot } = await buildDrawing(
+      {
+        nodes: ['a', 'b', 'c'].map((id) => ({ id, part, label: id })),
+        edges: [
+          { from: 'a', to: 'b', label: 'next' },
+          { from: 'b', to: 'c' },
+        ],
+      },
+      'RIGHT'
+    );
+    const [a, b, c] = snapshot.nodes.map((n) => n.position.x);
+    expect(b! - a! - edgeLabelSize('next').width).toBe(c! - b!);
+  });
+
+  it('makes room for reason text only where it would run into something', async () => {
+    const draw = async (reason?: string) => {
+      const part = 'data-flow:process';
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: ['a', 'b'].map((id) => ({ id, part, label: id, parent: 'f', data: { reason } })),
+          edges: [{ from: 'a', to: 'b', label: 'next' }],
+          frames: [{ id: 'f', label: 'Flow' }],
+        },
+        'RIGHT'
+      );
+      return snapshot;
+    };
+    const plain = await draw();
+    const explained = await draw('Why\nThe text under a part is wider than the part itself.');
+    const [a, b] = explained.nodes;
+    const gap = ({ nodes }: typeof plain) => nodes[1]!.position.x - nodes[0]!.position.x;
+    expect(gap(explained)).toBe(gap(plain));
+    expect(rectsIntersect(reasonRect(a!)!, reasonRect(b!)!)).toBe(false);
+    // The last part has only the frame border beside it.
+    expect(rectContains(getFrameRect(explained.frames![0]!), reasonRect(b!)!)).toBe(true);
+  });
 
   it.each(['RIGHT', 'DOWN'] as const)(
     'keeps the names of packed nested frames inside the frame around them in %s',
