@@ -12,6 +12,8 @@ export type Domain =
   | 'infra-aws'
   | 'infra-gcp'
   | 'infra-azure'
+  | 'infra-cloudflare'
+  | 'infra-oci'
   | 'uml'
   | 'design-pattern'
   | 'sequence'
@@ -30,7 +32,7 @@ export type Domain =
 export type Framework = 'spring' | 'nestjs' | 'django' | 'generic';
 
 // Cloud provider of an Infra node. Set when picked from the palette, and can be changed.
-export type Provider = 'aws' | 'gcp' | 'azure' | 'generic';
+export type Provider = 'aws' | 'gcp' | 'azure' | 'cloudflare' | 'oci' | 'generic';
 
 // Edge meanings per domain: 25 kinds (including 8 LangGraph extensions)
 export type EdgeKind =

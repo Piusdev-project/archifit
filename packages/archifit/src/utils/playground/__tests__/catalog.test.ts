@@ -2,6 +2,7 @@ import type { EdgeKind } from '@/types/playground';
 
 import { CATALOG, DOMAIN_META, defaultProviderFor, getCatalogItem, listByDomain } from '../catalog';
 
+import { CATALOG_ICONS } from '../../../components/playground/nodes/catalogIcons';
 import { DEFAULT_EDGE_KIND_BY_DOMAIN, EDGE_KINDS_BY_DOMAIN, EDGE_META } from '../edges';
 
 const domains = DOMAIN_META.map((m) => m.id);
@@ -20,8 +21,20 @@ describe('catalog and edge kind registration', () => {
     }
   });
 
+  it('every part names an icon that is registered', () => {
+    const missing = CATALOG.filter((i) => !(i.icon in CATALOG_ICONS)).map((i) => [i.id, i.icon]);
+    expect(missing).toEqual([]);
+  });
+
+  it('every infra domain sets the provider it is named after', () => {
+    for (const d of domains.filter((d) => d.startsWith('infra-'))) {
+      expect(defaultProviderFor(d)).toBe(d.slice('infra-'.length));
+    }
+  });
+
   it('every cloud has NAT, load balancer and private endpoint parts', () => {
-    const clouds = domains.filter((d) => defaultProviderFor(d));
+    // The Cloudflare parts have no NAT or private endpoint.
+    const clouds = domains.filter((d) => defaultProviderFor(d) && d !== 'infra-cloudflare');
     expect(clouds.length).toBeGreaterThan(0);
     for (const d of clouds) {
       const tags = new Set(listByDomain(d).flatMap((i) => i.defaultTags ?? []));

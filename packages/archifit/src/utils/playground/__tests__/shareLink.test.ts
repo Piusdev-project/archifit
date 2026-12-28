@@ -33,9 +33,16 @@ describe('shareLink', () => {
       list.map((n) => [Math.round(n.position.x), Math.round(n.position.y)]);
     expect(at(after.nodes)).toEqual(at(before.nodes));
     expect(at(after.frames)).toEqual(at(before.frames));
-    expect(after.nodes.map((n) => [n.type ?? 'domain', n.data.label, n.data.reason])).toEqual(
-      before.nodes.map((n) => [n.type ?? 'domain', n.data.label, n.data.reason])
-    );
+    const shown = (d: typeof before) =>
+      d.nodes.map((n) => [
+        n.type ?? 'domain',
+        n.data.catalogId,
+        n.data.domain,
+        n.data.provider,
+        n.data.label,
+        n.data.reason,
+      ]);
+    expect(shown(after)).toEqual(shown(before));
     const indexOf = (d: typeof before, nodeId: string) => d.nodes.findIndex((n) => n.id === nodeId);
     const wires = (d: typeof before) =>
       d.edges.map((e) => [
@@ -47,6 +54,15 @@ describe('shareLink', () => {
         e.data.label,
       ]);
     expect(wires(after)).toEqual(wires(before));
+  });
+
+  it.each([
+    ['infra-cloudflare:workers', 'cloudflare'],
+    ['infra-oci:oke', 'oci'],
+  ])('keeps the provider of %s in a link', async (part, provider) => {
+    const { snapshot } = await buildDrawing({ nodes: [{ id: 'a', part }], edges: [] }, 'RIGHT');
+    const hash = await encodeDiagram({ nodes: snapshot.nodes, edges: [], frames: [] });
+    expect((await decodeDiagram(`#${hash}`)).nodes[0]!.data.provider).toBe(provider);
   });
 
   it('keeps variant and model size in the link, drops tool names', async () => {
