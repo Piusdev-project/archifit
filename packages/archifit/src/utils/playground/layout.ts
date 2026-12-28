@@ -12,7 +12,8 @@ import type {
 import { barSize } from './activity';
 import { arcBackEdges, crossingCount } from './backEdges';
 import { isDataSource } from './dataFlow';
-import { edgeLabelSize, SELF_LOOP } from './edgePath';
+import { edgeLabelSize, SELF_LOOP, textEm } from './edgePath';
+import { c4TypeLine } from './c4';
 import { EDGE_META, edgeLabelText } from './edges';
 import { eventModelIds, eventModelRow } from './eventModel';
 import { isDiamond } from './flowchart';
@@ -123,6 +124,24 @@ export function reasonRect(node: GraphNode): Rect | null {
   const rect = getNodeRect(node);
   const f = reasonFootprint(rect, node.data.reason, node.data.reasonSide, node.data.reasonDrop);
   return { ...f, x: rect.x + f.x, y: rect.y + f.y };
+}
+
+// Width of the name row of a holder, from its left. A row without a fill takes only its text, so
+// lines may pass beside it. Sizes match the node components.
+function nameWidth(node: GraphNode): number {
+  const { width } = getNodeRect(node);
+  const name = 12 + 14 * textEm(node.data.label);
+  const type = (text: string) => 8 + 11 * textEm(text);
+  switch (node.type) {
+    case 'df-boundary':
+      return Math.min(width, name + type('[Trust boundary]'));
+    case 'c4-boundary':
+      return Math.min(width, name + type(c4TypeLine(node.data.boundary)));
+    case 'dep-node':
+      return Math.min(width, Math.max(name, 12 + 12 * textEm('«executionEnvironment»')));
+    default:
+      return width;
+  }
 }
 
 type Direction = LayoutOptions['direction'];
@@ -330,6 +349,8 @@ const HEAD = 56;
 const CONTAINER_PADDING = `[top=${HEAD},left=${PAD},bottom=${PAD},right=${PAD}]`;
 // Height of the frame name above its border
 const FRAME_TITLE = 28;
+// Color swatch and gap before the title
+const FRAME_SWATCH = 20;
 const NODE_SPACING = 60;
 // Room for an arrowhead between a label and the part below it, and between a label and a line
 const ARROW_ROOM = 16;
@@ -418,7 +439,8 @@ const CLEAR_GAIN = 1.2;
 
 // How to make a drawing smaller when it is too small to read
 interface Fit {
-  wrap?: boolean;
+  // Where the flow may be cut: only where one line passes, or anywhere
+  wrap?: 'SINGLE_EDGE' | 'MULTI_EDGE';
   // Closer layers and thinner frame padding
   dense?: boolean;
 }
@@ -454,7 +476,7 @@ function layeredOptions(direction: Direction, { wrap, dense }: Fit): Record<stri
     // Backward edges also leave the out side, loop back to the in side, and avoid forward ones.
     'elk.layered.feedbackEdges': 'true',
     ...(wrap && {
-      'elk.layered.wrapping.strategy': 'MULTI_EDGE',
+      'elk.layered.wrapping.strategy': wrap,
       // The default way of moving cuts to a legal spot crashes on some nested graphs.
       'elk.layered.wrapping.validify.strategy': 'LOOK_BACK',
       'elk.aspectRatio': String(SCREEN.width / SCREEN.height),
@@ -1122,13 +1144,14 @@ async function layoutReadable(
   const tight = { ...options, minSizes: options.minSizes ?? new Map() };
   const shrunk = options.minSizes ? first : await layoutClear(nodes, edges, frames, tight);
   const wrapped = await layoutWrapped(nodes, edges, frames, tight, shrunk);
-  if (wrapped.zoom >= READABLE_ZOOM) return wrapped;
+  if (wrapped.zoom >= READABLE_ZOOM && !wrapped.detours) return wrapped;
 
-  // Still too small: pack parts closer.
+  // Still too small, or lines run back past other parts: pack parts closer.
   const fit = { dense: true };
   const packed = await layoutClear(nodes, edges, frames, tight, fit);
   const dense = await layoutWrapped(nodes, edges, frames, tight, packed, fit);
-  return dense.zoom > wrapped.zoom && noWorse(dense, wrapped) ? dense : wrapped;
+  const gain = wrapped.detours && !dense.detours ? CLEAR_GAIN : 1;
+  return dense.zoom * gain > wrapped.zoom && noWorse(dense, wrapped) ? dense : wrapped;
 }
 
 // Wraps the outermost flow when that is clearly easier to read, otherwise returns `straight`.
@@ -1141,19 +1164,29 @@ async function layoutWrapped(
   fit: Fit = {}
 ): Promise<Laid> {
   if (straight.zoom >= READABLE_ZOOM) return straight;
-  // ELK's wrapping can throw on nested graphs. The unwrapped drawing is still correct then.
-  const wrapped = await layoutClear(nodes, edges, frames, options, { ...fit, wrap: true }).catch(
-    () => null
-  );
-  const better =
-    wrapped && wrapped.zoom >= straight.zoom * CLEAR_GAIN && noWorse(wrapped, straight);
-  return better ? wrapped : straight;
+  const wrapAt = async (wrap: Fit['wrap']) => {
+    // ELK's wrapping can throw on nested graphs. The unwrapped drawing is still correct then.
+    const laid = await layoutClear(nodes, edges, frames, options, { ...fit, wrap }).catch(
+      () => null
+    );
+    return laid && laid.zoom >= straight.zoom * CLEAR_GAIN && noWorse(laid, straight) ? laid : null;
+  };
+  const anywhere = await wrapAt('MULTI_EDGE');
+  if (!anywhere) return straight;
+  // Every line that passes a cut runs back to the start of the next column, so cut where one line
+  // passes unless other cuts give clearly larger text.
+  const single = await wrapAt('SINGLE_EDGE');
+  return single && anywhere.zoom < single.zoom * CLEAR_GAIN
+    ? single
+    : { ...anywhere, detours: true };
 }
 
 interface Laid {
   result: LayoutResult;
   // Zoom at which the whole drawing fits the screen
   zoom: number;
+  // Wrapped where several lines pass, so all of them run back to the start of the next column
+  detours?: boolean;
 }
 
 const lines = ({ result }: Laid) => Object.values(result.routes).map((r) => r.points);
@@ -1215,26 +1248,38 @@ async function layoutOnce(
   const directionIn = (id: string): Direction => (rowsAround(id).length > 0 ? 'DOWN' : direction);
   const isTree = nodes.some(isTreeItem);
   const layered = {
-    ...layeredOptions(direction, { ...fit, wrap: fit.wrap && !isTree }),
+    ...layeredOptions(direction, { ...fit, wrap: isTree ? undefined : fit.wrap }),
     ...(isTree && TREE_OPTIONS),
   };
 
   // Passes each edge's EDGE_META.weight as ELK priority. Sequence and pool edges also use node ids.
-  // Labels are passed as center labels so they get room between layers.
+  // Labels are passed as center labels so they get room between layers. An answer sits right where it
+  // leaves the decision, which takes no layer of its own.
   // ELK turns the lighter line of a cycle around, so a line out of a data source weighs double.
   const dataSources = new Set(nodes.filter(isDataSource).map((n) => n.id));
+  const decisions = new Set(nodes.filter(isDiamond).map((n) => n.id));
   const toElkEdge = (edge: GraphEdge, source: string, target: string): ElkEdge => {
     const text = edgeLabelText(edge.data);
     return {
       id: edge.id,
       sources: [source],
       targets: [target],
-      labels: text ? [{ id: `${edge.id}:label`, text, ...edgeLabelSize(text) }] : undefined,
+      labels: text
+        ? [
+            {
+              id: `${edge.id}:label`,
+              text,
+              ...edgeLabelSize(text),
+              layoutOptions: {
+                'elk.edgeLabels.placement': decisions.has(edge.source) ? 'TAIL' : 'CENTER',
+              },
+            },
+          ]
+        : undefined,
       layoutOptions: {
         'elk.layered.priority.direction': String(
           EDGE_META[edge.data.kind].weight * (dataSources.has(edge.source) ? 2 : 1)
         ),
-        'elk.edgeLabels.placement': 'CENTER',
       },
     };
   };
@@ -1336,7 +1381,7 @@ async function layoutOnce(
             ...(parentOf.get(box.id) === null
               ? layered
               : {
-                  ...layeredOptions(flow, { ...fit, wrap: false }),
+                  ...layeredOptions(flow, { ...fit, wrap: undefined }),
                   ...(isTree && TREE_OPTIONS),
                 }),
             'elk.padding':
@@ -1578,10 +1623,15 @@ async function layoutOnce(
         ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
         ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
         ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
-        ...frameRects.map((r) => ({ ...r, y: r.y - FRAME_TITLE, height: FRAME_TITLE })),
+        ...frameRects.map((r, i) => ({
+          ...r,
+          y: r.y - FRAME_TITLE,
+          width: Math.min(r.width, FRAME_SWATCH + 12 * textEm(frames[i].label)),
+          height: FRAME_TITLE,
+        })),
         ...holderNodes.map((n) => ({
           ...getNodeRect(n),
-          ...(isLayer(n) ? { width: LAYER_NAME_WIDTH } : { height: HEAD }),
+          ...(isLayer(n) ? { width: LAYER_NAME_WIDTH } : { width: nameWidth(n), height: HEAD }),
         })),
       ],
       holders: [...frameRects, ...holderRects],

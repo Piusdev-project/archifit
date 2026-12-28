@@ -21,13 +21,17 @@ const LABEL_LINE = 16;
 const LABEL_PAD_X = 6;
 const LABEL_PAD_Y = 2;
 const LABEL_BORDER = 1;
-export function edgeLabelSize(text: string): { width: number; height: number } {
-  const em = [...text].reduce(
+// Text width in font sizes. Never smaller than the real render.
+export function textEm(text: string): number {
+  return [...text].reduce(
     (sum, ch) => sum + (/[\u1100-\uD7FF]/.test(ch) ? 1 : ch === ' ' ? 0.3 : 0.7),
     0
   );
+}
+
+export function edgeLabelSize(text: string): { width: number; height: number } {
   return {
-    width: Math.ceil(em * LABEL_PX) + 2 * (LABEL_PAD_X + LABEL_BORDER),
+    width: Math.ceil(textEm(text) * LABEL_PX) + 2 * (LABEL_PAD_X + LABEL_BORDER),
     height: LABEL_LINE + 2 * (LABEL_PAD_Y + LABEL_BORDER),
   };
 }
