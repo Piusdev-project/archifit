@@ -16,7 +16,7 @@ export function HolderFill({
   className,
   children,
 }: {
-  node: Pick<NodeProps, 'positionAbsoluteX' | 'positionAbsoluteY'>;
+  node: Pick<NodeProps, 'id' | 'positionAbsoluteX' | 'positionAbsoluteY'>;
   width: number;
   height: number;
   className: string;
@@ -26,6 +26,7 @@ export function HolderFill({
     <ViewportPortal>
       <div
         aria-hidden
+        data-holder-id={node.id}
         className={cn('pointer-events-none absolute top-0 left-0 -z-1', className)}
         style={{
           width,

@@ -2,6 +2,8 @@
 
 import type { HighlightTarget } from '@/utils/playground/highlight';
 import type { Rect } from '@/utils/playground/geometry';
+import type { PickParts } from '@/utils/playground/selection';
+import type { Locale } from '@/i18n/localized';
 
 export const DATA_ID = 'archifit-data';
 
@@ -10,7 +12,7 @@ export type Lit = [nodeIds: string[], edgeIds: string[]];
 
 export interface PageData {
   bounds: Rect;
-  // Position to center on for each node
-  centers: Record<string, [x: number, y: number]>;
+  parts: PickParts;
+  locale: Locale;
   lit: Record<HighlightTarget['type'], Record<string, Lit>>;
 }

@@ -8,7 +8,7 @@ Diagrams from Claude Code and Codex that open on an editable canvas.
 
 Ask your coding agent for a diagram and you get an HTML file:
 
-- **Read it anywhere.** It opens offline and makes no network requests. Hover to follow connections, and click a part to read what it does.
+- **Read it anywhere.** It opens offline and makes no network requests. Hover to follow connections, and click a part to read what it does. Drag to select parts, then press ⌘⇧C (Ctrl+Shift+C) to copy them as a PNG.
 - **Edit it.** The button at the top right opens the same diagram at [archifit.io](https://archifit.io), where you can move parts, change connections, and share it again. No account needed.
 
 To send the diagram without the file, ask your agent for the link. It is long because it holds the whole diagram.

@@ -22,6 +22,7 @@ import {
   usedNodeKinds,
   type HighlightTarget,
 } from '@/utils/playground/highlight';
+import { pickParts } from '@/utils/playground/selection';
 import { diagramBounds, type Diagram } from '@/utils/playground/shareLink';
 
 import css from '../../dist/page.css';
@@ -49,7 +50,7 @@ const BORDER: Record<string, number> = {
 };
 
 const NOTICE =
-  '<!-- ArchiFit (MIT). Contains code from React Flow (MIT), Tailwind CSS (MIT), Lucide (ISC), and D3 (ISC). -->';
+  '<!-- ArchiFit (MIT). Contains code from React Flow (MIT), Tailwind CSS (MIT), Lucide (ISC), D3 (ISC), and html-to-image (MIT). -->';
 
 export interface PageOptions {
   title: string;
@@ -128,6 +129,7 @@ function drawing(
       nodesDraggable={false}
       nodesConnectable={false}
       elementsSelectable={false}
+      panOnDrag={[1, 2]}
       proOptions={{ hideAttribution: true }}
     />
   );
@@ -143,7 +145,12 @@ function drawing(
   return html.replace(slot, () => slot + labels);
 }
 
-function pageData(nodes: GraphNode[], edges: GraphEdge[], frames: Diagram['frames']): PageData {
+function pageData(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  frames: Diagram['frames'],
+  locale: Locale
+): PageData {
   const lit = (type: HighlightTarget['type'], ids: string[]): Record<string, Lit> =>
     Object.fromEntries(
       ids.flatMap((id): [string, Lit][] => {
@@ -171,12 +178,8 @@ function pageData(nodes: GraphNode[], edges: GraphEdge[], frames: Diagram['frame
       y: bounds.y - FRAME_TITLE_HEIGHT,
       height: bounds.height + FRAME_TITLE_HEIGHT,
     },
-    centers: Object.fromEntries(
-      nodes.map((n) => {
-        const { x, y, width, height } = getNodeRect(n);
-        return [n.id, [x + width / 2, y + height / 2]];
-      })
-    ),
+    parts: pickParts(nodes, edges, frames),
+    locale,
     lit: {
       node: lit(
         'node',
@@ -219,7 +222,7 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
     ...edges.map((e) => ({ type: 'edge' as const, id: e.id })),
   ];
   // Keeps </script> from cutting it off.
-  const data = JSON.stringify(pageData(nodes, edges, frames)).replace(/</g, '\\u003c');
+  const data = JSON.stringify(pageData(nodes, edges, frames, locale)).replace(/</g, '\\u003c');
 
   const page = renderToStaticMarkup(
     <LocaleContext value={locale}>
@@ -271,7 +274,7 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
             <div className="relative min-h-0 flex-1">
               <div
                 data-canvas
-                className="absolute inset-0 cursor-grab overflow-hidden active:cursor-grabbing"
+                className="absolute inset-0 overflow-hidden"
                 dangerouslySetInnerHTML={{ __html: drawing(nodes, diagram, tones, locale) }}
               />
               <div className="absolute bottom-3 left-3 z-10 flex flex-col rounded-sm border border-border bg-card max-md:hidden">

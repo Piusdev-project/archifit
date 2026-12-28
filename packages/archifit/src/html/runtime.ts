@@ -1,10 +1,11 @@
-// Script that runs inside the HTML file: zoom and pan, highlight, and explanation cards.
+// Script that runs inside the HTML file: zoom and pan, highlight, selection, and explanation cards.
 
 import { getViewportForBounds } from '@xyflow/system';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity, zoomTransform, type D3ZoomEvent } from 'd3-zoom';
 import 'd3-transition';
 
+import { attachPicker } from '@/components/playground/preview/picker';
 import type { HighlightTarget } from '@/utils/playground/highlight';
 
 import { DATA_ID, type PageData } from './pageData';
@@ -24,6 +25,19 @@ const viewport = $('.react-flow__viewport');
 const cardHost = $('[data-card]').firstElementChild as HTMLElement;
 const dimming = document.head.appendChild(document.createElement('style'));
 
+// ---- Selection ----
+
+const picker = attachPicker({
+  canvas,
+  parts: data.parts,
+  locale: data.locale,
+  onPick: (busy) => {
+    selecting = busy;
+    if (pinned) showPinned(null);
+    hover(null);
+  },
+});
+
 // ---- Zoom and pan ----
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -32,9 +46,11 @@ let shown: 'start' | 'whole' | 'moved' = 'start';
 const surface = select(canvas);
 const zoomer = zoom<HTMLElement, unknown>()
   .scaleExtent([MIN_ZOOM, MAX_ZOOM])
-  .filter((e: MouseEvent) =>
-    e.type === 'wheel' ? e.ctrlKey || e.metaKey : !e.ctrlKey && !e.button
-  )
+  // Same as the ArchiFit canvas: dragging selects, and the other buttons or Space move the view.
+  .filter((e: MouseEvent) => {
+    if (e.type === 'wheel') return e.ctrlKey || e.metaKey;
+    return e.type !== 'mousedown' || e.button > 0 || picker.panning;
+  })
   .on('zoom', ({ transform, sourceEvent }: D3ZoomEvent<HTMLElement, unknown>) => {
     if (sourceEvent) shown = 'moved';
     viewport.style.transform = `translate(${transform.x}px,${transform.y}px) scale(${transform.k})`;
@@ -96,6 +112,8 @@ const BACKDROP = '.react-flow__node-frame,.react-flow__node-seq-fragment';
 
 let hovered: HighlightTarget | null = null;
 let pinned: HighlightTarget | null = null;
+// Parts are being selected, so the pointer highlights nothing.
+let selecting = false;
 
 const same = (a: HighlightTarget | null, b: HighlightTarget | null) =>
   a?.type === b?.type && a?.id === b?.id;
@@ -141,13 +159,20 @@ function paint() {
     (edgeIds.length > 0 ? '{stroke-width:3px!important}' : '');
 }
 
-function hover(target: HighlightTarget | null) {
+function hover(next: HighlightTarget | null) {
+  const target = selecting ? null : next;
   if (same(target, hovered)) return;
   hovered = target;
   paint();
 }
 
 function pin(target: HighlightTarget | null) {
+  selecting = false;
+  picker.select(target?.type === 'node' ? [target.id] : []);
+  showPinned(target);
+}
+
+function showPinned(target: HighlightTarget | null) {
   pinned = target;
   paint();
   for (const el of document.querySelectorAll('[aria-pressed]')) {
@@ -192,7 +217,10 @@ addEventListener('keydown', (e) => {
 
 function center(id: string) {
   shown = 'moved';
-  return moving().call(zoomer.translateTo, ...data.centers[id]);
+  const { x, y, width, height } = [...data.parts.nodes, ...data.parts.holders].find(
+    (n) => n.id === id
+  )!.rect;
+  return moving().call(zoomer.translateTo, x + width / 2, y + height / 2);
 }
 
 // Moves the card to the corner where it hides the fewest kept parts. On a phone it stays below.

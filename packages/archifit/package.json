@@ -1,6 +1,6 @@
 {
   "name": "archifit",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
   "license": "MIT",
   "homepage": "https://archifit.io",
@@ -104,6 +104,10 @@
       "types": "./lib/utils/playground/persistence.d.ts",
       "default": "./lib/utils/playground/persistence.js"
     },
+    "./picker": {
+      "types": "./lib/components/playground/preview/picker.d.ts",
+      "default": "./lib/components/playground/preview/picker.js"
+    },
     "./react/CardinalityGlyph": {
       "types": "./lib/components/playground/edges/CardinalityGlyph.d.ts",
       "default": "./lib/components/playground/edges/CardinalityGlyph.js"
@@ -135,6 +139,10 @@
     "./react/partLook": {
       "types": "./lib/components/playground/nodes/partLook.d.ts",
       "default": "./lib/components/playground/nodes/partLook.js"
+    },
+    "./selection": {
+      "types": "./lib/utils/playground/selection.d.ts",
+      "default": "./lib/utils/playground/selection.js"
     },
     "./sequence": {
       "types": "./lib/utils/playground/sequence.d.ts",
@@ -177,6 +185,7 @@
     "@xyflow/react": "^12.10.0",
     "clsx": "^2.1.1",
     "elkjs": "^0.11.1",
+    "html-to-image": "^1.11.13",
     "lucide-react": ">=0.562.0 <1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -190,6 +199,9 @@
       "optional": true
     },
     "elkjs": {
+      "optional": true
+    },
+    "html-to-image": {
       "optional": true
     },
     "lucide-react": {
@@ -221,6 +233,7 @@
     "d3-zoom": "3.0.0",
     "elkjs": "0.11.1",
     "esbuild": "0.28.2",
+    "html-to-image": "1.11.13",
     "lucide-react": "0.562.0",
     "prettier": "3.7.4",
     "react": "19.2.3",
