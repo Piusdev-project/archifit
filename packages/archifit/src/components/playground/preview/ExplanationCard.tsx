@@ -2,53 +2,77 @@
 
 import { X } from 'lucide-react';
 
-import { useT } from '@/i18n/useT';
-import type { GraphEdge, GraphNode } from '@/types/playground';
+import { nameIn } from '@/i18n/localized';
+import { useLocale, useT } from '@/i18n/useT';
+import { cn } from '@/lib/utils';
+import type { FrameColor, GraphEdge, GraphNode } from '@/types/playground';
 import { getCatalogItem } from '@/utils/playground/catalog';
 import { EDGE_META, edgeLabelText } from '@/utils/playground/edges';
+import type { FrameTones } from '@/utils/playground/frameTones';
 import type { HighlightTarget } from '@/utils/playground/highlight';
+
+import { partIcon, partStyle } from '../nodes/partLook';
 
 interface Props {
   target: HighlightTarget | null;
   nodes: ReadonlyArray<GraphNode>;
   edges: ReadonlyArray<GraphEdge>;
+  // The colors the drawing uses, so the card matches it
+  tones?: FrameTones;
   onPickNode: (id: string) => void;
   onClose: () => void;
 }
 
 const HEADING = 'mt-4 text-[13px] font-semibold text-muted-foreground';
 
-const describe = (edge: GraphEdge) => edgeLabelText(edge.data) || EDGE_META[edge.data.kind].label;
+// Shapes other than cards have no color of their own on the canvas.
+const styleOf = (node: GraphNode, tone: FrameColor | undefined) =>
+  (node.type ?? 'domain') === 'domain' ? partStyle(node.data.domain, tone) : undefined;
 
 function NodeButton({
   node,
+  tone,
   note,
   onPick,
 }: {
   node: GraphNode | undefined;
+  tone?: FrameColor;
   note?: string;
   onPick: (id: string) => void;
 }) {
   if (!node) return null;
+  const Icon = partIcon(node.data);
   return (
     <button
       type="button"
       data-pick-node={node.id}
       onClick={() => onPick(node.id)}
-      className="w-full rounded-sm px-1.5 py-1 text-left text-sm hover:bg-muted"
+      className="flex w-full items-start gap-2 rounded-sm px-1.5 py-1 text-left text-sm hover:bg-muted"
     >
-      <span className="font-medium underline underline-offset-4">{node.data.label}</span>
-      {note && <span className="ml-2 text-muted-foreground">{note}</span>}
+      <Icon
+        size={16}
+        aria-hidden
+        className={cn('mt-0.5 shrink-0', styleOf(node, tone)?.icon ?? 'text-muted-foreground')}
+      />
+      <span>
+        <span className="font-medium underline underline-offset-4">{node.data.label}</span>
+        {note && <span className="ml-2 text-muted-foreground">{note}</span>}
+      </span>
     </button>
   );
 }
 
 /** Explanation of the pinned node or edge. Not shown when a legend item is pinned. */
-export function ExplanationCard({ target, nodes, edges, onPickNode, onClose }: Props) {
+export function ExplanationCard({ target, nodes, edges, tones, onPickNode, onClose }: Props) {
   const t = useT();
+  const locale = useLocale();
+  const kindOf = (edge: GraphEdge) => nameIn(EDGE_META[edge.data.kind], locale);
+  const describe = (edge: GraphEdge) => edgeLabelText(edge.data) || kindOf(edge);
   const nodeOf = (id: string) => nodes.find((n) => n.id === id);
   const node = target?.type === 'node' ? nodeOf(target.id) : undefined;
   const edge = target?.type === 'edge' ? edges.find((e) => e.id === target.id) : undefined;
+
+  const band = node && styleOf(node, tones?.nodes.get(node.id))?.band;
 
   let title = '';
   let body = null;
@@ -80,7 +104,7 @@ export function ExplanationCard({ target, nodes, edges, onPickNode, onClose }: P
         )}
         {part && (
           <>
-            <h3 className={HEADING}>{part.label}</h3>
+            <h3 className={HEADING}>{nameIn(part, locale)}</h3>
             {part.description && (
               <p className="mt-1 text-sm leading-relaxed">{t(part.description)}</p>
             )}
@@ -92,7 +116,12 @@ export function ExplanationCard({ target, nodes, edges, onPickNode, onClose }: P
             <ul className="-mx-1.5 mt-1">
               {list.links.map(({ e, peer }) => (
                 <li key={e.id}>
-                  <NodeButton node={nodeOf(peer)} note={describe(e)} onPick={onPickNode} />
+                  <NodeButton
+                    node={nodeOf(peer)}
+                    tone={tones?.nodes.get(peer)}
+                    note={describe(e)}
+                    onPick={onPickNode}
+                  />
                 </li>
               ))}
             </ul>
@@ -104,16 +133,22 @@ export function ExplanationCard({ target, nodes, edges, onPickNode, onClose }: P
     title = describe(edge);
     body = (
       <>
-        {title !== EDGE_META[edge.data.kind].label && (
-          <p className="mt-1.5 text-sm">{EDGE_META[edge.data.kind].label}</p>
-        )}
+        {title !== kindOf(edge) && <p className="mt-1.5 text-sm">{kindOf(edge)}</p>}
         <h3 className={HEADING}>{t({ en: 'From', ko: '출발' })}</h3>
         <div className="-mx-1.5 mt-1">
-          <NodeButton node={nodeOf(edge.source)} onPick={onPickNode} />
+          <NodeButton
+            node={nodeOf(edge.source)}
+            tone={tones?.nodes.get(edge.source)}
+            onPick={onPickNode}
+          />
         </div>
         <h3 className={HEADING}>{t({ en: 'To', ko: '도착' })}</h3>
         <div className="-mx-1.5 mt-1">
-          <NodeButton node={nodeOf(edge.target)} onPick={onPickNode} />
+          <NodeButton
+            node={nodeOf(edge.target)}
+            tone={tones?.nodes.get(edge.target)}
+            onPick={onPickNode}
+          />
         </div>
       </>
     );
@@ -126,6 +161,7 @@ export function ExplanationCard({ target, nodes, edges, onPickNode, onClose }: P
     >
       {body && (
         <section className="pointer-events-auto max-h-[45dvh] overflow-y-auto rounded-md border border-rule bg-card p-4 md:max-h-[70dvh]">
+          {band && <div aria-hidden className={cn('-mx-4 -mt-4 mb-3 h-1', band)} />}
           <div className="flex items-start justify-between gap-3">
             <h2 className="text-[17px] font-bold tracking-[-0.02em]">{title}</h2>
             <button

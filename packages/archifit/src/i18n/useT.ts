@@ -6,6 +6,10 @@ import { DEFAULT_LOCALE, translator, type Locale, type Translate } from './local
 
 export const LocaleContext = createContext<Locale>(DEFAULT_LOCALE);
 
+export function useLocale(): Locale {
+  return useContext(LocaleContext);
+}
+
 export function useT(): Translate {
-  return translator(useContext(LocaleContext));
+  return translator(useLocale());
 }

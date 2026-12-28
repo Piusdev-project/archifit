@@ -2,6 +2,7 @@
 
 import type { EdgeKind, GraphEdge, GraphNode } from '@/types/playground';
 
+import { getCatalogItem } from './catalog';
 import { getNodeRect, isContainerNode, nodeIdsInsideRect } from './geometry';
 import { carriedActivations } from './sequence';
 
@@ -9,7 +10,7 @@ export type HighlightTarget =
   | { type: 'node'; id: string }
   | { type: 'edge'; id: string }
   | { type: 'edge-kind'; id: EdgeKind }
-  // id is the catalogId
+  // id is a nodeKindOf value
   | { type: 'node-kind'; id: string };
 
 export interface Highlighted {
@@ -52,7 +53,7 @@ export function highlightOf(
   } else if (target.type === 'edge-kind') {
     lit = edges.filter((e) => e.data.kind === target.id);
   } else {
-    starts = nodes.filter((n) => n.data.catalogId === target.id).map((n) => n.id);
+    starts = nodes.filter((n) => nodeKindOf(n) === target.id).map((n) => n.id);
   }
 
   const nodeIds = new Set([...starts, ...lit.flatMap((e) => [e.source, e.target])]);
@@ -73,7 +74,23 @@ export function highlightOf(
   return { nodeIds, edgeIds: new Set(lit.map((e) => e.id)) };
 }
 
-// Legend node rows. Each used part once, in order of appearance.
+const variantWithIcon = (catalogId: string, variant: string | undefined) =>
+  getCatalogItem(catalogId)?.variants?.find((v) => v.value === variant && v.icon);
+
+// Legend row of a node: its part, or its variant when that looks different.
+function nodeKindOf({ data: { catalogId, variant } }: GraphNode): string {
+  return variantWithIcon(catalogId, variant) ? `${catalogId}#${variant}` : catalogId;
+}
+
+/** Name of a legend row, and the part it stands for */
+export function describeNodeKind(kind: string) {
+  const [catalogId, variant] = kind.split('#') as [string, string?];
+  const { label, ko } = variantWithIcon(catalogId, variant) ||
+    getCatalogItem(catalogId) || { label: catalogId };
+  return { catalogId, variant, label, ko };
+}
+
+// Legend node rows. Each used kind once, in order of appearance.
 export function usedNodeKinds(nodes: ReadonlyArray<GraphNode>): string[] {
-  return [...new Set(nodes.filter((n) => n.type !== 'legend').map((n) => n.data.catalogId))];
+  return [...new Set(nodes.filter((n) => n.type !== 'legend').map(nodeKindOf))];
 }

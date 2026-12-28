@@ -6,63 +6,19 @@
 
 import { useMemo } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { AlertTriangle, Box, Radio, Sparkles } from 'lucide-react';
+import { Radio, Sparkles } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { defaultProviderFor, getCatalogItem } from '@/utils/playground/catalog';
 import { capsuleSize } from '@/utils/playground/geometry';
-import type { Domain, NodeData } from '@/types/playground';
+import type { NodeData } from '@/types/playground';
+import type { Toned } from '@/utils/playground/flow';
 
-import { CATALOG_ICONS } from './catalogIcons';
 import { NodeReason } from './NodeReason';
+import { partIcon, partStyle } from './partLook';
 
 // React Flow Node type alias: a 'domain' node carries NodeData as data.
-type DomainNodeType = Node<NodeData, 'domain'>;
-
-// Per-domain style sets. Plate and ink lines are shared; the top band and icon show the field.
-interface DomainStyleSpec {
-  container: string;
-  band: string;
-  icon: string;
-  // Where decisions happen: filled with ink in light, the field color in dark.
-  fill: string;
-}
-
-function getDomainStyle(domain: Domain): DomainStyleSpec {
-  if (defaultProviderFor(domain)) {
-    return {
-      container: 'border-rule dark:border-field-cloud',
-      band: 'bg-field-cloud',
-      icon: 'text-field-cloud',
-      fill: 'bg-foreground dark:bg-field-cloud',
-    };
-  }
-  switch (domain) {
-    case 'langgraph':
-      return {
-        container: 'border-rule dark:border-field-llm',
-        band: 'bg-field-llm',
-        icon: 'text-field-llm',
-        fill: 'bg-foreground dark:bg-field-llm',
-      };
-    case 'backend':
-      return {
-        container: 'border-rule dark:border-field-service',
-        band: 'bg-field-service',
-        icon: 'text-field-service',
-        fill: 'bg-foreground dark:bg-field-service',
-      };
-    case 'uml':
-    case 'design-pattern':
-    default:
-      return {
-        container: 'border-rule dark:border-field-class',
-        band: 'bg-field-class',
-        icon: 'text-field-class',
-        fill: 'bg-foreground dark:bg-field-class',
-      };
-  }
-}
+type DomainNodeType = Node<NodeData & Toned, 'domain'>;
 
 // Common chip shape. The band carries color, so chips stay neutral.
 const CHIP = 'rounded-sm border border-border px-1.5 text-xs leading-4 text-foreground';
@@ -72,10 +28,9 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
   const catalogItem = useMemo(() => getCatalogItem(data.catalogId), [data.catalogId]);
 
   // domain is set on NodeData, so color selection is safe even without a catalog entry.
-  const style = getDomainStyle(data.domain);
+  const style = partStyle(data.domain, data.tone);
 
-  // The icon comes from catalog metadata, falling back to a warning icon.
-  const Icon = catalogItem ? (CATALOG_ICONS[catalogItem.icon] ?? Box) : AlertTriangle;
+  const Icon = partIcon(data);
 
   // Fallback style (warning tone) when the catalog entry is missing.
   const isMissing = !catalogItem;

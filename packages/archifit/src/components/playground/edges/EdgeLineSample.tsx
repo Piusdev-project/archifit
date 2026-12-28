@@ -1,3 +1,4 @@
+import { DEFAULT_LOCALE, nameIn, type Locale } from '@/i18n/localized';
 import { cn } from '@/lib/utils';
 import type { EdgeKind } from '@/types/playground';
 import { EDGE_META } from '@/utils/playground/edges';
@@ -8,13 +9,17 @@ const HEAD_WIDTH = 20;
 export function EdgeLineSample({
   kind,
   width = 112,
+  toned = false,
   className,
 }: {
   kind: EdgeKind;
   width?: number;
+  // The drawing colors lines by where they go, so the sample has no color of its own.
+  toned?: boolean;
   className?: string;
 }) {
-  const { stroke, dash, marker } = EDGE_META[kind];
+  const { dash, marker, ...meta } = EDGE_META[kind];
+  const stroke = toned ? 'var(--xyflow-muted)' : meta.stroke;
   const hollow = { fill: 'var(--card)', stroke, strokeWidth: 1.4 };
   return (
     <svg
@@ -54,13 +59,16 @@ export function EdgeLineSample({
 
 // List of line samples and names. Shared by the guide figure legend and the canvas legend part.
 // If interactive, hover or focus on an item highlights its type (Highlight reads data-legend-edge).
+// The language is a prop, since a server component cannot read it from context.
 export function EdgeLegendList({
   kinds,
   interactive = false,
+  locale = DEFAULT_LOCALE,
   className,
 }: {
   kinds: readonly EdgeKind[];
   interactive?: boolean;
+  locale?: Locale;
   className?: string;
 }) {
   return (
@@ -69,7 +77,7 @@ export function EdgeLegendList({
         const item = (
           <>
             <EdgeLineSample kind={kind} width={44} />
-            {EDGE_META[kind].label}
+            {nameIn(EDGE_META[kind], locale)}
           </>
         );
         const itemClass = 'inline-flex items-center gap-2 whitespace-nowrap';

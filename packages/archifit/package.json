@@ -1,6 +1,6 @@
 {
   "name": "archifit",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
   "license": "MIT",
   "homepage": "https://archifit.io",
@@ -76,6 +76,10 @@
       "types": "./lib/utils/playground/flowchart.d.ts",
       "default": "./lib/utils/playground/flowchart.js"
     },
+    "./frameTones": {
+      "types": "./lib/utils/playground/frameTones.d.ts",
+      "default": "./lib/utils/playground/frameTones.js"
+    },
     "./geometry": {
       "types": "./lib/utils/playground/geometry.d.ts",
       "default": "./lib/utils/playground/geometry.js"
@@ -127,6 +131,10 @@
     "./react/flowTypes": {
       "types": "./lib/components/playground/staticFlowTypes.d.ts",
       "default": "./lib/components/playground/staticFlowTypes.js"
+    },
+    "./react/partLook": {
+      "types": "./lib/components/playground/nodes/partLook.d.ts",
+      "default": "./lib/components/playground/nodes/partLook.js"
     },
     "./sequence": {
       "types": "./lib/utils/playground/sequence.d.ts",

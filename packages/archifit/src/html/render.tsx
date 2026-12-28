@@ -1,22 +1,27 @@
 // Turns a diagram into one HTML file. Nodes and edges use the same components as the canvas.
 
 import { ConnectionMode, ReactFlow, type Node, type Position } from '@xyflow/react';
-import { Box, Maximize, Minus, Moon, Plus, SquarePen, Sun } from 'lucide-react';
+import { Maximize, Minus, Moon, Plus, SquarePen, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { EdgeLineSample } from '@/components/playground/edges/EdgeLineSample';
-import { CATALOG_ICONS } from '@/components/playground/nodes/catalogIcons';
+import { partIcon } from '@/components/playground/nodes/partLook';
 import { ExplanationCard } from '@/components/playground/preview/ExplanationCard';
 import { EDGE_TYPES, STATIC_NODE_TYPES } from '@/components/playground/staticFlowTypes';
-import { translator, type Locale } from '@/i18n/localized';
+import { nameIn, translator, type Locale } from '@/i18n/localized';
 import { LocaleContext } from '@/i18n/useT';
 import type { GraphEdge, GraphNode } from '@/types/playground';
-import { getCatalogItem } from '@/utils/playground/catalog';
 import { EDGE_META, edgeLabelText, usedEdgeKinds } from '@/utils/playground/edges';
 import { toFlowEdges, toFlowNodes } from '@/utils/playground/flow';
 import { boundsOf, getNodeRect } from '@/utils/playground/geometry';
-import { highlightOf, usedNodeKinds, type HighlightTarget } from '@/utils/playground/highlight';
+import { frameTones, type FrameTones } from '@/utils/playground/frameTones';
+import {
+  describeNodeKind,
+  highlightOf,
+  usedNodeKinds,
+  type HighlightTarget,
+} from '@/utils/playground/highlight';
 import { diagramBounds, type Diagram } from '@/utils/playground/shareLink';
 
 import css from '../../dist/page.css';
@@ -92,20 +97,27 @@ function measured(node: Node, source: GraphNode | undefined): Node {
   };
 }
 
-function drawing(nodes: GraphNode[], { edges, frames }: Diagram, locale: Locale): string {
+function drawing(
+  nodes: GraphNode[],
+  { edges, frames }: Diagram,
+  tones: FrameTones,
+  locale: Locale
+): string {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const wrap = (children: ReactNode) =>
     renderToStaticMarkup(<LocaleContext value={locale}>{children}</LocaleContext>);
   takeLabels();
   const html = wrap(
     <ReactFlow
-      nodes={toFlowNodes(nodes, frames).map((n) => measured(n as Node, byId.get(n.id)))}
-      edges={toFlowEdges(edges).map((e) => ({
+      nodes={toFlowNodes(nodes, frames, undefined, tones).map((n) =>
+        measured(n as Node, byId.get(n.id))
+      )}
+      edges={toFlowEdges(edges, undefined, tones).map((e) => ({
         ...e,
         ariaRole: 'button' as const,
         ariaLabel: [
           `${byId.get(e.source)?.data.label} → ${byId.get(e.target)?.data.label}`,
-          edgeLabelText(e.data!) || EDGE_META[e.data!.kind].label,
+          edgeLabelText(e.data!) || nameIn(EDGE_META[e.data!.kind], locale),
         ].join(', '),
       }))}
       nodeTypes={STATIC_NODE_TYPES}
@@ -191,11 +203,13 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
   const { edges, frames } = diagram;
   // The legend below shows every type in use, so legends placed in the diagram are dropped.
   const nodes = diagram.nodes.filter((n) => n.type !== 'legend');
+  const tones = frameTones(nodes, edges, frames);
   const card = (target: HighlightTarget | null) => (
     <ExplanationCard
       target={target}
       nodes={nodes}
       edges={edges}
+      tones={tones}
       onPickNode={() => {}}
       onClose={() => {}}
     />
@@ -258,7 +272,7 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
               <div
                 data-canvas
                 className="absolute inset-0 cursor-grab overflow-hidden active:cursor-grabbing"
-                dangerouslySetInnerHTML={{ __html: drawing(nodes, diagram, locale) }}
+                dangerouslySetInnerHTML={{ __html: drawing(nodes, diagram, tones, locale) }}
               />
               <div className="absolute bottom-3 left-3 z-10 flex flex-col rounded-sm border border-border bg-card max-md:hidden">
                 {(
@@ -293,14 +307,22 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
                     aria-pressed="false"
                     className={LEGEND_ITEM}
                   >
-                    <EdgeLineSample kind={kind} width={44} />
-                    {EDGE_META[kind].label}
+                    <EdgeLineSample kind={kind} width={44} toned={tones.edges.size > 0} />
+                    {nameIn(EDGE_META[kind], locale)}
                   </button>
                 </li>
               ))}
+              {tones.edges.size > 0 && (
+                <li data-legend-tone className="px-1.5 py-1 whitespace-nowrap">
+                  {t({
+                    en: 'Line color = where it goes',
+                    ko: '선 색 = 도착하는 곳의 색',
+                  })}
+                </li>
+              )}
               {usedNodeKinds(nodes).map((id) => {
-                const item = getCatalogItem(id);
-                const Icon = (item && CATALOG_ICONS[item.icon]) ?? Box;
+                const kind = describeNodeKind(id);
+                const Icon = partIcon(kind);
                 return (
                   <li key={id}>
                     <button
@@ -310,7 +332,7 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
                       className={LEGEND_ITEM}
                     >
                       <Icon size={15} aria-hidden className="shrink-0" />
-                      {item?.label ?? id}
+                      {nameIn(kind, locale)}
                     </button>
                   </li>
                 );

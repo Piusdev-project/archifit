@@ -6,7 +6,12 @@ import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { DEFAULT_LOCALE, LOCALES, type Locale } from '@/i18n/localized';
-import { buildDrawing, listParts, readDirection } from '@/utils/playground/mcp/diagram';
+import {
+  buildDrawing,
+  drawingWarnings,
+  listParts,
+  readDirection,
+} from '@/utils/playground/mcp/diagram';
 import {
   ShareLinkError,
   decodeDiagram,
@@ -27,18 +32,25 @@ const USAGE = `Usage:
                                        Draw a diagram and print its file path and link
                                        <input> is a JSON file, - for stdin, or an archifit.io link`;
 
-async function read(input: string): Promise<{ title: string; diagram: Diagram }> {
+async function read(
+  input: string
+): Promise<{ title: string; diagram: Diagram; warnings?: string[] }> {
   if (/^https?:/.test(input)) {
     return { title: 'Diagram', diagram: await decodeDiagram(new URL(input).hash) };
   }
   const args = JSON.parse(readFileSync(input === '-' ? 0 : input, 'utf8'));
   const { snapshot } = await buildDrawing(args, readDirection(args, 'RIGHT'));
   const { nodes, edges, frames = [] } = snapshot;
-  return { title: String(args.title || 'Diagram'), diagram: { nodes, edges, frames } };
+  return {
+    title: String(args.title || 'Diagram'),
+    diagram: { nodes, edges, frames },
+    warnings: drawingWarnings(snapshot),
+  };
 }
 
 async function draw(input: string, out: string, lang: string, footer: boolean) {
-  const { title, diagram } = await read(input);
+  const { title, diagram, warnings = [] } = await read(input);
+  const notes = warnings.length > 0 ? { warnings } : {};
   const locale = LOCALES.find((l) => l === lang.split('-')[0]) ?? DEFAULT_LOCALE;
   const link = (src: LinkSource) => linkOrNothing(diagram, locale, src);
   const reply = await link('reply');
@@ -53,7 +65,7 @@ async function draw(input: string, out: string, lang: string, footer: boolean) {
   const file = resolve(out);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, html);
-  if (reply) return { html: file, link: reply };
+  if (reply) return { html: file, link: reply, ...notes };
 
   const json = `${file.replace(/\.html?$/i, '')}.json`;
   writeFileSync(json, JSON.stringify({ version: 2, ...diagram }, null, 2));
@@ -61,6 +73,7 @@ async function draw(input: string, out: string, lang: string, footer: boolean) {
     html: file,
     json,
     note: `Too large for a link. Import the JSON file at ${SITE}/playground to edit it.`,
+    ...notes,
   };
 }
 

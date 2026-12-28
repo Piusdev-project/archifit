@@ -8,6 +8,7 @@ import 'd3-transition';
 import type { HighlightTarget } from '@/utils/playground/highlight';
 
 import { DATA_ID, type PageData } from './pageData';
+import { CARD_MARGIN, openingView, roomiestCorner } from './view';
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 2;
@@ -26,8 +27,8 @@ const dimming = document.head.appendChild(document.createElement('style'));
 // ---- Zoom and pan ----
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-// After the user moves the view, window resizes keep that view.
-let moved = false;
+// What a window resize shows again. After the user moves the view, resizes keep that view.
+let shown: 'start' | 'whole' | 'moved' = 'start';
 const surface = select(canvas);
 const zoomer = zoom<HTMLElement, unknown>()
   .scaleExtent([MIN_ZOOM, MAX_ZOOM])
@@ -35,7 +36,7 @@ const zoomer = zoom<HTMLElement, unknown>()
     e.type === 'wheel' ? e.ctrlKey || e.metaKey : !e.ctrlKey && !e.button
   )
   .on('zoom', ({ transform, sourceEvent }: D3ZoomEvent<HTMLElement, unknown>) => {
-    if (sourceEvent) moved = true;
+    if (sourceEvent) shown = 'moved';
     viewport.style.transform = `translate(${transform.x}px,${transform.y}px) scale(${transform.k})`;
   });
 surface.call(zoomer);
@@ -50,12 +51,13 @@ canvas.addEventListener(
     // Shift + wheel can arrive as deltaY outside macOS.
     const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
     const { k } = zoomTransform(canvas);
-    moved = true;
+    shown = 'moved';
     surface.call(zoomer.translateBy, (-dx * speed) / k, (-dy * speed) / k);
   },
   { passive: false }
 );
 
+const screen = () => ({ width: canvas.clientWidth, height: canvas.clientHeight });
 const moving = () => surface.transition().duration(still.matches ? 0 : 300);
 
 function fit() {
@@ -66,13 +68,21 @@ function fit() {
   } = getViewportForBounds(data.bounds, canvas.clientWidth, canvas.clientHeight, MIN_ZOOM, 1, 0.06);
   surface.call(zoomer.transform, zoomIdentity.translate(x, y).scale(k));
 }
-fit();
-new ResizeObserver(() => moved || fit()).observe(canvas);
+
+function open() {
+  const { x, y, k } = openingView(data.bounds, screen());
+  surface.call(zoomer.transform, zoomIdentity.translate(x, y).scale(k));
+}
+open();
+new ResizeObserver(() => {
+  if (shown === 'start') open();
+  else if (shown === 'whole') fit();
+}).observe(canvas);
 
 document.addEventListener('click', (e) => {
   const action = (e.target as Element).closest<HTMLElement>('[data-zoom]')?.dataset.zoom;
   if (!action) return;
-  moved = action !== 'fit';
+  shown = action === 'fit' ? 'whole' : 'moved';
   if (action === 'fit') fit();
   else moving().call(zoomer.scaleBy, action === 'in' ? 1.2 : 1 / 1.2);
 });
@@ -151,6 +161,7 @@ function pin(target: HighlightTarget | null) {
   cardHost.replaceChildren(
     ...(card ? (card.content.cloneNode(true) as DocumentFragment).firstElementChild!.children : [])
   );
+  placeCard();
 }
 
 const toggle = (target: HighlightTarget | null) => pin(same(target, pinned) ? null : target);
@@ -180,8 +191,29 @@ addEventListener('keydown', (e) => {
 // ---- Explanation card and theme ----
 
 function center(id: string) {
-  moved = true;
-  moving().call(zoomer.translateTo, ...data.centers[id]);
+  shown = 'moved';
+  return moving().call(zoomer.translateTo, ...data.centers[id]);
+}
+
+// Moves the card to the corner where it hides the fewest kept parts. On a phone it stays below.
+function placeCard() {
+  const place = cardHost;
+  place.removeAttribute('style');
+  const card = place.firstElementChild;
+  const kept = pinned && data.lit[pinned.type][pinned.id]?.[0];
+  if (!card || !kept || !matchMedia('(min-width: 48rem)').matches) return;
+  const area = canvas.getBoundingClientRect();
+  const boxes = kept.map((id) => {
+    const { left, top, width, height } = document
+      .querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)!
+      .getBoundingClientRect();
+    return { x: left - area.left, y: top - area.top, width, height };
+  });
+  const { width, height } = card.getBoundingClientRect();
+  const [v, h] = roomiestCorner({ width, height }, screen(), boxes);
+  // Measured from the canvas, since the card host also spans the legend.
+  if (v === 'bottom') place.style.top = `${area.height - height - CARD_MARGIN}px`;
+  if (h === 'left') Object.assign(place.style, { left: `${CARD_MARGIN}px`, right: 'auto' });
 }
 
 // Brings a keyboard-focused node into view when it is off screen.
@@ -205,7 +237,7 @@ cardHost.addEventListener('click', (e) => {
   if (el.closest('[data-close-card]')) pin(null);
   const id = el.closest<HTMLElement>('[data-pick-node]')?.dataset.pickNode;
   if (!id) return;
-  center(id);
+  center(id).on('end', placeCard);
   pin({ type: 'node', id });
 });
 

@@ -23,8 +23,9 @@ import {
 } from '../edges';
 import { CARDINALITIES, ON_DELETE } from '../erd';
 import { boundsOf, findFreeRegion, getFrameRect, getNodeRect, isContainerNode } from '../geometry';
+import { isDiamond } from '../flowchart';
 import { isLayer } from '../layerStack';
-import { applyLayoutResult, autoLayout } from '../layout';
+import { READABLE_ZOOM, SCREEN, applyLayoutResult, autoLayout } from '../layout';
 import { parseSnapshot } from '../persistence';
 import {
   ACTIVATION_WIDTH,
@@ -39,6 +40,7 @@ import {
   sequenceNodeSize,
   type LifelineNode,
 } from '../sequence';
+import { diagramBounds } from '../shareLink';
 import { KEEP_IT_READABLE, WHEN_NOTHING_FITS } from './guide';
 import { arrange, readParents } from './arrange';
 
@@ -166,6 +168,8 @@ const EDGE_HINT: Partial<Record<EdgeKind, string>> = {
   'be-emits':
     'From a Command to a Domain Event. A drawing of only commands, domain events, and read models becomes an event model: one row for each, stages left to right in the order you list them. Name a command as a request (Place order) and an event as a fact (Order placed)',
   'be-projects': 'From a Domain Event to a Read Model',
+  'be-reads': 'From the part that reads to the store',
+  'be-writes': 'From the part that writes to the store',
   'df-flow': 'Name the data that moves in label, on every line',
 };
 
@@ -241,6 +245,38 @@ export function describeDiagram(
     frames: frames.map(({ id, label, color }) => ({ id, label, color, parent: parents.get(id) })),
     selected: [...selection.nodeIds, ...selection.edgeIds, ...selection.frameIds],
   };
+}
+
+// Shapes that write the description on the drawing. The others keep it for the explanation.
+const SHOWS_DESCRIPTION: ReadonlySet<string> = new Set<NonNullable<GraphNode['type']>>([
+  'domain',
+  'uml-class',
+  'c4-element',
+  'df-element',
+  'ls-layer',
+  'tree-item',
+  'fc-step',
+]);
+
+/** What a reader would miss in the drawing, so that the AI can fix it */
+export function drawingWarnings({ nodes, frames = [] }: PlaygroundSnapshot): string[] {
+  const hidden = nodes.filter(
+    (n) => n.data.description && (!SHOWS_DESCRIPTION.has(n.type ?? 'domain') || isDiamond(n))
+  );
+  const { width, height } = diagramBounds({ nodes, frames });
+  const zoom = Math.min(SCREEN.width / width, SCREEN.height / height);
+  return [
+    ...(hidden.length > 0
+      ? [
+          `These shapes do not draw a description, so it shows only after a click: ${hidden.map((n) => n.data.label).join(', ')}. Move what the reader needs into the label or data.reason.`,
+        ]
+      : []),
+    ...(zoom < READABLE_ZOOM
+      ? [
+          `The text is too small to read when the whole drawing fits one screen (zoom ${zoom.toFixed(2)}), so the page opens at the start of the drawing. Split it into an overview and a detail diagram if the reader needs to see it at once.`,
+        ]
+      : []),
+  ];
 }
 
 // ---- Write ----
