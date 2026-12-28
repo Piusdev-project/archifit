@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 const OTHER_SCRIPT = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
 // Built from src, which is checked.
-const GENERATED = new Set(['skills/archifit/scripts/archifit.mjs']);
+const GENERATED = new Set(['plugins/archifit/skills/archifit/scripts/archifit.mjs']);
 const KOREAN_README = /(^|\/)README\.ko\.md$/;
 
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/;

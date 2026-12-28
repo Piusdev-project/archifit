@@ -9,7 +9,7 @@
     {
       "name": "archifit",
       "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
-      "source": "./"
+      "source": "./plugins/archifit"
     }
   ]
 }

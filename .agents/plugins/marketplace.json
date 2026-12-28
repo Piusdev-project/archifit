@@ -7,8 +7,8 @@
     {
       "name": "archifit",
       "source": {
-        "source": "url",
-        "url": "./"
+        "source": "local",
+        "path": "./plugins/archifit"
       },
       "policy": {
         "installation": "AVAILABLE",

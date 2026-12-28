@@ -75,11 +75,11 @@ ArchiFit draws agent and LangGraph flows, layered backends, AWS, GCP, Azure, Clo
 ## Run the generator yourself
 
 ```
-node skills/archifit/scripts/archifit.mjs parts
-node skills/archifit/scripts/archifit.mjs draw input.json -o diagram.html
+node plugins/archifit/skills/archifit/scripts/archifit.mjs parts
+node plugins/archifit/skills/archifit/scripts/archifit.mjs draw input.json -o diagram.html
 ```
 
-[SKILL.md](skills/archifit/SKILL.md) describes the input format.
+[SKILL.md](plugins/archifit/skills/archifit/SKILL.md) describes the input format.
 
 ## Develop
 
@@ -90,13 +90,13 @@ pnpm build
 pnpm test
 ```
 
-`pnpm build` rewrites `skills/archifit/scripts/archifit.mjs`. Commit it with your change.
+`pnpm build` rewrites `plugins/archifit/skills/archifit/scripts/archifit.mjs`. Commit it with your change.
 
 The npm package also has import entry points. They exist for archifit.io and can change in any release.
 
 ## Credits
 
-[archify](https://github.com/tt-a1i/archify) and [diagram-design](https://github.com/cathrynlavery/diagram-design) shaped how the diagrams read. ArchiFit is built on [React Flow](https://reactflow.dev), [ELK](https://github.com/kieler/elkjs), and [Lucide](https://lucide.dev). Licenses are in [THIRD_PARTY_NOTICES.md](skills/archifit/scripts/THIRD_PARTY_NOTICES.md).
+[archify](https://github.com/tt-a1i/archify) and [diagram-design](https://github.com/cathrynlavery/diagram-design) shaped how the diagrams read. ArchiFit is built on [React Flow](https://reactflow.dev), [ELK](https://github.com/kieler/elkjs), and [Lucide](https://lucide.dev). Licenses are in [THIRD_PARTY_NOTICES.md](plugins/archifit/skills/archifit/scripts/THIRD_PARTY_NOTICES.md).
 
 ## License
 

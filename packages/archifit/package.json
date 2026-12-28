@@ -171,7 +171,7 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "format": "prettier --write src build.mjs",
-    "prepack": "node build.mjs && pnpm build:lib && mkdir -p bin && cp ../../skills/archifit/scripts/archifit.mjs ../../skills/archifit/scripts/THIRD_PARTY_NOTICES.md bin/ && cp ../../LICENSE ."
+    "prepack": "node build.mjs && pnpm build:lib && mkdir -p bin && cp ../../plugins/archifit/skills/archifit/scripts/archifit.mjs ../../plugins/archifit/skills/archifit/scripts/THIRD_PARTY_NOTICES.md bin/ && cp ../../LICENSE ."
   },
   "peerDependencies": {
     "@xyflow/react": "^12.10.0",
