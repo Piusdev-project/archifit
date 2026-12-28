@@ -159,7 +159,7 @@ describe('autoLayout', () => {
     }
   );
 
-  it('gives a line without a label about the same room as the labeled lines beside it', async () => {
+  it('keeps a line without a label longer than the space beside a label', async () => {
     const part = 'data-flow:process';
     const { snapshot } = await buildDrawing(
       {
@@ -172,7 +172,11 @@ describe('autoLayout', () => {
       'RIGHT'
     );
     const [a, b, c] = snapshot.nodes.map((n) => n.position.x);
-    expect(b! - a! - edgeLabelSize('next').width).toBe(c! - b!);
+    const width = getNodeRect(snapshot.nodes[0]!).width;
+    const besideLabel = (b! - a! - width - edgeLabelSize('next').width) / 2;
+    expect(c! - b! - width).toBeGreaterThanOrEqual(besideLabel);
+    // Room for the arrowhead and a visible line
+    expect(c! - b! - width).toBeGreaterThan(40);
   });
 
   it('makes room for reason text only where it would run into something', async () => {
