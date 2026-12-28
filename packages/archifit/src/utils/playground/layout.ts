@@ -401,15 +401,6 @@ interface ElkNode {
   layoutOptions?: Record<string, string>;
 }
 
-// Takes the place of a label on a line without one. ELK skips a label with empty text.
-const SPACER: ElkLabel = {
-  id: 'spacer',
-  text: ' ',
-  width: 0,
-  height: 0,
-  layoutOptions: { 'elk.edgeLabels.placement': 'CENTER' },
-};
-
 type Point = { x: number; y: number };
 
 interface ElkEdge {
@@ -474,8 +465,8 @@ interface Fit {
   wrap?: 'SINGLE_EDGE' | 'MULTI_EDGE';
   // Closer layers and thinner frame padding
   dense?: boolean;
-  // Some line has a label that takes a layer of its own
-  labeled?: boolean;
+  // Which lines have a label that takes a layer of its own
+  labeled?: 'some' | 'all';
 }
 
 // Centers a parent over its children and keeps the order of siblings.
@@ -487,9 +478,9 @@ const TREE_OPTIONS = {
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
 };
 
-// Every label takes a layer gap on both sides, so labels need the closer gap. Nested frames add up
-// their padding.
-const LAYER_SPACING = { normal: 100, close: 40 };
+// Every label takes a layer gap on both sides, so labels need a closer gap. A line without a label has
+// only one, so it needs more when both kinds are drawn. Nested frames add up their padding.
+const LAYER_SPACING = { none: 100, some: 60, all: 40 };
 // The name of an inner frame sits above its border, and a line down the first part passes to the
 // right of it, so the top and left keep more room.
 const FRAME_PADDING = {
@@ -501,7 +492,7 @@ function layeredOptions(
   direction: Direction,
   { wrap, dense, labeled }: Fit
 ): Record<string, string> {
-  const spacing = LAYER_SPACING[dense || labeled ? 'close' : 'normal'];
+  const spacing = LAYER_SPACING[dense ? 'all' : (labeled ?? 'none')];
   return {
     'elk.algorithm': 'layered',
     'elk.direction': direction,
@@ -1063,7 +1054,7 @@ function routeOf(
   const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map((p) =>
     shift(p, origin)
   );
-  const label = edge.labels?.find((l) => l.id !== SPACER.id);
+  const label = edge.labels?.[0];
   return { points, ...(label && { label: labelSpot(shift(sized(label), origin), points) }) };
 }
 
@@ -1299,7 +1290,8 @@ async function layoutOnce(
     !decisions.has(e.source) &&
     !isSelfLoop(e) &&
     !EDGE_META[e.data.kind].sequence;
-  fit = { ...fit, labeled: !isTree && edges.some(takesLayer) };
+  const labeled = edges.every((e) => takesLayer(e) || isSelfLoop(e)) ? 'all' : 'some';
+  fit = { ...fit, labeled: !isTree && edges.some(takesLayer) ? labeled : undefined };
   const toElkEdge = (edge: GraphEdge, source: string, target: string): ElkEdge => {
     const text = edgeLabelText(edge.data);
     return {
@@ -1373,10 +1365,6 @@ async function layoutOnce(
       portAt(source, exits.get(edge.id) ?? out),
       portAt(target, into)
     );
-    // Without a label a line has one closer gap instead of two, which leaves it too short.
-    if (level === 'root' && fit.labeled && !fit.dense && !takesLayer(edge)) {
-      elkEdge.labels = [...(elkEdge.labels ?? []), { ...SPACER }];
-    }
     elkEdges.set(level, [...(elkEdges.get(level) ?? []), elkEdge]);
   }
 
