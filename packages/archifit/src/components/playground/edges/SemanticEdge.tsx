@@ -28,7 +28,8 @@ import {
   type EdgeMeta,
 } from '@/utils/playground/edges';
 import { edgePath, routePoints, SELF_LOOP, toBorder } from '@/utils/playground/edgePath';
-import { EDGE_LABEL_Z } from '@/utils/playground/flow';
+import { EDGE_LABEL_Z, type Toned } from '@/utils/playground/flow';
+import { toneStroke } from '@/utils/playground/frameTones';
 import { ACTIVATION_WIDTH, LIFELINE_WIDTH, rowOffset } from '@/utils/playground/sequence';
 import type {
   AssociationEnd,
@@ -41,7 +42,7 @@ import type {
 import { CardinalityGlyph } from './CardinalityGlyph';
 
 // React Flow Edge type alias: a 'semantic' edge carries EdgeData as data.
-type SemanticEdgeType = Edge<EdgeData, 'semantic'>;
+type SemanticEdgeType = Edge<EdgeData & Toned, 'semantic'>;
 
 // Default fallback, a safety net when data.kind is empty.
 const DEFAULT_KIND: EdgeKind = 'lg-data';
@@ -358,7 +359,7 @@ export function SemanticEdge({
   const route = data?.route;
   const sourceAt = useStore((s) => (route ? positionOf(s, source) : undefined));
   const targetAt = useStore((s) => (route ? positionOf(s, target) : undefined));
-  const meta = EDGE_META[kind];
+  const meta = data?.tone ? { ...EDGE_META[kind], stroke: toneStroke(data.tone) } : EDGE_META[kind];
   if (meta.sequence && data) {
     return (
       <SequenceMessage

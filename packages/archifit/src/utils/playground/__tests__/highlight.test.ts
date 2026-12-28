@@ -1,6 +1,6 @@
 import type { GraphEdge, GraphNode } from '@/types/playground';
 
-import { highlightOf } from '../highlight';
+import { highlightOf, usedNodeKinds } from '../highlight';
 
 const node = (id: string, over: object = {}) =>
   ({
@@ -73,5 +73,23 @@ describe('highlightOf', () => {
 
   it('highlights nothing for a deleted target', () => {
     expect(highlightOf({ type: 'node', id: 'gone' }, nodes, edges)).toBeNull();
+  });
+
+  it('a variant with its own icon is a separate legend kind', () => {
+    const component = (id: string, variant: string) =>
+      node(id, {
+        data: { catalogId: 'backend:component', domain: 'backend', label: id, tags: [], variant },
+      });
+    const parts = [
+      component('db', 'data'),
+      component('job', 'infrastructure'),
+      component('x', 'data'),
+    ];
+    const kinds = usedNodeKinds(parts);
+    expect(kinds).toHaveLength(2);
+    expect(ids(highlightOf({ type: 'node-kind', id: kinds[0]! }, parts, []))?.nodes).toEqual([
+      'db',
+      'x',
+    ]);
   });
 });

@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 
 import { version } from '../../../package.json';
 
+import { VISIBLE_DOMAINS, listByDomain } from '@/utils/playground/catalog';
 import { decodeDiagram } from '@/utils/playground/shareLink';
 
 const CLI = resolve(import.meta.dirname, '../../../../../skills/archifit/scripts/archifit.mjs');
@@ -115,6 +116,61 @@ describe('archifit command', () => {
     });
     const body = html.slice(html.indexOf('<body'));
     for (const text of ['Token valid?', 'Yes', 'No']) expect(body).toContain(`>${text}<`);
+  });
+
+  // One part of each shape. Sequence parts other than a Lifeline need one as their parent.
+  const parts = VISIBLE_DOMAINS.flatMap(({ id }) => listByDomain(id));
+  const shapes = new Map(parts.map((c) => [c.shape, c.id]));
+  shapes.delete('activation');
+  shapes.delete('fragment');
+  it.each([...shapes.values()])('draws the description of %s or warns that it does not', (part) => {
+    const description = 'Reads orders';
+    const { result, html } = draw('description', {
+      nodes: [{ id: 'a', part, label: 'Part', description }],
+    });
+    const drawn = html.slice(html.indexOf('<body'), html.indexOf('<template'));
+    const warned = (result.warnings ?? []).some((w: string) => w.includes('Part'));
+    expect(drawn.includes(`>${description}<`)).toBe(!warned);
+  });
+
+  it('warns when the whole drawing is too small to read on one screen', () => {
+    // Messages stack downward and are never wrapped.
+    const talk = (count: number) => ({
+      nodes: ['a', 'b'].map((id) => ({ id, part: 'sequence:lifeline' })),
+      edges: Array.from({ length: count }, () => ({ from: 'a', to: 'b', kind: 'seq-sync' })),
+    });
+    expect(draw('short', talk(3)).result.warnings).toBeUndefined();
+    expect(draw('long', talk(40)).result.warnings?.join()).toMatch(/too small to read/);
+  });
+
+  it('colors parts by frame and lines by where they go, and says so in the legend', () => {
+    const input = {
+      frames: [
+        { id: 'app', label: 'App', color: 'blue' },
+        { id: 'store', label: 'Store', color: 'green' },
+      ],
+      nodes: [
+        { id: 'a', part: 'backend:service', label: 'A', parent: 'app' },
+        {
+          id: 'b',
+          part: 'backend:component',
+          label: 'B',
+          parent: 'store',
+          data: { variant: 'data' },
+        },
+      ],
+      edges: [{ from: 'a', to: 'b', kind: 'be-writes' }],
+    };
+    const { html } = draw('tones', input, '--lang', 'ko');
+    const line = html.match(/<path[^>]*react-flow__edge-path[^>]*>/)![0];
+    expect(line).toContain('stroke:var(--frame-green)');
+    expect(line).toContain('stroke-dasharray');
+    const cards = html.slice(html.indexOf('data-card-for='));
+    expect(cards).toContain('text-frame-green');
+    const legend = html.slice(html.indexOf('data-legend='), html.indexOf('data-card='));
+    expect(legend).toContain('data-legend-tone');
+    expect(legend).not.toContain('var(--xyflow-accent)');
+    for (const english of ['>writes<', '>Data<']) expect(legend).not.toContain(english);
   });
 
   it('shows the constraints of a database schema', () => {

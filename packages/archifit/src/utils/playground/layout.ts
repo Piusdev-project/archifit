@@ -410,9 +410,9 @@ function reasonLabels(part: Part, side: ReasonSide): ElkLabel[] | undefined {
 }
 
 // Canvas area of a common laptop screen
-const SCREEN = { width: 1200, height: 700 };
+export const SCREEN = { width: 1200, height: 700 };
 // Below this zoom, node text is too small to read once the drawing fits the screen.
-const READABLE_ZOOM = 0.5;
+export const READABLE_ZOOM = 0.5;
 // Enlargement that is worth wrapping lines or changing direction for
 const CLEAR_GAIN = 1.2;
 

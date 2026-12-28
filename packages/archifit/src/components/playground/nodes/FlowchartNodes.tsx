@@ -64,16 +64,34 @@ export function FlowStepNode({ data, selected }: NodeProps<Node<FlowStepNodeData
       <Handle id="right" type="source" position={Position.Right} />
       <Handle id="bottom" type="source" position={Position.Bottom} />
       <Handle id="left" type="source" position={Position.Left} />
-      <span
-        data-node-label
+      <div
         className={cn(
-          'relative line-clamp-2 text-center text-sm leading-tight font-semibold break-words',
-          data.step === 'flow-decision' ? 'max-w-[56%]' : 'max-w-[86%]',
-          data.emphasis ? 'text-background' : 'text-foreground'
+          'relative text-center',
+          data.step === 'flow-decision' ? 'max-w-[56%]' : 'max-w-[86%]'
         )}
       >
-        {data.label}
-      </span>
+        <span
+          data-node-label
+          className={cn(
+            'text-sm leading-tight font-semibold break-words',
+            data.description && data.step === 'flow-terminator' ? 'line-clamp-1' : 'line-clamp-2',
+            data.emphasis ? 'text-background' : 'text-foreground'
+          )}
+        >
+          {data.label}
+        </span>
+        {/* A diamond has no room for a second line. */}
+        {data.description && data.step !== 'flow-decision' && (
+          <span
+            className={cn(
+              'line-clamp-1 text-[13px] leading-tight',
+              data.emphasis ? 'text-background/85' : 'text-muted-foreground'
+            )}
+          >
+            {data.description}
+          </span>
+        )}
+      </div>
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
       )}

@@ -18,6 +18,11 @@ export function translator(locale: Locale): Translate {
   return TRANSLATORS[locale];
 }
 
+// Name of a part or a line kind. Industry terms have no translation and stay in English.
+export function nameIn(item: { label: string; ko?: string }, locale: Locale): string {
+  return (locale === 'ko' && item.ko) || item.label;
+}
+
 // Shape with every Localized in the value replaced by a string
 export type Resolved<T> = T extends Localized
   ? string

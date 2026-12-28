@@ -49,9 +49,11 @@ export type EdgeKind =
   | 'lg-handoff'
   | 'lg-interrupt'
   | 'lg-stream'
-  // Backend (6)
+  // Backend (8)
   | 'be-depends-on'
   | 'be-calls'
+  | 'be-reads'
+  | 'be-writes'
   | 'be-implements'
   | 'be-publishes-to'
   | 'be-emits'
@@ -136,6 +138,10 @@ export interface CatalogVariant {
   value: string;
   // Variant label (shown in palette · Property Panel)
   label: string;
+  // Korean name in the legend, when the label is an ordinary word
+  ko?: string;
+  // Icon that replaces the one of the item. The legend then lists the variant on its own.
+  icon?: string;
   // One-line description of the variant (tooltip)
   description?: Localized;
   // Default tags added to node data.tags when the variant is picked
@@ -149,6 +155,8 @@ export interface CatalogItem {
   domain: Domain;
   // Part name. An industry term, so English in every language (palette + default node label)
   label: string;
+  // Korean name in the legend, when the label is an ordinary word
+  ko?: string;
   // One-line description for palette hover / tooltip
   description?: Localized;
   // lucide-react icon name (string). Mapped at render time

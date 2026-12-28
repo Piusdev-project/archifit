@@ -1,3 +1,5 @@
+import { nameIn } from '@/i18n/localized';
+import { useLocale } from '@/i18n/useT';
 import { cn } from '@/lib/utils';
 import type { EdgeKind } from '@/types/playground';
 import { EDGE_META } from '@/utils/playground/edges';
@@ -8,13 +10,17 @@ const HEAD_WIDTH = 20;
 export function EdgeLineSample({
   kind,
   width = 112,
+  toned = false,
   className,
 }: {
   kind: EdgeKind;
   width?: number;
+  // The drawing colors lines by where they go, so the sample has no color of its own.
+  toned?: boolean;
   className?: string;
 }) {
-  const { stroke, dash, marker } = EDGE_META[kind];
+  const { dash, marker, ...meta } = EDGE_META[kind];
+  const stroke = toned ? 'var(--xyflow-muted)' : meta.stroke;
   const hollow = { fill: 'var(--card)', stroke, strokeWidth: 1.4 };
   return (
     <svg
@@ -57,19 +63,22 @@ export function EdgeLineSample({
 export function EdgeLegendList({
   kinds,
   interactive = false,
+  toned,
   className,
 }: {
   kinds: readonly EdgeKind[];
   interactive?: boolean;
+  toned?: boolean;
   className?: string;
 }) {
+  const locale = useLocale();
   return (
     <ul className={className}>
       {kinds.map((kind) => {
         const item = (
           <>
-            <EdgeLineSample kind={kind} width={44} />
-            {EDGE_META[kind].label}
+            <EdgeLineSample kind={kind} width={44} toned={toned} />
+            {nameIn(EDGE_META[kind], locale)}
           </>
         );
         const itemClass = 'inline-flex items-center gap-2 whitespace-nowrap';
