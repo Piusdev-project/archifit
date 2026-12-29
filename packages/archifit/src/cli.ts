@@ -67,7 +67,7 @@ async function draw(input: string, out: string, lang: string, footer: boolean) {
   const file = resolve(out);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, html);
-  if (reply) return { html: file, link: reply, ...notes };
+  if (reply) return { html: file, ...notes, link: reply };
 
   const json = `${file.replace(/\.html?$/i, '')}.json`;
   writeFileSync(json, JSON.stringify({ version: SNAPSHOT_VERSION, ...diagram }, null, 2));

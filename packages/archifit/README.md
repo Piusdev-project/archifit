@@ -12,8 +12,13 @@ You need Node.js 20.12 or later. [SKILL.md](https://github.com/Piusdev-project/a
 
 To have Claude Code or Codex draw for you, [install the plugin](https://github.com/Piusdev-project/archifit#install) instead.
 
-At most once a day, `draw` reads the latest version number from GitHub and adds `update` to its output when there is a newer one. Set `ARCHIFIT_NO_UPDATE_CHECK=1` to turn it off.
+## What it sends
 
-The link carries the whole diagram, so leave out passwords, keys, and internal addresses.
+- The diagram travels in the part of the link after `#`, which browsers do not send to the server.
+- Anyone who has the file or the link can read the whole diagram. Leave out passwords, keys, and internal addresses.
+- The plugin and the npm package collect no usage data.
+- At most once a day, drawing a diagram reads the latest version number from GitHub. It is an ordinary web request and carries nothing from the diagram. Set `ARCHIFIT_NO_UPDATE_CHECK=1` to turn it off. When there is a newer version, the output of `draw` has `update`.
+
+## License
 
 MIT. Licenses of the bundled packages are in `bin/THIRD_PARTY_NOTICES.md`.

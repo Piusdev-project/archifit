@@ -4,7 +4,7 @@ Ask Claude Code or Codex for a diagram and get an HTML file that opens offline. 
 
 ## What it draws
 
-Agent and LangGraph flows, layered backends, cloud infrastructure, UML, flowcharts, layer stacks, trees and org charts, event models, data flow diagrams, ERDs and database schemas, and C4.
+ArchiFit draws agent and LangGraph flows, layered backends, AWS, GCP, Azure, Cloudflare, and Oracle Cloud infrastructure, UML (class, sequence, state machine, activity, component, deployment), flowcharts, layer stacks, trees and org charts, event models, data flow diagrams, ERDs and database schemas, and C4 models.
 
 Ask in your own words:
 
@@ -20,9 +20,10 @@ The script is a minified bundle. Its source is in [packages/archifit](https://gi
 
 ## What it sends
 
-- **Update check.** At most once a day, drawing a diagram reads the latest version number from GitHub and notes the time in `~/.cache/archifit/update-check`. It is an ordinary web request and carries nothing from the diagram. Set `ARCHIFIT_NO_UPDATE_CHECK=1` to turn it off.
-- **Edit link.** The diagram travels in the part of the link after `#`, which browsers do not send to the server. Anyone who has the link can read the whole diagram, so leave out passwords, keys, and internal addresses.
-- The plugin collects no usage data.
+- The diagram travels in the part of the link after `#`, which browsers do not send to the server.
+- Anyone who has the file or the link can read the whole diagram. Leave out passwords, keys, and internal addresses.
+- The plugin and the npm package collect no usage data.
+- At most once a day, drawing a diagram reads the latest version number from GitHub. It is an ordinary web request and carries nothing from the diagram. Set `ARCHIFIT_NO_UPDATE_CHECK=1` to turn it off. The time of the last check is kept in `~/.cache/archifit/update-check`.
 
 ## License
 

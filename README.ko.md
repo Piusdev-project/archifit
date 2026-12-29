@@ -57,19 +57,19 @@ codex plugin add archifit@piusdev
 
 평소 말로 부탁하면 됩니다.
 
-- "이 저장소 구조를 그려줘"
-- "로그인 흐름을 시퀀스 다이어그램으로 그려줘"
-- "이 스키마로 ERD 그려줘"
+- "이 저장소의 구조를 그려 줘"
+- "로그인 흐름을 시퀀스 다이어그램으로 그려 줘"
+- "이 스키마를 ERD로 그려 줘"
 
 파일은 프로젝트에 이미 그림을 모아 둔 폴더가 있으면 그곳에, 없으면 `diagrams/`에 저장됩니다. 다른 곳에 두려면 부탁할 때 말하거나 `CLAUDE.md` 또는 `AGENTS.md`에 폴더를 적으세요.
 
-에이전트와 LangGraph 흐름, 계층형 백엔드, AWS·GCP·Azure·Cloudflare·Oracle Cloud 인프라, UML(class, sequence, state machine, activity, component, deployment), 순서도(flowchart), 계층 구조(layer stack), 트리와 조직도(tree), 이벤트 모델링(event modeling), 데이터 흐름도(data flow), ERD와 데이터베이스 스키마, C4를 그립니다.
+에이전트와 LangGraph 흐름, 계층형(layered) 백엔드, AWS·GCP·Azure·Cloudflare·Oracle Cloud 인프라, UML(class, sequence, state machine, activity, component, deployment), 순서도(flowchart), 계층 구조(layer stack), 트리와 조직도(tree), 이벤트 모델링(event modeling), 데이터 흐름도(data flow), ERD와 데이터베이스 스키마, C4 모델(C4 model)을 그립니다.
 
 ## 개인정보
 
-- 그림은 링크의 `#` 뒤에 담깁니다. 브라우저는 이 부분을 서버로 보내지 않습니다.
-- 링크를 받은 사람은 그림 내용을 모두 볼 수 있습니다. 비밀번호, 키, 내부 주소는 넣지 마세요.
-- 플러그인은 사용 기록을 모으지 않습니다. archifit.io는 쿠키에 동의한 방문만 세고, 그림은 받지 않습니다.
+- 그림은 링크의 `#` 뒤에 들어 있고, 브라우저는 이 부분을 서버로 보내지 않습니다.
+- 파일이나 링크를 받은 사람은 그림 전체를 볼 수 있습니다. 비밀번호, 키, 내부 주소는 넣지 마세요.
+- 플러그인과 npm 패키지는 사용 기록을 모으지 않습니다. archifit.io는 쿠키에 동의한 방문만 세고, 그림은 받지 않습니다.
 - 그림을 그릴 때 하루에 한 번까지 GitHub에서 최신 버전 번호를 읽습니다. 일반적인 웹 요청이고 그림 내용은 보내지 않습니다. 끄려면 `ARCHIFIT_NO_UPDATE_CHECK=1`을 설정하세요.
 
 ## 생성기 직접 실행
