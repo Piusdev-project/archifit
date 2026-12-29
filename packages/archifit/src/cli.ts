@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { DEFAULT_LOCALE, LOCALES, type Locale } from '@/i18n/localized';
+import { SNAPSHOT_VERSION } from '@/types/playground';
 import {
   buildDrawing,
   drawingWarnings,
@@ -13,6 +14,7 @@ import {
   readDirection,
 } from '@/utils/playground/mcp/diagram';
 import {
+  CANVAS_PATH,
   ShareLinkError,
   decodeDiagram,
   shareUrl,
@@ -68,11 +70,11 @@ async function draw(input: string, out: string, lang: string, footer: boolean) {
   if (reply) return { html: file, link: reply, ...notes };
 
   const json = `${file.replace(/\.html?$/i, '')}.json`;
-  writeFileSync(json, JSON.stringify({ version: 2, ...diagram }, null, 2));
+  writeFileSync(json, JSON.stringify({ version: SNAPSHOT_VERSION, ...diagram }, null, 2));
   return {
     html: file,
     json,
-    note: `Too large for a link. Import the JSON file at ${SITE}/playground to edit it.`,
+    note: `Too large for a link. Import the JSON file at ${SITE}${CANVAS_PATH} to edit it.`,
     ...notes,
   };
 }

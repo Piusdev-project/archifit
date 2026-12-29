@@ -19,7 +19,7 @@ import type {
   ToolDefinition,
   ToolSource,
 } from '@/types/playground';
-import { isFrameColor } from '@/types/playground';
+import { SNAPSHOT_VERSION, isFrameColor } from '@/types/playground';
 
 import { LocalizedError } from '@/i18n/localized';
 
@@ -160,7 +160,7 @@ export function exportSnapshot(
   frames: ReadonlyArray<FrameNode> = []
 ): PlaygroundSnapshot {
   return {
-    version: 2,
+    version: SNAPSHOT_VERSION,
     // Deep copy by JSON round trip to block outside mutation.
     nodes: JSON.parse(JSON.stringify(nodes)) as GraphNode[],
     edges: JSON.parse(JSON.stringify(edges)) as GraphEdge[],
@@ -178,7 +178,7 @@ export function parseSnapshot(raw: unknown): PlaygroundSnapshot {
       ko: '스냅샷 형식이 올바르지 않습니다: 객체가 아닙니다.',
     });
   }
-  if (raw.version !== 2) {
+  if (raw.version !== SNAPSHOT_VERSION) {
     throw new LocalizedError({
       en: `Unsupported snapshot version: ${String(raw.version)}`,
       ko: `지원하지 않는 스냅샷 버전입니다: ${String(raw.version)}`,
@@ -231,7 +231,7 @@ export function parseSnapshot(raw: unknown): PlaygroundSnapshot {
     ? raw.frames.map((item, index) => parseFrame(item, index, frameIds))
     : [];
 
-  return { version: 2, nodes, edges: migrated, stateSchema, toolLibrary, frames };
+  return { version: SNAPSHOT_VERSION, nodes, edges: migrated, stateSchema, toolLibrary, frames };
 }
 
 // Guesses a source/target handle pair from the relative position of two nodes.

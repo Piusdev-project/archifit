@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { INSTALL, NODE_VERSION } from '@/install';
 import { findUpdate } from '@/update';
 
 const DAY = 86_400_000;
@@ -61,14 +62,31 @@ describe('update check', () => {
   });
 });
 
+const root = resolve(import.meta.dirname, '../../../..');
+const read = (file: string) => readFileSync(join(root, file), 'utf8');
+
 // Installed copies compare their own version with the one in the root plugin.json.
 it('gives the package, both plugins, and the update check the same version', () => {
-  const root = resolve(import.meta.dirname, '../../../..');
   const [npm, claude, codex, updateCheck] = [
     'packages/archifit/package.json',
     'plugins/archifit/.claude-plugin/plugin.json',
     'plugins/archifit/.codex-plugin/plugin.json',
     '.claude-plugin/plugin.json',
-  ].map((file) => JSON.parse(readFileSync(join(root, file), 'utf8')).version);
+  ].map((file) => JSON.parse(read(file)).version);
   expect([claude, codex, updateCheck]).toEqual([npm, npm, npm]);
+});
+
+it.each(['README.md', 'README.ko.md'])('%s shows the install commands of install.ts', (file) => {
+  for (const { commands } of INSTALL) expect(read(file)).toContain(commands.join('\n'));
+});
+
+it.each([
+  'README.md',
+  'README.ko.md',
+  'packages/archifit/README.md',
+  'plugins/archifit/README.md',
+  'plugins/archifit/skills/archifit/SKILL.md',
+])('%s asks for the Node.js version that the package needs', (file) => {
+  expect(JSON.parse(read('packages/archifit/package.json')).engines.node).toBe(`>=${NODE_VERSION}`);
+  expect(read(file)).toContain(`Node.js ${NODE_VERSION}`);
 });

@@ -1,46 +1,5 @@
-/* Styles for the single HTML file. Colors and node shapes match the archifit.io canvas. */
+/* Styles for the single HTML file. Its own rules are all in theme.css, which archifit.io shares. */
 
 @import 'tailwindcss' source('..');
 @import '@xyflow/react/dist/style.css';
 @import '../theme.css';
-
-@custom-variant dark (&:is(.dark *));
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
-    word-break: keep-all;
-    overflow-wrap: anywhere;
-  }
-  :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
-  ::selection {
-    background: var(--foreground);
-    color: var(--background);
-  }
-}
-
-.react-flow {
-  --xy-background-color: var(--background);
-}
-
-.react-flow__handle {
-  visibility: hidden;
-}
-
-.react-flow__edge.inactive {
-  pointer-events: visibleStroke;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .react-flow__node,
-  .react-flow__edge,
-  [data-edge-id] {
-    transition: opacity 140ms ease-out;
-  }
-}

@@ -1,15 +1,16 @@
+import { READABLE_ZOOM } from '@/utils/playground/layout';
+
 import { openingView, roomiestCorner } from '../view';
 
 const SCREEN = { width: 1400, height: 800 };
-const READABLE = 0.5;
 
 describe('openingView', () => {
   it('shows a drawing that is readable as a whole in the middle', () => {
     const bounds = { x: 0, y: 0, width: 1400, height: 400 };
-    const { x, k } = openingView(bounds, SCREEN);
-    expect(k).toBeGreaterThanOrEqual(READABLE);
+    const { x, zoom } = openingView(bounds, SCREEN);
+    expect(zoom).toBeGreaterThanOrEqual(READABLE_ZOOM);
     expect(x).toBeGreaterThan(0);
-    expect(x + bounds.width * k).toBeLessThan(SCREEN.width);
+    expect(x + bounds.width * zoom).toBeLessThan(SCREEN.width);
   });
 
   it.each([
@@ -17,14 +18,14 @@ describe('openingView', () => {
     ['wide', { x: 40, y: 90, width: 9000, height: 500 }],
     ['large', { x: 40, y: 90, width: 9000, height: 4000 }],
   ])('starts at the beginning of a %s drawing at a readable size', (_, bounds) => {
-    const { x, y, k } = openingView(bounds, SCREEN);
-    expect(k).toBeGreaterThanOrEqual(READABLE);
-    expect(k).toBeLessThanOrEqual(1);
+    const { x, y, zoom } = openingView(bounds, SCREEN);
+    expect(zoom).toBeGreaterThanOrEqual(READABLE_ZOOM);
+    expect(zoom).toBeLessThanOrEqual(1);
     // The start corner is on screen.
-    expect(x + bounds.x * k).toBeGreaterThanOrEqual(0);
-    expect(y + bounds.y * k).toBeGreaterThanOrEqual(0);
-    expect(x + bounds.x * k).toBeLessThan(SCREEN.width / 2);
-    expect(y + bounds.y * k).toBeLessThan(SCREEN.height / 2);
+    expect(x + bounds.x * zoom).toBeGreaterThanOrEqual(0);
+    expect(y + bounds.y * zoom).toBeGreaterThanOrEqual(0);
+    expect(x + bounds.x * zoom).toBeLessThan(SCREEN.width / 2);
+    expect(y + bounds.y * zoom).toBeLessThan(SCREEN.height / 2);
   });
 });
 

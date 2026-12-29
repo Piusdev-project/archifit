@@ -4,7 +4,7 @@ Diagrams from Claude Code and Codex that open on an editable canvas.
 
 [Korean](README.ko.md)
 
-![A support agent drawn by ArchiFit](docs/images/example.png)
+![A support agent drawn by ArchiFit](https://archifit.io/plugin/support-agent-en-light.webp)
 
 Ask your coding agent for a diagram and you get an HTML file:
 

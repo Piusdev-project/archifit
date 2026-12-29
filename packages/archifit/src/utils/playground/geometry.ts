@@ -30,7 +30,9 @@ export interface Rect {
   height: number;
 }
 
-const CAPSULE_HEIGHT = 40;
+export const CAPSULE_HEIGHT = 40;
+// Row above a frame that holds its name
+export const FRAME_TITLE_HEIGHT = 28;
 const TERMINAL_WIDTH = 140;
 
 // A structural node without description is drawn as a capsule. null if not a capsule.

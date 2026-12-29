@@ -12,7 +12,7 @@ import type {
   NodeShape,
   PlaygroundSnapshot,
 } from '@/types/playground';
-import { FRAME_COLORS, isFrameColor } from '@/types/playground';
+import { FRAME_COLORS, SNAPSHOT_VERSION, isFrameColor } from '@/types/playground';
 
 import { buildNode, uuid } from '../buildNode';
 import { VISIBLE_DOMAINS, defaultProviderFor, getCatalogItem, listByDomain } from '../catalog';
@@ -43,10 +43,11 @@ import {
 } from '../sequence';
 import { diagramBounds } from '../shareLink';
 import { KEEP_IT_READABLE, WHEN_NOTHING_FITS } from './guide';
+import { DIRECTIONS, EDGES, FRAMES, NODES } from './inputSchema';
 import { arrange, readParents } from './arrange';
 
 type Args = Record<string, unknown>;
-type Direction = 'DOWN' | 'RIGHT';
+type Direction = (typeof DIRECTIONS)[number];
 
 const ORIGIN = { x: 50, y: 50 };
 // How far a Fragment extends past its outer Lifelines
@@ -90,9 +91,9 @@ function extra(args: Args): Args {
   return args.data;
 }
 
-const NODE_FIELDS = ['id', 'part', 'label', 'description', 'parent', 'row', 'span', 'data'];
-const EDGE_FIELDS = ['from', 'to', 'kind', 'label', 'data'];
-const FRAME_FIELDS = ['id', 'label', 'color', 'parent'];
+const NODE_FIELDS = Object.keys(NODES.items.properties);
+const EDGE_FIELDS = Object.keys(EDGES.items.properties);
+const FRAME_FIELDS = Object.keys(FRAMES.items.properties);
 
 // Silently dropping unknown fields would draw a diagram that lacks info such as cardinality.
 function onlyFields(specs: Args[], key: string, fields: string[]): Args[] {
@@ -120,10 +121,9 @@ function wholeNumber(args: Args, key: string, fallback: number, min: number): nu
 
 export function readDirection(args: Args, fallback: Direction): Direction {
   if (args.direction === undefined) return fallback;
-  if (args.direction !== 'DOWN' && args.direction !== 'RIGHT') {
-    throw new Error('direction must be DOWN or RIGHT.');
-  }
-  return args.direction;
+  const direction = DIRECTIONS.find((d) => d === args.direction);
+  if (!direction) throw new Error(`direction must be ${DIRECTIONS.join(' or ')}.`);
+  return direction;
 }
 
 // ---- Parts list ----
@@ -545,7 +545,7 @@ function validate(draft: Draft, current: PlaygroundSnapshot, names: Names): Play
     return parseSnapshot(
       JSON.parse(
         JSON.stringify({
-          version: 2,
+          version: SNAPSHOT_VERSION,
           ...draft,
           stateSchema: current.stateSchema,
           toolLibrary: current.toolLibrary,
@@ -621,7 +621,7 @@ export async function buildDrawing(args: Args, direction: Direction): Promise<Di
   const parentOf = new Map<string, string>();
   addParts(draft, args, names, parentOf);
   if (draft.nodes.length === 0) throw new Error('nodes is empty.');
-  const snapshot = validate(draft, { version: 2, nodes: [], edges: [] }, names);
+  const snapshot = validate(draft, { version: SNAPSHOT_VERSION, nodes: [], edges: [] }, names);
   rejectDropped(draft, snapshot, names);
   await layout(snapshot, parentOf, ORIGIN, direction, new Map());
   return { snapshot, ids: Object.fromEntries(names.ids), touched: [...names.ids.values()] };
@@ -639,7 +639,7 @@ export function mergeDrawing(
   const to = findFreeRegion(box, rectsOf(current), { startNear: ORIGIN });
   const move = (p: { x: number; y: number }) => ({ x: p.x + to.x - box.x, y: p.y + to.y - box.y });
   return {
-    version: 2,
+    version: SNAPSHOT_VERSION,
     ...kept,
     nodes: [
       ...current.nodes,

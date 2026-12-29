@@ -11,8 +11,12 @@ import type {
   NodeData,
 } from '@/types/playground';
 
+import { nameIn, type Locale } from '@/i18n/localized';
+
+import { EDGE_META, edgeLabelText } from './edges';
 import { toneStroke, type FrameTones } from './frameTones';
 import { isContainerNode } from './geometry';
+import type { Diagram } from './shareLink';
 
 // Lines are at 0 too, and React Flow paints nodes after them.
 const HOLDER_Z = 0;
@@ -106,4 +110,32 @@ export function toFlowEdges(
     type: e.type ?? 'semantic',
     selected: selectedSet.has(e.id),
   }));
+}
+
+// Nodes and edges of a diagram nobody edits. Each part is a button that opens its explanation.
+export function toReadOnlyFlow(
+  { nodes, edges, frames }: Diagram,
+  tones: FrameTones,
+  locale: Locale
+): { nodes: RFNode[]; edges: RFEdge<EdgeData>[] } {
+  const labels = new Map(nodes.map((n) => [n.id, n.data.label]));
+  return {
+    nodes: toFlowNodes(nodes, frames, undefined, tones).map((n) => ({
+      ...n,
+      // React Flow blocks the pointer when dragging and selecting are off. Parts that let clicks
+      // through keep their own value.
+      style: { pointerEvents: 'all' as const, ...n.style },
+      focusable: n.type !== 'frame' && n.type !== 'seq-fragment',
+      ariaRole: n.type === 'frame' ? undefined : ('button' as const),
+      ariaLabel: String(n.data.label),
+    })),
+    edges: toFlowEdges(edges, undefined, tones).map((e) => ({
+      ...e,
+      ariaRole: 'button' as const,
+      ariaLabel: [
+        `${labels.get(e.source)} → ${labels.get(e.target)}`,
+        edgeLabelText(e.data!) || nameIn(EDGE_META[e.data!.kind], locale),
+      ].join(', '),
+    })),
+  };
 }

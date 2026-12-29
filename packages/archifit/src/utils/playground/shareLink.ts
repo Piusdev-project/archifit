@@ -3,7 +3,13 @@
 // Shared links cannot be changed. Keep the code that reads v=1 even if the format changes.
 
 import { localePath, type Locale, type Localized } from '@/i18n/localized';
-import type { FrameNode, GraphEdge, GraphNode, PlaygroundSnapshot } from '@/types/playground';
+import {
+  SNAPSHOT_VERSION,
+  type FrameNode,
+  type GraphEdge,
+  type GraphNode,
+  type PlaygroundSnapshot,
+} from '@/types/playground';
 
 import { routePoints } from './edgePath';
 import { boundsOf, getFrameRect, getNodeRect, type Rect } from './geometry';
@@ -21,6 +27,9 @@ const MAX_COORDINATE = 1_000_000;
 const MAX_COUNT = 1_000;
 
 export type LinkProblem = 'missing' | 'version' | 'too-large' | 'broken';
+
+// Name of the canvas button that opens a JSON file
+export const IMPORT_JSON = { en: 'Import JSON', ko: 'JSON 불러오기' };
 
 export const LINK_PROBLEM: Record<LinkProblem, { title: Localized; next: Localized }> = {
   missing: {
@@ -40,8 +49,8 @@ export const LINK_PROBLEM: Record<LinkProblem, { title: Localized; next: Localiz
   'too-large': {
     title: { en: 'This diagram is too large for a link', ko: '링크로 열기에는 그림이 너무 큽니다' },
     next: {
-      en: 'Ask for the diagram as a JSON file, then open it in the playground with Import JSON.',
-      ko: '그림을 JSON 파일로 받아 캔버스의 JSON 불러오기로 열어 주세요.',
+      en: `Ask for the diagram as a JSON file, then open it in the playground with ${IMPORT_JSON.en}.`,
+      ko: `그림을 JSON 파일로 받아 캔버스의 ${IMPORT_JSON.ko}로 열어 주세요.`,
     },
   },
   broken: {
@@ -70,7 +79,7 @@ export interface Diagram {
 function compact({ nodes, edges, frames }: Diagram): PlaygroundSnapshot {
   const ids = new Map(nodes.map((n, i) => [n.id, `n${i}`]));
   const snapshot = {
-    version: 2,
+    version: SNAPSHOT_VERSION,
     nodes: nodes.map((n) => ({
       ...n,
       id: ids.get(n.id),
@@ -132,6 +141,10 @@ export async function encodeDiagram(diagram: Diagram): Promise<string> {
   return `v=${VERSION}&d=${data}`;
 }
 
+// Pages of archifit.io that saved files and links point to
+export const OPEN_PATH = '/open';
+export const CANVAS_PATH = '/playground';
+
 // Where the link was clicked. canvas is a link copied from the canvas.
 export type LinkSource = 'canvas' | 'html' | 'reply' | 'footer';
 
@@ -141,7 +154,7 @@ export async function shareUrl(
   locale: Locale,
   src: LinkSource = 'canvas'
 ): Promise<string> {
-  return `${origin}${localePath('/open', locale)}?src=${src}#${await encodeDiagram(diagram)}`;
+  return `${origin}${localePath(OPEN_PATH, locale)}?src=${src}#${await encodeDiagram(diagram)}`;
 }
 
 export function hasDiagram(hash: string): boolean {

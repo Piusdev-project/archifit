@@ -2,6 +2,7 @@ import type { Node, NodeProps } from '@xyflow/react';
 
 import { cn } from '@/lib/utils';
 import type { FrameColor } from '@/types/playground';
+import { FRAME_TITLE_HEIGHT } from '@/utils/playground/geometry';
 
 import { HolderFill, NAME_HALO } from './HolderFill';
 
@@ -57,8 +58,8 @@ export function StaticFrame({ data, ...node }: NodeProps<Node<FrameNodeData, 'fr
     <div className={cn('h-full w-full border', colors.border)}>
       <HolderFill node={node} width={node.width!} height={node.height!} className="bg-card/70" />
       <div
-        style={{ left: titleX, maxWidth: `calc(100% - ${titleX}px)` }}
-        className="pointer-events-auto absolute -top-7 flex items-center gap-1.5"
+        style={{ top: -FRAME_TITLE_HEIGHT, left: titleX, maxWidth: `calc(100% - ${titleX}px)` }}
+        className="pointer-events-auto absolute flex items-center gap-1.5"
       >
         <span aria-hidden className={cn('size-3.5 shrink-0 border border-border', colors.swatch)} />
         <span className={cn('truncate text-xs font-medium', NAME_HALO, colors.title)}>

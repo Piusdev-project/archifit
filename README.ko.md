@@ -4,7 +4,7 @@ Claude Code와 Codex가 그린 다이어그램을 캔버스에서 바로 고칩�
 
 [English](README.md)
 
-![ArchiFit으로 그린 고객 지원 에이전트](docs/images/example.png)
+![ArchiFit으로 그린 고객 지원 에이전트](https://archifit.io/plugin/support-agent-ko-light.webp)
 
 다이어그램을 그려 달라고 하면 HTML 파일을 받습니다.
 

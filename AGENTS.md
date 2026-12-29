@@ -31,9 +31,16 @@ The root `.claude-plugin/plugin.json` is not a plugin. Installed copies read its
 
 The question each domain answers is in `catalog/index.ts`, and the drawing rules are in `mcp/guide.ts`. The skill and the archifit.io canvas both use them. Do not write them a second time.
 
-## Colors
+## Shared with archifit.io
 
-`packages/archifit/src/theme.css` is the only place for the colors, corners, and fonts of a diagram. The HTML file and the archifit.io canvas both import it (`archifit/theme.css`). Do not redefine its tokens in `page.css`.
+The HTML file and the archifit.io canvas draw the same diagram, so whatever both need is written once, here, and exported from the package:
+
+- Colors, corners, fonts, and the CSS every drawing shares: `packages/archifit/src/theme.css`. Do not repeat them in `page.css`.
+- How a read-only view opens, zooms, highlights, and names its buttons: `components/playground/preview/view.ts` and `viewText.ts`.
+- The input fields an AI may send: `utils/playground/mcp/inputSchema.ts`.
+- The logo shape, the example diagram, and the install commands: `logo.ts`, `examples.ts`, and `install.ts`.
+
+When `src/html` needs a value the canvas also has, move it to a shared module and add it to `exports` in `package.json`. The build of archifit.io stops when the site declares an exported name again. Before you rename or remove an export, check that the site no longer imports it.
 
 ## Release
 
