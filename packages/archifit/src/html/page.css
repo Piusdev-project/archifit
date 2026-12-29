@@ -59,35 +59,35 @@
 }
 
 /* ArchiFit design system: a design reference sheet.
-   Light is white plates and ink lines on cool gray, dark is a slate status board.
+   Light is white plates and ink lines on cool gray, dark is a neutral gray board.
    Color carries meaning, not decoration: signal=caution, field-*=field, xyflow-*=relation. */
 
 :root {
   --radius: 3px;
   color-scheme: dark;
-  --background: #1d2a33;
-  --foreground: #e8edef;
-  --card: #25343f;
+  --background: #121417;
+  --foreground: #e4e6e9;
+  --card: #25282d;
   --card-foreground: var(--foreground);
-  --popover: #25343f;
+  --popover: #25282d;
   --popover-foreground: var(--foreground);
-  --primary: #e8edef;
-  --primary-foreground: #17222a;
-  --secondary: #33454f;
+  --primary: #e4e6e9;
+  --primary-foreground: #121417;
+  --secondary: #363b42;
   --secondary-foreground: var(--foreground);
-  --muted: #2c3d49;
-  --muted-foreground: #a9b8c0;
-  --accent: #31434f;
+  --muted: #2e3238;
+  --muted-foreground: #abb2bb;
+  --accent: #363b42;
   --accent-foreground: var(--foreground);
   --destructive: #f0907c;
-  --destructive-foreground: #17222a;
-  --border: #3a4c58;
-  --input: #758a97;
+  --destructive-foreground: #121417;
+  --border: #3f444c;
+  --input: #808893;
   --ring: #7fb2d9;
 
   /* Plate outline, header and footer bands */
-  --rule: #4a5e6b;
-  --band: #17222a;
+  --rule: #606771;
+  --band: #0c0e10;
 
   /* Signal: where the eye must go first, like cycles and rule violations */
   --signal: #f0896f;
@@ -102,7 +102,7 @@
   --field-class: #b9a3dc;
 
   /* Playground frame color palette */
-  --frame-neutral: #9fb0b9;
+  --frame-neutral: #a0a7b1;
   --frame-blue: #7fb2d9;
   --frame-green: #8fc3a0;
   --frame-amber: #d9b45b;
@@ -110,10 +110,10 @@
   --frame-red: #f0896f;
 
   /* Edges: the line shows the relation type (edges.ts refers to these keys directly) */
-  --xyflow-bg: #25343f;
-  --xyflow-border: #4a5e6b;
-  --xyflow-text: #e8edef;
-  --xyflow-muted: #a9b8c0;
+  --xyflow-bg: #25282d;
+  --xyflow-border: #606771;
+  --xyflow-text: #e4e6e9;
+  --xyflow-muted: #abb2bb;
   --xyflow-primary: #d9b45b;
   --xyflow-accent: #7fb2d9;
   --xyflow-creative: #8fc3a0;
