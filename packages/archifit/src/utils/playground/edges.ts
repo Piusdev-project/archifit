@@ -10,7 +10,7 @@ export interface EdgeMeta {
   label: string;
   // Korean name in the legend. Unset for terms that stay in English.
   ko?: string;
-  // SVG stroke color, from CSS variables in globals.css
+  // SVG stroke color, from CSS variables in theme.css
   stroke: string;
   // SVG strokeDasharray. Solid if unset.
   dash?: string;

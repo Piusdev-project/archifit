@@ -1,0 +1,180 @@
+/* Design tokens. The HTML file and the archifit.io canvas both import this file.
+   Import it after tailwindcss. */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans:
+    'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
+    'Malgun Gothic', sans-serif;
+  --font-mono: var(--font-geist-mono, ui-monospace, monospace);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: 2px;
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+  --radius-4xl: 4px;
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-rule: var(--rule);
+  /* Ink of symbols and filled parts, unless the user picked a color */
+  --color-mark: var(--mark, var(--foreground));
+  --color-mark-quiet: var(--mark, var(--muted-foreground));
+  --color-band: var(--band);
+  --color-signal: var(--signal);
+  --color-field-llm: var(--field-llm);
+  --color-field-cloud: var(--field-cloud);
+  --color-field-service: var(--field-service);
+  --color-field-class: var(--field-class);
+  --color-success: var(--success);
+  --color-error: var(--error);
+  --color-creative: var(--creative);
+  /* Playground frame (section) color palette */
+  --color-frame-neutral: var(--frame-neutral);
+  --color-frame-blue: var(--frame-blue);
+  --color-frame-green: var(--frame-green);
+  --color-frame-amber: var(--frame-amber);
+  --color-frame-purple: var(--frame-purple);
+  --color-frame-red: var(--frame-red);
+}
+
+/* ArchiFit design system: a design reference sheet.
+   Light is white plates and ink lines on cool gray, dark is a neutral gray board.
+   Color carries meaning, not decoration: signal=caution, field-*=field, xyflow-*=relation. */
+
+:root {
+  --radius: 3px;
+  color-scheme: dark;
+  --background: #121417;
+  --foreground: #e4e6e9;
+  --card: #25282d;
+  --card-foreground: var(--foreground);
+  --popover: #25282d;
+  --popover-foreground: var(--foreground);
+  --primary: #e4e6e9;
+  --primary-foreground: #121417;
+  --secondary: #363b42;
+  --secondary-foreground: var(--foreground);
+  --muted: #2e3238;
+  --muted-foreground: #abb2bb;
+  --accent: #363b42;
+  --accent-foreground: var(--foreground);
+  --destructive: #f0907c;
+  --destructive-foreground: #121417;
+  --border: #3f444c;
+  --input: #808893;
+  --ring: #7fb2d9;
+
+  /* Plate outline, header and footer bands */
+  --rule: #606771;
+  --band: #0c0e10;
+
+  /* Signal: where the eye must go first, like cycles and rule violations */
+  --signal: #f0896f;
+  --success: #8fc3a0;
+  --error: #f0907c;
+  --creative: #8fc3a0;
+
+  /* Field colors: which field a node belongs to */
+  --field-llm: #d9b45b;
+  --field-cloud: #7fb2d9;
+  --field-service: #8fc3a0;
+  --field-class: #b9a3dc;
+
+  /* Playground frame color palette */
+  --frame-neutral: #a0a7b1;
+  --frame-blue: #7fb2d9;
+  --frame-green: #8fc3a0;
+  --frame-amber: #d9b45b;
+  --frame-purple: #b9a3dc;
+  --frame-red: #f0896f;
+
+  /* Edges: the line shows the relation type (edges.ts refers to these keys directly) */
+  --xyflow-bg: #25282d;
+  --xyflow-border: #606771;
+  --xyflow-text: #e4e6e9;
+  --xyflow-muted: #abb2bb;
+  --xyflow-primary: #d9b45b;
+  --xyflow-accent: #7fb2d9;
+  --xyflow-creative: #8fc3a0;
+  --xyflow-signal: #f0896f;
+  --xyflow-success: var(--success);
+  --xyflow-error: var(--error);
+  --shadow-dark: rgb(0 0 0 / 0.35);
+}
+
+.light {
+  color-scheme: light;
+  --background: #e6eaed;
+  --foreground: #15191d;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --primary: #c22e16;
+  --primary-foreground: #ffffff;
+  --secondary: #d9dfe4;
+  --secondary-foreground: var(--foreground);
+  --muted: #eef1f3;
+  --muted-foreground: #545d65;
+  --accent: #dfe5e9;
+  --accent-foreground: var(--foreground);
+  --destructive: #a8112f;
+  --destructive-foreground: #ffffff;
+  --border: #c9cfd4;
+  --input: #858f98;
+  --ring: #2a5d8f;
+
+  /* Plate outline, header and footer bands */
+  --rule: #15191d;
+  --band: #dce1e5;
+
+  /* Signal: where the eye must go first, like cycles and rule violations */
+  --signal: #c22e16;
+  --success: #2c6e4b;
+  --error: #a8112f;
+  --creative: #2c6e4b;
+
+  /* Field colors: which field a node belongs to */
+  --field-llm: #8a5a00;
+  --field-cloud: #2a5d8f;
+  --field-service: #2c6e4b;
+  --field-class: #69478f;
+
+  /* Playground frame color palette */
+  --frame-neutral: #5b646c;
+  --frame-blue: #2a5d8f;
+  --frame-green: #2c6e4b;
+  --frame-amber: #8a5a00;
+  --frame-purple: #69478f;
+  --frame-red: #c22e16;
+
+  /* Edges: the line shows the relation type (edges.ts refers to these keys directly) */
+  --xyflow-bg: #ffffff;
+  --xyflow-border: #c9cfd4;
+  --xyflow-text: #15191d;
+  --xyflow-muted: #545d65;
+  --xyflow-primary: #15191d;
+  --xyflow-accent: #2a5d8f;
+  --xyflow-creative: #2c6e4b;
+  --xyflow-signal: #c22e16;
+  --xyflow-success: var(--success);
+  --xyflow-error: var(--error);
+  --shadow-dark: rgb(21 25 29 / 0.1);
+}
