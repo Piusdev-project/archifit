@@ -38,16 +38,26 @@ export function ActionNode({ data, selected }: NodeProps<Node<NodeData, 'act-act
     <div
       style={{ width: ACTION_WIDTH, height: ACTION_HEIGHT }}
       className={cn(
-        'relative flex items-center justify-center rounded-2xl border px-3',
+        'relative flex flex-col items-center justify-center rounded-2xl border px-3',
         rule,
         data.emphasis ? 'bg-mark text-background dark:bg-field-class' : 'bg-card text-foreground',
         selected && selectedRing
       )}
     >
       <SideHandles />
-      <span data-node-label className="truncate text-sm font-semibold">
+      <span data-node-label className="max-w-full truncate text-sm font-semibold">
         {data.label}
       </span>
+      {data.description && (
+        <span
+          className={cn(
+            'max-w-full truncate text-xs',
+            data.emphasis ? 'text-background' : 'text-muted-foreground'
+          )}
+        >
+          {data.description}
+        </span>
+      )}
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
       )}
@@ -123,13 +133,18 @@ export function SwimlaneNode({
       <div
         style={{ height: PARTITION_HEADER }}
         className={cn(
-          'pointer-events-auto flex items-center justify-center border-b bg-card px-4',
+          'pointer-events-auto flex flex-col items-center justify-center border-b bg-card px-4',
           rule
         )}
       >
-        <span data-node-label className="truncate text-sm font-semibold">
+        <span data-node-label className="max-w-full truncate text-sm leading-[17px] font-semibold">
           {data.label}
         </span>
+        {data.description && (
+          <span className="max-w-full truncate text-[11px] leading-[13px] text-muted-foreground">
+            {data.description}
+          </span>
+        )}
       </div>
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />

@@ -133,13 +133,14 @@ function nameWidth(node: GraphNode): number {
   const { width } = getNodeRect(node);
   const name = 12 + 14 * textEm(node.data.label);
   const type = (text: string) => 8 + 11 * textEm(text);
+  const note = node.data.description ? 8 + 12 * textEm(node.data.description) : 0;
   switch (node.type) {
     case 'df-boundary':
-      return Math.min(width, name + type('[Trust boundary]'));
+      return Math.min(width, name + type('[Trust boundary]') + note);
     case 'c4-boundary':
-      return Math.min(width, name + type(c4TypeLine(node.data.boundary)));
+      return Math.min(width, name + type(c4TypeLine(node.data.boundary)) + note);
     case 'dep-node':
-      return Math.min(width, Math.max(name, 12 + 12 * textEm('«executionEnvironment»')));
+      return Math.min(width, Math.max(name + note, 12 + 12 * textEm('«executionEnvironment»')));
     default:
       return width;
   }

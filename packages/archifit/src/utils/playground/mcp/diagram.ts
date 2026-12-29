@@ -16,6 +16,7 @@ import { FRAME_COLORS, SNAPSHOT_VERSION, isFrameColor } from '@/types/playground
 
 import { buildNode, uuid } from '../buildNode';
 import { VISIBLE_DOMAINS, defaultProviderFor, getCatalogItem, listByDomain } from '../catalog';
+import { cutsDescription, drawsDescription } from '../description';
 import {
   DEFAULT_EDGE_KIND_BY_DOMAIN,
   EDGE_KINDS_BY_DOMAIN,
@@ -24,7 +25,6 @@ import {
 } from '../edges';
 import { CARDINALITIES, ON_DELETE } from '../erd';
 import { boundsOf, findFreeRegion, getFrameRect, getNodeRect, isContainerNode } from '../geometry';
-import { isDiamond } from '../flowchart';
 import { isLayer } from '../layerStack';
 import { READABLE_ZOOM, SCREEN, applyLayoutResult, autoLayout } from '../layout';
 import { parseSnapshot } from '../persistence';
@@ -252,28 +252,30 @@ export function describeDiagram(
   };
 }
 
-// Shapes that write the description on the drawing. The others keep it for the explanation.
-const SHOWS_DESCRIPTION: ReadonlySet<string> = new Set<NonNullable<GraphNode['type']>>([
-  'domain',
-  'uml-class',
-  'c4-element',
-  'df-element',
-  'ls-layer',
-  'tree-item',
-  'fc-step',
-]);
-
 /** What a reader would miss in the drawing, so that the AI can fix it */
 export function drawingWarnings({ nodes, frames = [] }: PlaygroundSnapshot): string[] {
-  const hidden = nodes.filter(
-    (n) => n.data.description && (!SHOWS_DESCRIPTION.has(n.type ?? 'domain') || isDiamond(n))
-  );
+  const names = (found: GraphNode[]) => found.map((n) => n.data.label).join(', ');
+  // These two also leave out the reason.
+  const bare = (n: GraphNode) => n.type === 'seq-activation' || n.type === 'seq-fragment';
+  const hidden = nodes.filter((n) => n.data.description && !drawsDescription(n) && !bare(n));
+  const silent = nodes.filter((n) => (n.data.description || n.data.reason) && bare(n));
+  const cut = nodes.filter(cutsDescription);
   const { width, height } = diagramBounds({ nodes, frames });
   const zoom = Math.min(SCREEN.width / width, SCREEN.height / height);
   return [
     ...(hidden.length > 0
       ? [
-          `These shapes do not draw a description, so it shows only after a click: ${hidden.map((n) => n.data.label).join(', ')}. Move what the reader needs into the label or data.reason.`,
+          `These symbols do not draw a description, so it shows only after a click: ${names(hidden)}. Say it in the label of a connected line, or in data.reason if the reader must not miss it.`,
+        ]
+      : []),
+    ...(silent.length > 0
+      ? [
+          `Activations and fragments draw neither a description nor data.reason: ${names(silent)}. Say it in the label of a message or the guard of an operand.`,
+        ]
+      : []),
+    ...(cut.length > 0
+      ? [
+          `These descriptions are cut off, so the rest shows only after a click: ${names(cut)}. Shorten them, or move what the reader must not miss to data.reason.`,
         ]
       : []),
     ...(zoom < READABLE_ZOOM

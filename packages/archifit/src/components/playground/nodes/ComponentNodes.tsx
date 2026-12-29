@@ -67,6 +67,11 @@ export function ComponentNode({
       <span data-node-label className="max-w-full truncate text-sm font-semibold">
         {data.label}
       </span>
+      {data.description && (
+        <span className="max-w-full truncate text-xs text-muted-foreground">
+          {data.description}
+        </span>
+      )}
       {data.ports.map((side) => (
         <span
           key={side}

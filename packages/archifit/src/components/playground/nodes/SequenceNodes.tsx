@@ -58,7 +58,7 @@ export function LifelineNode({
       <div
         style={{ height: LIFELINE_HEAD, marginTop: headTop }}
         className={cn(
-          'pointer-events-auto relative flex items-center justify-center rounded-[3px] border border-rule bg-card px-3 dark:border-field-class',
+          'pointer-events-auto relative flex flex-col items-center justify-center rounded-[3px] border border-rule bg-card px-3 dark:border-field-class',
           data.emphasis && 'bg-mark text-background dark:bg-field-class',
           selected && selectedRing
         )}
@@ -67,9 +67,19 @@ export function LifelineNode({
         <Handle id="right" type="source" position={Position.Right} />
         <Handle id="bottom" type="source" position={Position.Bottom} />
         <Handle id="left" type="source" position={Position.Left} />
-        <span data-node-label className="truncate text-sm font-semibold">
+        <span data-node-label className="max-w-full truncate text-sm leading-tight font-semibold">
           {data.label}
         </span>
+        {data.description && (
+          <span
+            className={cn(
+              'max-w-full truncate text-xs leading-tight',
+              data.emphasis ? 'text-background' : 'text-muted-foreground'
+            )}
+          >
+            {data.description}
+          </span>
+        )}
       </div>
       <span
         aria-hidden
