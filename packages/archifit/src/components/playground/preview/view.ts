@@ -46,6 +46,9 @@ export function openingView(bounds: Rect, screen: Size): { x: number; y: number;
 
 // ---- Highlight ----
 
+// Parts and lines, the elements that take keyboard focus
+export const PART_SELECTOR = '.react-flow__node,.react-flow__edge';
+
 // They lie behind other parts, so pointing at them highlights nothing and they never dim.
 const BACKDROP = ['frame', 'legend', 'seq-fragment']
   .map((type) => `.react-flow__node-${type}`)
@@ -62,7 +65,7 @@ export function targetOf(el: EventTarget | null): HighlightTarget | null {
   }
   const label = el.closest<HTMLElement>('[data-edge-id]');
   if (label) return { type: 'edge', id: label.dataset.edgeId! };
-  const item = el.closest('.react-flow__node,.react-flow__edge');
+  const item = el.closest(PART_SELECTOR);
   const id = item?.getAttribute('data-id');
   if (!item || !id || item.matches(BACKDROP)) return null;
   return { type: item.matches('.react-flow__edge') ? 'edge' : 'node', id };

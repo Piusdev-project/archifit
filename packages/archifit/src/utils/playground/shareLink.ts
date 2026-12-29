@@ -28,6 +28,9 @@ const MAX_COUNT = 1_000;
 
 export type LinkProblem = 'missing' | 'version' | 'too-large' | 'broken';
 
+// Name of the canvas button that opens a JSON file
+export const IMPORT_JSON = { en: 'Import JSON', ko: 'JSON 불러오기' };
+
 export const LINK_PROBLEM: Record<LinkProblem, { title: Localized; next: Localized }> = {
   missing: {
     title: { en: 'This link has no diagram in it', ko: '링크에 그림이 없습니다' },
@@ -46,8 +49,8 @@ export const LINK_PROBLEM: Record<LinkProblem, { title: Localized; next: Localiz
   'too-large': {
     title: { en: 'This diagram is too large for a link', ko: '링크로 열기에는 그림이 너무 큽니다' },
     next: {
-      en: 'Ask for the diagram as a JSON file, then open it in the playground with Import JSON.',
-      ko: '그림을 JSON 파일로 받아 캔버스의 JSON 불러오기로 열어 주세요.',
+      en: `Ask for the diagram as a JSON file, then open it in the playground with ${IMPORT_JSON.en}.`,
+      ko: `그림을 JSON 파일로 받아 캔버스의 ${IMPORT_JSON.ko}로 열어 주세요.`,
     },
   },
   broken: {

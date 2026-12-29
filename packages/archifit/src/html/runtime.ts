@@ -10,6 +10,7 @@ import {
   FIT_PADDING,
   MAX_ZOOM,
   MIN_ZOOM,
+  PART_SELECTOR,
   dimmingCss,
   openingView,
   placeCard,
@@ -190,7 +191,7 @@ for (const area of [canvas, $('[data-legend]')]) {
 
 canvas.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
-  if (!(e.target as Element).matches('.react-flow__node,.react-flow__edge')) return;
+  if (!(e.target as Element).matches(PART_SELECTOR)) return;
   e.preventDefault();
   toggle(targetOf(e.target));
 });
