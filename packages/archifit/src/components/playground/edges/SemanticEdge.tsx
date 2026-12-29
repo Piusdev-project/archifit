@@ -4,7 +4,7 @@
 // stroke / dash / marker come straight from EDGE_META, and EdgeLabelRenderer shows the label
 // as a card at the mid-point (PropertyPanel handles editing).
 //
-// So marker colors follow the CSS variables in globals.css (--xyflow-primary etc.) exactly, every
+// So marker colors follow the CSS variables in theme.css (--xyflow-primary etc.) exactly, every
 // marker is defined inline as <defs><marker/></defs> in the component (the React Flow built-in
 // MarkerType does match ArrowClosed color to the stroke, but custom markers are used throughout
 // to force the fill through CSS variables too).

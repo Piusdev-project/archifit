@@ -31,6 +31,10 @@ The root `.claude-plugin/plugin.json` is not a plugin. Installed copies read its
 
 The question each domain answers is in `catalog/index.ts`, and the drawing rules are in `mcp/guide.ts`. The skill and the archifit.io canvas both use them. Do not write them a second time.
 
+## Colors
+
+`packages/archifit/src/theme.css` is the only place for the colors, corners, and fonts of a diagram. The HTML file and the archifit.io canvas both import it (`archifit/theme.css`). Do not redefine its tokens in `page.css`.
+
 ## Release
 
 Users get a change only when the version goes up. Set the same version in `packages/archifit/package.json`, both `plugin.json` files in `plugins/archifit`, and the root `.claude-plugin/plugin.json`, and merge that to `main`. Installed plugins can update right away, and `release.yml` publishes the npm package.

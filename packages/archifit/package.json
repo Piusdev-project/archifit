@@ -168,6 +168,7 @@
       "types": "./lib/utils/playground/stateMachine.d.ts",
       "default": "./lib/utils/playground/stateMachine.js"
     },
+    "./theme.css": "./lib/theme.css",
     "./types": {
       "types": "./lib/types/playground.d.ts",
       "default": "./lib/types/playground.js"
@@ -187,7 +188,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "build:lib": "rm -rf lib && tsc -p tsconfig.lib.json && tsc-alias -p tsconfig.lib.json --resolve-full-paths",
+    "build:lib": "rm -rf lib && tsc -p tsconfig.lib.json && tsc-alias -p tsconfig.lib.json --resolve-full-paths && cp src/theme.css lib/theme.css",
     "typecheck": "tsc",
     "test": "vitest run",
     "format": "prettier --write src build.mjs",

@@ -434,7 +434,7 @@ export type GraphNode =
   // the fly.
   | (GraphNodeBase & { type: 'legend'; data: NodeData });
 
-// Frame (section) color: key of the --frame-* tokens in globals.css. Hardcoding is banned,
+// Frame (section) color: key of the --frame-* tokens in theme.css. Hardcoding is banned,
 // so pick from the defined palette instead of an arbitrary hex.
 export const FRAME_COLORS = ['neutral', 'blue', 'green', 'amber', 'purple', 'red'] as const;
 export type FrameColor = (typeof FRAME_COLORS)[number];
