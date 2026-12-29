@@ -63,13 +63,13 @@ Ask in your own words:
 
 The files go to the folder where your project already keeps diagrams, or to `diagrams/`. To keep them somewhere else, say so when you ask, or write the folder in `CLAUDE.md` or `AGENTS.md`.
 
-ArchiFit draws agent and LangGraph flows, layered backends, AWS, GCP, Azure, Cloudflare, and Oracle Cloud infrastructure, UML (class, sequence, state machine, activity, component, deployment), flowcharts, layer stacks, trees and org charts, event models, data flow diagrams, ERDs and database schemas, and C4.
+ArchiFit draws agent and LangGraph flows, layered backends, AWS, GCP, Azure, Cloudflare, and Oracle Cloud infrastructure, UML (class, sequence, state machine, activity, component, deployment), flowcharts, layer stacks, trees and org charts, event models, data flow diagrams, ERDs and database schemas, and C4 models.
 
 ## Privacy
 
 - The diagram travels in the part of the link after `#`, which browsers do not send to the server.
-- Anyone who has the link can read the whole diagram. Leave out passwords, keys, and internal addresses.
-- The plugin collects no usage data. archifit.io counts visits only after a visitor accepts cookies, and never receives the diagram.
+- Anyone who has the file or the link can read the whole diagram. Leave out passwords, keys, and internal addresses.
+- The plugin and the npm package collect no usage data. archifit.io counts visits only after a visitor accepts cookies, and never receives the diagram.
 - At most once a day, drawing a diagram reads the latest version number from GitHub. It is an ordinary web request and carries nothing from the diagram. Set `ARCHIFIT_NO_UPDATE_CHECK=1` to turn it off.
 
 ## Run the generator yourself

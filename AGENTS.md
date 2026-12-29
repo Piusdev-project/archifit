@@ -39,6 +39,7 @@ The HTML file and the archifit.io canvas draw the same diagram, so whatever both
 - How a read-only view opens, zooms, highlights, and names its buttons: `components/playground/preview/view.ts` and `viewText.ts`.
 - The input fields an AI may send: `utils/playground/mcp/inputSchema.ts`.
 - The logo shape, the example diagram, and the install commands: `logo.ts`, `examples.ts`, and `install.ts`.
+- The example requests and the privacy facts: `about.ts`. The README files repeat them for readers who see only one of them, and a test fails when the wording differs.
 
 When `src/html` needs a value the canvas also has, move it to a shared module and add it to `exports` in `package.json`. The build of archifit.io stops when the site declares an exported name again. Before you rename or remove an export, check that the site no longer imports it.
 

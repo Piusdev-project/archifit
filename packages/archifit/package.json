@@ -24,6 +24,10 @@
     "archifit": "bin/archifit.mjs"
   },
   "exports": {
+    "./about": {
+      "types": "./lib/about.d.ts",
+      "default": "./lib/about.js"
+    },
     "./activity": {
       "types": "./lib/utils/playground/activity.d.ts",
       "default": "./lib/utils/playground/activity.js"
