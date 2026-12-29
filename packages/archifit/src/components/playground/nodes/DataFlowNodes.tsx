@@ -79,6 +79,11 @@ export function TrustBoundaryNode({
           {data.label}
         </span>
         <span className="shrink-0 text-[11px] text-muted-foreground">[Trust boundary]</span>
+        {data.description && (
+          <span className="min-w-0 shrink-[999] truncate text-xs text-muted-foreground">
+            {data.description}
+          </span>
+        )}
       </div>
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />

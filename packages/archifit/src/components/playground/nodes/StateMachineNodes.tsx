@@ -54,11 +54,21 @@ export function StateNode({ data, selected }: NodeProps<Node<StateNodeData, 'sm-
       <SideHandles />
       <div
         style={{ height: STATE_HEADER }}
-        className="flex shrink-0 items-center justify-center px-3"
+        className="flex shrink-0 flex-col items-center justify-center px-3"
       >
-        <span data-node-label className="truncate text-sm font-semibold">
+        <span data-node-label className="max-w-full truncate text-sm leading-tight font-semibold">
           {data.label}
         </span>
+        {data.description && (
+          <span
+            className={cn(
+              'max-w-full truncate text-xs leading-tight',
+              filled ? 'text-background' : 'text-muted-foreground'
+            )}
+          >
+            {data.description}
+          </span>
+        )}
       </div>
       {rows.length > 0 && (
         <div className={cn('border-t px-3', rule)} style={{ paddingBlock: ACTIVITY_PADDING_Y }}>
@@ -140,14 +150,24 @@ export function CompositeStateNode({
       <div
         style={{ height: COMPOSITE_HEADER }}
         className={cn(
-          'pointer-events-auto flex items-center rounded-t-2xl border-b px-4',
+          'pointer-events-auto flex items-baseline gap-2 rounded-t-2xl border-b px-4 leading-[31px]',
           rule,
           data.emphasis ? 'bg-mark text-background dark:bg-field-class' : 'bg-card'
         )}
       >
-        <span data-node-label className="truncate text-sm font-semibold">
+        <span data-node-label className="truncate text-sm leading-[inherit] font-semibold">
           {data.label}
         </span>
+        {data.description && (
+          <span
+            className={cn(
+              'min-w-0 shrink-[999] truncate text-xs leading-[inherit]',
+              data.emphasis ? 'text-background' : 'text-muted-foreground'
+            )}
+          >
+            {data.description}
+          </span>
+        )}
       </div>
       {regionDividers(data.height, data.regions).map((y) => (
         <span

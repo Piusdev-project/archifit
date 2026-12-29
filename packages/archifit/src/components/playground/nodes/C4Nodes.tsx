@@ -124,6 +124,11 @@ export function C4BoundaryNode({
         <span className="shrink-0 text-[11px] text-muted-foreground">
           {c4TypeLine(data.boundary)}
         </span>
+        {data.description && (
+          <span className="min-w-0 shrink-[999] truncate text-xs text-muted-foreground">
+            {data.description}
+          </span>
+        )}
       </div>
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />

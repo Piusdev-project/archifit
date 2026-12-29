@@ -51,11 +51,22 @@ export function EntityNode({ data, selected }: NodeProps<Node<EntityNodeData, 'e
 
       <div
         style={{ height: ENTITY_HEADER }}
-        className={cn('flex shrink-0 items-center justify-center border-b bg-muted px-3', rule)}
+        className={cn(
+          'flex shrink-0 flex-col items-center justify-center border-b bg-muted px-3',
+          rule
+        )}
       >
-        <span data-node-label className="truncate text-sm font-semibold text-foreground">
+        <span
+          data-node-label
+          className="max-w-full truncate text-sm leading-tight font-semibold text-foreground"
+        >
           {data.label}
         </span>
+        {data.description && (
+          <span className="max-w-full truncate text-[11px] leading-tight text-muted-foreground">
+            {data.description}
+          </span>
+        )}
       </div>
       <Rows rows={keys!} constrained={constrained} className={cn('border-b', rule)} />
       <Rows rows={rest!} constrained={constrained} className="flex-1" />

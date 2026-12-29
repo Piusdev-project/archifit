@@ -131,21 +131,28 @@ describe('archifit command', () => {
   shapes.delete('activation');
   shapes.delete('fragment');
   it.each([...shapes.values()])(
-    'draws the description of %s, or warns and says so in the drawing rules',
+    'draws the description of %s, or warns and names it in the drawing rules',
     (part) => {
       const description = 'Reads orders';
       const { result, html } = draw('description', {
         nodes: [{ id: 'a', part, label: 'Part', description }],
       });
       const drawn = html.slice(html.indexOf('<body'), html.indexOf('<template'));
-      const warned = (result.warnings ?? []).some((w: string) => w.includes('Part'));
+      const warned = (result.warnings ?? []).some((w: string) => /not draw.*Part/.test(w));
       expect(drawn.includes(`>${description}<`)).toBe(!warned);
-
-      const rule = KEEP_IT_READABLE.find((r) => r.includes('do not draw `description`'))!;
-      const named = [part, part.split(':')[0]].some((name) => rule.includes(`\`${name}\``));
-      expect(named).toBe(warned);
+      const rule = KEEP_IT_READABLE.find((r) => r.includes('do not draw `description`'));
+      expect(rule?.includes(`\`${part}\``)).toBe(warned);
     }
   );
+
+  it('puts the warnings before the link, which can be thousands of characters long', () => {
+    const { result } = draw('order', {
+      nodes: [{ id: 'a', part: 'flowchart:decision', label: 'Paid?', description: 'By noon' }],
+    });
+    const keys = Object.keys(result);
+    expect(keys).toContain('warnings');
+    expect(keys.indexOf('warnings')).toBeLessThan(keys.indexOf('link'));
+  });
 
   it('warns when the whole drawing is too small to read on one screen', () => {
     // Messages stack downward and are never wrapped.

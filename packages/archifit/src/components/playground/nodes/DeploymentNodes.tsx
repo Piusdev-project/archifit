@@ -75,9 +75,16 @@ export function DeploymentNode({
         {data.nodeKind === 'execution-environment' && (
           <span className="text-xs text-muted-foreground">«executionEnvironment»</span>
         )}
-        <span data-node-label className="truncate text-sm font-semibold">
-          {data.label}
-        </span>
+        <div className="flex max-w-full items-baseline gap-2">
+          <span data-node-label className="truncate text-sm font-semibold">
+            {data.label}
+          </span>
+          {data.description && (
+            <span className="min-w-0 shrink-[999] truncate text-xs text-muted-foreground">
+              {data.description}
+            </span>
+          )}
+        </div>
       </div>
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
@@ -116,6 +123,11 @@ export function ArtifactNode({ data, selected }: NodeProps<Node<NodeData, 'dep-a
       <span data-node-label className="max-w-full truncate text-sm font-semibold">
         {data.label}
       </span>
+      {data.description && (
+        <span className="max-w-full truncate text-xs text-muted-foreground">
+          {data.description}
+        </span>
+      )}
       {data.reason && (
         <NodeReason text={data.reason} drop={data.reasonDrop} side={data.reasonSide} />
       )}

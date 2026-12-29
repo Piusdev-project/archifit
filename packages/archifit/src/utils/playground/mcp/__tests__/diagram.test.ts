@@ -5,7 +5,7 @@ import { boundsOf, getFrameRect, getNodeRect, rectContains, rectsIntersect } fro
 import { crossingCount, labelRect } from '../../backEdges';
 import { reasonRect } from '../../layout';
 import { parseSnapshot } from '../../persistence';
-import { buildDrawing, editDiagram, listParts } from '../diagram';
+import { buildDrawing, drawingWarnings, editDiagram, listParts } from '../diagram';
 
 describe('buildDrawing', () => {
   it('places a Fragment the same with row and span on the node or in data', async () => {
@@ -683,6 +683,46 @@ describe('buildDrawing', () => {
     const update = [{ id: snapshot.edges[0]!.id, label: 'Reads' }];
     const changed = await editDiagram(snapshot, { update }, 'RIGHT');
     expect(edgeLabelText(changed.snapshot.edges[0]!.data)).toBe('Reads [HTTPS]');
+  });
+});
+
+describe('drawingWarnings', () => {
+  const warnings = async (nodes: object[]) => {
+    const { snapshot } = await buildDrawing({ nodes }, 'RIGHT');
+    return drawingWarnings(snapshot).join('\n');
+  };
+  const LONG = 'Orders paid before noon leave the warehouse the same day. '.repeat(3);
+
+  it.each([
+    'langgraph:llm-call',
+    'uml:class',
+    'activity:action',
+    'activity:swimlane',
+    'sequence:lifeline',
+    'erd:entity',
+    'c4:container',
+    'c4:system-boundary',
+  ])('warns when the drawing cuts off the description of %s', async (part) => {
+    const node = { id: 'a', part, label: 'Orders' };
+    expect(await warnings([{ ...node, description: LONG }])).toMatch(/cut off.*: Orders\./);
+    const inside =
+      part === 'activity:swimlane' ? [{ id: 'b', part: 'activity:action', parent: 'a' }] : [];
+    expect(await warnings([{ ...node, description: 'Within 24 hours' }, ...inside])).toBe('');
+  });
+
+  it('does not send the reader of an activation or a fragment to data.reason', async () => {
+    const lines = [{ id: 'l', part: 'sequence:lifeline' }];
+    for (const spec of [
+      { description: 'Holds the lock' },
+      { data: { reason: 'Holds the lock' } },
+    ]) {
+      const text = await warnings([
+        ...lines,
+        { id: 'a', part: 'sequence:activation', label: 'Lock', parent: 'l', ...spec },
+      ]);
+      expect(text).toMatch(/draw neither.*: Lock\./);
+      expect(text).not.toMatch(/or in data\.reason/);
+    }
   });
 });
 
