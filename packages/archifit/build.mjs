@@ -77,7 +77,7 @@ if (process.argv[2] === undefined)
 async function writeSkillGuide(file) {
   const { outputFiles } = await build({
     stdin: {
-      contents: `export * from './mcp/guide'; export { VISIBLE_DOMAINS } from './catalog';`,
+      contents: `export * from './mcp/guide'; export * from './mcp/inputSchema'; export { VISIBLE_DOMAINS } from './catalog';`,
       resolveDir: 'src/utils/playground',
     },
     bundle: true,
@@ -85,7 +85,11 @@ async function writeSkillGuide(file) {
     write: false,
   });
   const source = `data:text/javascript,${encodeURIComponent(outputFiles[0].text)}`;
-  const { VISIBLE_DOMAINS, WHEN_NOTHING_FITS, KEEP_IT_READABLE } = await import(source);
+  const { VISIBLE_DOMAINS, WHEN_NOTHING_FITS, KEEP_IT_READABLE, DIRECTIONS, FRAMES } = await import(
+    source
+  );
+  const oneOf = (values) =>
+    new Intl.ListFormat('en', { type: 'disjunction' }).format(values.map((v) => `\`${v}\``));
   const rows = new Map();
   for (const { id, question } of VISIBLE_DOMAINS) {
     rows.set(question, [...(rows.get(question) ?? []), `\`${id}\``]);
@@ -97,6 +101,10 @@ async function writeSkillGuide(file) {
       '|---|---|',
       ...[...rows].map(([question, ids]) => `| ${question} | ${ids.join(', ')} |`),
     ],
+    'input-values': bullets([
+      `\`direction\` is ${oneOf(DIRECTIONS)}. It defaults to \`RIGHT\`.`,
+      `Frame \`color\` is ${oneOf(FRAMES.items.properties.color.enum)}.`,
+    ]),
     'when-nothing-fits': bullets(WHEN_NOTHING_FITS),
     'keep-it-readable': bullets(KEEP_IT_READABLE),
   };

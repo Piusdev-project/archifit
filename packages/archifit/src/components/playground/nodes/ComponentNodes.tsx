@@ -12,6 +12,7 @@ import {
 import type { ComponentNodeData, GraphEdge, InterfaceNodeData, NodeSide } from '@/types/playground';
 
 import { NodeReason } from './NodeReason';
+import { COMPONENT_SYMBOL, SOCKET_ROTATION } from './umlSymbols';
 
 const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
 const rule = 'border-rule dark:border-field-class';
@@ -42,9 +43,7 @@ function ComponentGlyph() {
       className="absolute top-2 right-2 size-[18px] fill-card stroke-mark"
       strokeWidth={1.5}
     >
-      <rect x={4} y={1} width={13} height={16} />
-      <rect x={1} y={4} width={6} height={3} />
-      <rect x={1} y={11} width={6} height={3} />
+      {COMPONENT_SYMBOL}
     </svg>
   );
 }
@@ -86,9 +85,6 @@ export function ComponentNode({
     </div>
   );
 }
-
-// Rotates the socket, based on a half circle bulging left, so the bulge faces the connected side.
-const SOCKET_ROTATION: Record<NodeSide, number> = { left: 0, top: 90, right: 180, bottom: 270 };
 
 // Reads the handle side of this node's interface edge, so the socket opens away from the Component.
 function useAttachedSide(id: string): NodeSide {

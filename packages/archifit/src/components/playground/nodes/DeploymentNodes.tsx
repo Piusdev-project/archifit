@@ -14,6 +14,7 @@ import type { DeploymentNodeData, NodeData } from '@/types/playground';
 
 import { HolderFill, NAME_HALO } from './HolderFill';
 import { NodeReason } from './NodeReason';
+import { ARTIFACT_SYMBOL } from './umlSymbols';
 
 const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
 const rule = 'border-rule dark:border-field-class';
@@ -94,8 +95,7 @@ function ArtifactGlyph() {
       strokeWidth={1.5}
       strokeLinejoin="round"
     >
-      <path d="M1 1H10L15 6V19H1Z" />
-      <path d="M10 1V6H15" fill="none" />
+      {ARTIFACT_SYMBOL}
     </svg>
   );
 }

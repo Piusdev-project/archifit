@@ -7,6 +7,9 @@ import { join, resolve } from 'node:path';
 
 import { version } from '../../../package.json';
 
+import { LEGEND, OPEN_EXPLANATION, SWITCH_THEME } from '@/components/playground/preview/viewText';
+import { supportAgent } from '@/examples';
+import { LOCALES } from '@/i18n/localized';
 import { VISIBLE_DOMAINS, listByDomain } from '@/utils/playground/catalog';
 import { decodeDiagram } from '@/utils/playground/shareLink';
 
@@ -266,6 +269,20 @@ describe('archifit command', () => {
     const icons = [...html.matchAll(/<link rel="icon" href="data:image\/svg\+xml,([^"]+)"/g)];
     expect(icons).toHaveLength(1);
     expect(decodeURIComponent(icons[0]![1]!)).toMatch(/^<svg [^>]*>.*<\/svg>$/);
+  });
+
+  it('gives screen readers the fixed text in the language of the page', () => {
+    const { html } = draw('spoken', SMALL, '--lang', 'ko');
+    for (const { ko } of [OPEN_EXPLANATION, SWITCH_THEME.dark, LEGEND])
+      expect(html.includes(ko)).toBe(true);
+    expect(html.includes('Press delete')).toBe(false);
+  });
+
+  it.each(LOCALES)('draws the example of the plugin page without a warning (%s)', (locale) => {
+    const input = supportAgent(locale);
+    const { result, html } = draw(`example-${locale}`, input, '--lang', locale);
+    expect(result.warnings).toBeUndefined();
+    for (const { label } of input.nodes) expect(html).toContain(label);
   });
 
   it('does not treat text in the drawing as HTML', () => {

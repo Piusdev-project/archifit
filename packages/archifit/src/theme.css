@@ -1,5 +1,5 @@
-/* Design tokens. The HTML file and the archifit.io canvas both import this file.
-   Import it after tailwindcss. */
+/* Design tokens and the styles every drawing shares. The HTML file and archifit.io both import this
+   file. Import it after tailwindcss. */
 
 @theme inline {
   --color-background: var(--background);
@@ -177,4 +177,48 @@
   --xyflow-success: var(--success);
   --xyflow-error: var(--error);
   --shadow-dark: rgb(21 25 29 / 0.1);
+}
+
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--foreground);
+    color: var(--background);
+  }
+}
+
+.react-flow {
+  --xy-background-color: var(--background);
+}
+
+/* A read-only drawing hides the spots where lines connect, and takes back the pointer that React Flow
+   blocks on lines when selecting is off. */
+.diagram-preview .react-flow__handle {
+  visibility: hidden;
+}
+
+.diagram-preview .react-flow__edge.inactive {
+  pointer-events: visibleStroke;
+}
+
+/* Highlighting a part dims the rest smoothly. */
+@media (prefers-reduced-motion: no-preference) {
+  .react-flow__node,
+  .react-flow__edge,
+  [data-edge-id] {
+    transition: opacity 140ms ease-out;
+  }
 }

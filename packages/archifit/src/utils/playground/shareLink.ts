@@ -3,7 +3,13 @@
 // Shared links cannot be changed. Keep the code that reads v=1 even if the format changes.
 
 import { localePath, type Locale, type Localized } from '@/i18n/localized';
-import type { FrameNode, GraphEdge, GraphNode, PlaygroundSnapshot } from '@/types/playground';
+import {
+  SNAPSHOT_VERSION,
+  type FrameNode,
+  type GraphEdge,
+  type GraphNode,
+  type PlaygroundSnapshot,
+} from '@/types/playground';
 
 import { routePoints } from './edgePath';
 import { boundsOf, getFrameRect, getNodeRect, type Rect } from './geometry';
@@ -70,7 +76,7 @@ export interface Diagram {
 function compact({ nodes, edges, frames }: Diagram): PlaygroundSnapshot {
   const ids = new Map(nodes.map((n, i) => [n.id, `n${i}`]));
   const snapshot = {
-    version: 2,
+    version: SNAPSHOT_VERSION,
     nodes: nodes.map((n) => ({
       ...n,
       id: ids.get(n.id),
@@ -132,6 +138,10 @@ export async function encodeDiagram(diagram: Diagram): Promise<string> {
   return `v=${VERSION}&d=${data}`;
 }
 
+// Pages of archifit.io that saved files and links point to
+export const OPEN_PATH = '/open';
+export const CANVAS_PATH = '/playground';
+
 // Where the link was clicked. canvas is a link copied from the canvas.
 export type LinkSource = 'canvas' | 'html' | 'reply' | 'footer';
 
@@ -141,7 +151,7 @@ export async function shareUrl(
   locale: Locale,
   src: LinkSource = 'canvas'
 ): Promise<string> {
-  return `${origin}${localePath('/open', locale)}?src=${src}#${await encodeDiagram(diagram)}`;
+  return `${origin}${localePath(OPEN_PATH, locale)}?src=${src}#${await encodeDiagram(diagram)}`;
 }
 
 export function hasDiagram(hash: string): boolean {

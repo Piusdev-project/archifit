@@ -1,18 +1,26 @@
 // Script that runs inside the HTML file: zoom and pan, highlight, selection, and explanation cards.
 
-import { getViewportForBounds } from '@xyflow/system';
+import { getViewportForBounds, isMacOs } from '@xyflow/system';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity, zoomTransform, type D3ZoomEvent } from 'd3-zoom';
 import 'd3-transition';
 
 import { attachPicker } from '@/components/playground/preview/picker';
-import type { HighlightTarget } from '@/utils/playground/highlight';
+import {
+  FIT_PADDING,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  dimmingCss,
+  openingView,
+  placeCard,
+  targetOf,
+} from '@/components/playground/preview/view';
+import { SWITCH_THEME } from '@/components/playground/preview/viewText';
+import { translator } from '@/i18n/localized';
+import { sameTarget, type HighlightTarget } from '@/utils/playground/highlight';
 
 import { DATA_ID, type PageData } from './pageData';
-import { CARD_MARGIN, openingView, roomiestCorner } from './view';
 
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 2;
 // The React Flow default for panOnScrollSpeed.
 const PAN_SPEED = 0.5;
 
@@ -46,6 +54,12 @@ let shown: 'start' | 'whole' | 'moved' = 'start';
 const surface = select(canvas);
 const zoomer = zoom<HTMLElement, unknown>()
   .scaleExtent([MIN_ZOOM, MAX_ZOOM])
+  // Same as React Flow. d3-zoom speeds up every Ctrl + wheel tenfold for pinching, but a mouse wheel
+  // outside macOS sends the same key.
+  .wheelDelta(({ deltaY, deltaMode, ctrlKey }: WheelEvent) => {
+    const step = deltaMode === 1 ? 0.05 : deltaMode ? 1 : 0.002;
+    return -deltaY * step * (ctrlKey && isMacOs() ? 10 : 1);
+  })
   // Same as the ArchiFit canvas: dragging selects, and the other buttons or Space move the view.
   .filter((e: MouseEvent) => {
     if (e.type === 'wheel') return e.ctrlKey || e.metaKey;
@@ -81,12 +95,19 @@ function fit() {
     x,
     y,
     zoom: k,
-  } = getViewportForBounds(data.bounds, canvas.clientWidth, canvas.clientHeight, MIN_ZOOM, 1, 0.06);
+  } = getViewportForBounds(
+    data.bounds,
+    canvas.clientWidth,
+    canvas.clientHeight,
+    MIN_ZOOM,
+    1,
+    FIT_PADDING
+  );
   surface.call(zoomer.transform, zoomIdentity.translate(x, y).scale(k));
 }
 
 function open() {
-  const { x, y, k } = openingView(data.bounds, screen());
+  const { x, y, zoom: k } = openingView(data.bounds, screen());
   surface.call(zoomer.transform, zoomIdentity.translate(x, y).scale(k));
 }
 open();
@@ -108,37 +129,10 @@ canvas.addEventListener('scroll', (e) => (e.target as Element).scrollTo(0, 0), t
 
 // ---- Highlight ----
 
-const BACKDROP = '.react-flow__node-frame,.react-flow__node-seq-fragment';
-
 let hovered: HighlightTarget | null = null;
 let pinned: HighlightTarget | null = null;
 // Parts are being selected, so the pointer highlights nothing.
 let selecting = false;
-
-const same = (a: HighlightTarget | null, b: HighlightTarget | null) =>
-  a?.type === b?.type && a?.id === b?.id;
-
-function targetOf(el: EventTarget | null): HighlightTarget | null {
-  if (!(el instanceof Element)) return null;
-  const legend = el.closest<HTMLElement>('[data-legend-edge],[data-legend-node]');
-  if (legend) {
-    const { legendEdge, legendNode } = legend.dataset;
-    return (
-      legendEdge ? { type: 'edge-kind', id: legendEdge } : { type: 'node-kind', id: legendNode }
-    ) as HighlightTarget;
-  }
-  const label = el.closest<HTMLElement>('[data-edge-id]');
-  if (label) return { type: 'edge', id: label.dataset.edgeId! };
-  const item = el.closest('.react-flow__node,.react-flow__edge');
-  if (!item || item.matches(BACKDROP)) return null;
-  return {
-    type: item.matches('.react-flow__edge') ? 'edge' : 'node',
-    id: item.getAttribute('data-id')!,
-  };
-}
-
-const attr = (name: string, ids: string[]) =>
-  ids.map((id) => `[${name}="${CSS.escape(id)}"]`).join(',');
 
 function paint() {
   const target = pinned ?? hovered;
@@ -148,20 +142,12 @@ function paint() {
     return;
   }
   const [nodeIds, edgeIds] = lit;
-  const off = (name: string) => (edgeIds.length > 0 ? `:not(${attr(name, edgeIds)})` : '');
-  dimming.textContent =
-    `.react-flow__node:not(${BACKDROP},${attr('data-id', nodeIds)}),` +
-    `.react-flow__edge${off('data-id')},[data-edge-id]${off('data-edge-id')}` +
-    '{opacity:.18;transition-delay:80ms}' +
-    edgeIds
-      .map((id) => `.react-flow__edge[data-id="${CSS.escape(id)}"] .react-flow__edge-path`)
-      .join(',') +
-    (edgeIds.length > 0 ? '{stroke-width:3px!important}' : '');
+  dimming.textContent = dimmingCss({ nodeIds: new Set(nodeIds), edgeIds: new Set(edgeIds) });
 }
 
 function hover(next: HighlightTarget | null) {
   const target = selecting ? null : next;
-  if (same(target, hovered)) return;
+  if (sameTarget(target, hovered)) return;
   hovered = target;
   paint();
 }
@@ -176,7 +162,7 @@ function showPinned(target: HighlightTarget | null) {
   pinned = target;
   paint();
   for (const el of document.querySelectorAll('[aria-pressed]')) {
-    el.setAttribute('aria-pressed', String(!!target && same(targetOf(el), target)));
+    el.setAttribute('aria-pressed', String(!!target && sameTarget(targetOf(el), target)));
   }
   const card =
     target &&
@@ -186,10 +172,10 @@ function showPinned(target: HighlightTarget | null) {
   cardHost.replaceChildren(
     ...(card ? (card.content.cloneNode(true) as DocumentFragment).firstElementChild!.children : [])
   );
-  placeCard();
+  moveCard();
 }
 
-const toggle = (target: HighlightTarget | null) => pin(same(target, pinned) ? null : target);
+const toggle = (target: HighlightTarget | null) => pin(sameTarget(target, pinned) ? null : target);
 
 for (const area of [canvas, $('[data-legend]')]) {
   area.addEventListener('mouseover', (e) => hover(targetOf(e.target)));
@@ -223,25 +209,9 @@ function center(id: string) {
   return moving().call(zoomer.translateTo, x + width / 2, y + height / 2);
 }
 
-// Moves the card to the corner where it hides the fewest kept parts. On a phone it stays below.
-function placeCard() {
-  const place = cardHost;
-  place.removeAttribute('style');
-  const card = place.firstElementChild;
-  const kept = pinned && data.lit[pinned.type][pinned.id]?.[0];
-  if (!card || !kept || !matchMedia('(min-width: 48rem)').matches) return;
-  const area = canvas.getBoundingClientRect();
-  const boxes = kept.map((id) => {
-    const { left, top, width, height } = document
-      .querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)!
-      .getBoundingClientRect();
-    return { x: left - area.left, y: top - area.top, width, height };
-  });
-  const { width, height } = card.getBoundingClientRect();
-  const [v, h] = roomiestCorner({ width, height }, screen(), boxes);
-  // Measured from the canvas, since the card host also spans the legend.
-  if (v === 'bottom') place.style.top = `${area.height - height - CARD_MARGIN}px`;
-  if (h === 'left') Object.assign(place.style, { left: `${CARD_MARGIN}px`, right: 'auto' });
+// Keeps the parts of the pinned one in view.
+function moveCard() {
+  placeCard(canvas, cardHost, (pinned && data.lit[pinned.type][pinned.id]?.[0]) ?? []);
 }
 
 // Brings a keyboard-focused node into view when it is off screen.
@@ -265,7 +235,7 @@ cardHost.addEventListener('click', (e) => {
   if (el.closest('[data-close-card]')) pin(null);
   const id = el.closest<HTMLElement>('[data-pick-node]')?.dataset.pickNode;
   if (!id) return;
-  center(id).on('end', placeCard);
+  center(id).on('end', moveCard);
   pin({ type: 'node', id });
 });
 
@@ -274,6 +244,8 @@ function setTheme(theme: string) {
   document.documentElement.className = theme;
   $('.react-flow').classList.remove('light', 'dark');
   $('.react-flow').classList.add(theme);
+  const next = theme === 'dark' ? 'light' : 'dark';
+  $('[data-theme-toggle]').setAttribute('aria-label', translator(data.locale)(SWITCH_THEME[next]));
 }
 setTheme(document.documentElement.className);
 

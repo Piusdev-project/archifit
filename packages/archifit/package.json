@@ -1,6 +1,6 @@
 {
   "name": "archifit",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
   "license": "MIT",
   "homepage": "https://archifit.io",
@@ -76,6 +76,10 @@
       "types": "./lib/utils/playground/erd.d.ts",
       "default": "./lib/utils/playground/erd.js"
     },
+    "./examples": {
+      "types": "./lib/examples.d.ts",
+      "default": "./lib/examples.js"
+    },
     "./flow": {
       "types": "./lib/utils/playground/flow.d.ts",
       "default": "./lib/utils/playground/flow.js"
@@ -96,6 +100,14 @@
       "types": "./lib/utils/playground/highlight.d.ts",
       "default": "./lib/utils/playground/highlight.js"
     },
+    "./inputSchema": {
+      "types": "./lib/utils/playground/mcp/inputSchema.d.ts",
+      "default": "./lib/utils/playground/mcp/inputSchema.js"
+    },
+    "./install": {
+      "types": "./lib/install.d.ts",
+      "default": "./lib/install.js"
+    },
     "./layout": {
       "types": "./lib/utils/playground/layout.d.ts",
       "default": "./lib/utils/playground/layout.js"
@@ -107,6 +119,10 @@
     "./localized": {
       "types": "./lib/i18n/localized.d.ts",
       "default": "./lib/i18n/localized.js"
+    },
+    "./logo": {
+      "types": "./lib/logo.d.ts",
+      "default": "./lib/logo.js"
     },
     "./persistence": {
       "types": "./lib/utils/playground/persistence.d.ts",
@@ -148,6 +164,10 @@
       "types": "./lib/components/playground/nodes/partLook.d.ts",
       "default": "./lib/components/playground/nodes/partLook.js"
     },
+    "./react/umlSymbols": {
+      "types": "./lib/components/playground/nodes/umlSymbols.d.ts",
+      "default": "./lib/components/playground/nodes/umlSymbols.js"
+    },
     "./react/useEdgeShape": {
       "types": "./lib/components/playground/edges/useEdgeShape.d.ts",
       "default": "./lib/components/playground/edges/useEdgeShape.js"
@@ -155,6 +175,10 @@
     "./react/SemanticEdge": {
       "types": "./lib/components/playground/edges/SemanticEdge.d.ts",
       "default": "./lib/components/playground/edges/SemanticEdge.js"
+    },
+    "./react/ViewerLegend": {
+      "types": "./lib/components/playground/preview/ViewerLegend.d.ts",
+      "default": "./lib/components/playground/preview/ViewerLegend.js"
     },
     "./selection": {
       "types": "./lib/utils/playground/selection.d.ts",
@@ -180,6 +204,14 @@
     "./uml": {
       "types": "./lib/utils/playground/uml.d.ts",
       "default": "./lib/utils/playground/uml.js"
+    },
+    "./view": {
+      "types": "./lib/components/playground/preview/view.d.ts",
+      "default": "./lib/components/playground/preview/view.js"
+    },
+    "./viewText": {
+      "types": "./lib/components/playground/preview/viewText.d.ts",
+      "default": "./lib/components/playground/preview/viewText.js"
     }
   },
   "files": [

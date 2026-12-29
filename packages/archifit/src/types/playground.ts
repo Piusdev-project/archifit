@@ -596,9 +596,12 @@ export interface ToolDefinition {
   schema?: string;
 }
 
+// Raise it when a saved diagram of the old shape can no longer be read.
+export const SNAPSHOT_VERSION = 2;
+
 // JSON import/export / localStorage format
 export interface PlaygroundSnapshot {
-  version: 2;
+  version: typeof SNAPSHOT_VERSION;
   nodes: GraphNode[];
   edges: GraphEdge[];
   // Added after v0.2, optional for backward compat (old snapshots restore as empty arrays)

@@ -5,25 +5,27 @@ import { Maximize, Minus, Moon, Plus, SquarePen, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { EdgeLineSample } from '@/components/playground/edges/EdgeLineSample';
-import { partIcon } from '@/components/playground/nodes/partLook';
 import { ExplanationCard } from '@/components/playground/preview/ExplanationCard';
+import { ViewerLegend } from '@/components/playground/preview/ViewerLegend';
+import { viewBounds } from '@/components/playground/preview/view';
+import {
+  FIT_TO_SCREEN,
+  OPEN_EXPLANATION,
+  SWITCH_THEME,
+  ZOOM_IN,
+  ZOOM_OUT,
+} from '@/components/playground/preview/viewText';
 import { EDGE_TYPES, STATIC_NODE_TYPES } from '@/components/playground/staticFlowTypes';
-import { nameIn, translator, type Locale } from '@/i18n/localized';
+import { translator, type Locale } from '@/i18n/localized';
 import { LocaleContext } from '@/i18n/useT';
 import type { GraphEdge, GraphNode } from '@/types/playground';
-import { EDGE_META, edgeLabelText, usedEdgeKinds } from '@/utils/playground/edges';
-import { toFlowEdges, toFlowNodes } from '@/utils/playground/flow';
-import { getNodeRect } from '@/utils/playground/geometry';
+import { usedEdgeKinds } from '@/utils/playground/edges';
+import { toReadOnlyFlow } from '@/utils/playground/flow';
+import { CAPSULE_HEIGHT, getNodeRect } from '@/utils/playground/geometry';
 import { frameTones, type FrameTones } from '@/utils/playground/frameTones';
-import {
-  describeNodeKind,
-  highlightOf,
-  usedNodeKinds,
-  type HighlightTarget,
-} from '@/utils/playground/highlight';
+import { highlightOf, usedNodeKinds, type HighlightTarget } from '@/utils/playground/highlight';
 import { pickParts } from '@/utils/playground/selection';
-import { diagramBounds, type Diagram } from '@/utils/playground/shareLink';
+import type { Diagram } from '@/utils/playground/shareLink';
 
 import css from '../../dist/page.css';
 import runtime from '../../dist/runtime.js';
@@ -31,9 +33,7 @@ import { DATA_ID, type Lit, type PageData } from './pageData';
 import { TAB_ICON } from './tabIcon';
 import { takeLabels } from './xyflow-shim';
 
-const FRAME_TITLE_HEIGHT = 28;
 const HANDLE = 9;
-const CAPSULE_HEIGHT = 40;
 
 // Handles are placed from the inner border corner. Types not listed here have a 1px border.
 const BORDER: Record<string, number> = {
@@ -90,36 +90,19 @@ function measured(node: Node, source: GraphNode | undefined): Node {
         height: HANDLE,
       }))
     ),
-    style: { pointerEvents: 'all', ...node.style },
-    focusable: node.type !== 'frame' && node.type !== 'seq-fragment',
-    ariaRole: node.type === 'frame' ? undefined : 'button',
-    ariaLabel: String(node.data.label),
   };
 }
 
-function drawing(
-  nodes: GraphNode[],
-  { edges, frames }: Diagram,
-  tones: FrameTones,
-  locale: Locale
-): string {
-  const byId = new Map(nodes.map((n) => [n.id, n]));
+function drawing(diagram: Diagram, tones: FrameTones, locale: Locale): string {
+  const byId = new Map(diagram.nodes.map((n) => [n.id, n]));
+  const flow = toReadOnlyFlow(diagram, tones, locale);
   const wrap = (children: ReactNode) =>
     renderToStaticMarkup(<LocaleContext value={locale}>{children}</LocaleContext>);
   takeLabels();
   const html = wrap(
     <ReactFlow
-      nodes={toFlowNodes(nodes, frames, undefined, tones).map((n) =>
-        measured(n as Node, byId.get(n.id))
-      )}
-      edges={toFlowEdges(edges, undefined, tones).map((e) => ({
-        ...e,
-        ariaRole: 'button' as const,
-        ariaLabel: [
-          `${byId.get(e.source)?.data.label} → ${byId.get(e.target)?.data.label}`,
-          edgeLabelText(e.data!) || nameIn(EDGE_META[e.data!.kind], locale),
-        ].join(', '),
-      }))}
+      nodes={flow.nodes.map((n) => measured(n, byId.get(n.id)))}
+      edges={flow.edges}
       nodeTypes={STATIC_NODE_TYPES}
       edgeTypes={EDGE_TYPES}
       connectionMode={ConnectionMode.Loose}
@@ -141,7 +124,11 @@ function drawing(
   );
   const slot = '<div class="react-flow__edgelabel-renderer">';
   if (!html.includes(slot)) throw new Error('No place for edge labels in the rendered diagram.');
-  return html.replace(slot, () => slot + labels);
+  // Server rendering ignores ariaLabelConfig and leaves hints about editing.
+  const hint = translator(locale)(OPEN_EXPLANATION);
+  return html
+    .replace(slot, () => slot + labels)
+    .replace(/(<div id="react-flow__(?:node|edge)-desc-1"[^>]*>)[^<]*/g, `$1${hint}`);
 }
 
 function pageData(
@@ -157,13 +144,8 @@ function pageData(
         return found ? [[id, [[...found.nodeIds], [...found.edgeIds]]]] : [];
       })
     );
-  const bounds = diagramBounds({ nodes, frames, edges });
   return {
-    bounds: {
-      ...bounds,
-      y: bounds.y - FRAME_TITLE_HEIGHT,
-      height: bounds.height + FRAME_TITLE_HEIGHT,
-    },
+    bounds: viewBounds({ nodes, edges, frames }),
     parts: pickParts(nodes, edges, frames),
     locale,
     lit: {
@@ -183,9 +165,6 @@ function pageData(
 
 const ICON_BUTTON =
   'inline-flex size-8 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted';
-const LEGEND_ITEM =
-  'inline-flex items-center gap-2 rounded-sm px-1.5 py-1 whitespace-nowrap hover:bg-muted aria-pressed:bg-muted aria-pressed:text-foreground';
-
 export function renderPage(diagram: Diagram, options: PageOptions): string {
   const { title, lang, locale, editUrl, footerUrl } = options;
   const t = translator(locale);
@@ -238,7 +217,7 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
               <button
                 type="button"
                 data-theme-toggle
-                aria-label={t({ en: 'Switch theme', ko: '테마 바꾸기' })}
+                aria-label={t(SWITCH_THEME.dark)}
                 className={ICON_BUTTON}
               >
                 <Moon size={16} className="dark:hidden" />
@@ -261,15 +240,17 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
             <div className="relative min-h-0 flex-1">
               <div
                 data-canvas
-                className="absolute inset-0 overflow-hidden"
-                dangerouslySetInnerHTML={{ __html: drawing(nodes, diagram, tones, locale) }}
+                className="diagram-preview absolute inset-0 overflow-hidden"
+                dangerouslySetInnerHTML={{
+                  __html: drawing({ nodes, edges, frames }, tones, locale),
+                }}
               />
               <div className="absolute bottom-3 left-3 z-10 flex flex-col rounded-sm border border-border bg-card max-md:hidden">
                 {(
                   [
-                    ['in', Plus, { en: 'Zoom in', ko: '확대' }],
-                    ['out', Minus, { en: 'Zoom out', ko: '축소' }],
-                    ['fit', Maximize, { en: 'Fit to screen', ko: '화면에 맞추기' }],
+                    ['in', Plus, ZOOM_IN],
+                    ['out', Minus, ZOOM_OUT],
+                    ['fit', Maximize, FIT_TO_SCREEN],
                   ] as const
                 ).map(([action, Icon, label]) => (
                   <button
@@ -284,50 +265,7 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
                 ))}
               </div>
             </div>
-            <ul
-              data-legend
-              aria-label={t({ en: 'Legend', ko: '범례' })}
-              className="flex max-h-28 shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 overflow-y-auto border-t border-rule bg-card px-4 py-2 text-[13px] text-muted-foreground"
-            >
-              {usedEdgeKinds(edges).map((kind) => (
-                <li key={kind}>
-                  <button
-                    type="button"
-                    data-legend-edge={kind}
-                    aria-pressed="false"
-                    className={LEGEND_ITEM}
-                  >
-                    <EdgeLineSample kind={kind} width={44} toned={tones.byTarget} />
-                    {nameIn(EDGE_META[kind], locale)}
-                  </button>
-                </li>
-              ))}
-              {tones.byTarget && (
-                <li data-legend-tone className="px-1.5 py-1 whitespace-nowrap">
-                  {t({
-                    en: 'Line color = where it goes',
-                    ko: '선 색 = 도착하는 곳의 색',
-                  })}
-                </li>
-              )}
-              {usedNodeKinds(nodes).map((id) => {
-                const kind = describeNodeKind(id);
-                const Icon = partIcon(kind);
-                return (
-                  <li key={id}>
-                    <button
-                      type="button"
-                      data-legend-node={id}
-                      aria-pressed="false"
-                      className={LEGEND_ITEM}
-                    >
-                      <Icon size={15} aria-hidden className="shrink-0" />
-                      {nameIn(kind, locale)}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <ViewerLegend nodes={nodes} edges={edges} toned={tones.byTarget} locale={locale} />
             <div data-card className="contents">
               {card(null)}
             </div>
