@@ -25,6 +25,8 @@ export function viewerAriaLabels(locale: Locale): Partial<AriaLabelConfig> {
   const t = translator(locale);
   return {
     'node.a11yDescription.default': t(OPEN_EXPLANATION),
+    // Despite its name, React Flow shows this one while the keyboard works.
+    'node.a11yDescription.keyboardDisabled': t(OPEN_EXPLANATION),
     'edge.a11yDescription.default': t(OPEN_EXPLANATION),
     'controls.zoomIn.ariaLabel': t(ZOOM_IN),
     'controls.zoomOut.ariaLabel': t(ZOOM_OUT),
