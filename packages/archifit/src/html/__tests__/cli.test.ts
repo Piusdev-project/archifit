@@ -11,6 +11,7 @@ import { LEGEND, OPEN_EXPLANATION, SWITCH_THEME } from '@/components/playground/
 import { supportAgent } from '@/examples';
 import { LOCALES } from '@/i18n/localized';
 import { VISIBLE_DOMAINS, listByDomain } from '@/utils/playground/catalog';
+import { KEEP_IT_READABLE } from '@/utils/playground/mcp/guide';
 import { decodeDiagram } from '@/utils/playground/shareLink';
 
 const CLI = resolve(
@@ -129,15 +130,22 @@ describe('archifit command', () => {
   const shapes = new Map(parts.map((c) => [c.shape, c.id]));
   shapes.delete('activation');
   shapes.delete('fragment');
-  it.each([...shapes.values()])('draws the description of %s or warns that it does not', (part) => {
-    const description = 'Reads orders';
-    const { result, html } = draw('description', {
-      nodes: [{ id: 'a', part, label: 'Part', description }],
-    });
-    const drawn = html.slice(html.indexOf('<body'), html.indexOf('<template'));
-    const warned = (result.warnings ?? []).some((w: string) => w.includes('Part'));
-    expect(drawn.includes(`>${description}<`)).toBe(!warned);
-  });
+  it.each([...shapes.values()])(
+    'draws the description of %s, or warns and says so in the drawing rules',
+    (part) => {
+      const description = 'Reads orders';
+      const { result, html } = draw('description', {
+        nodes: [{ id: 'a', part, label: 'Part', description }],
+      });
+      const drawn = html.slice(html.indexOf('<body'), html.indexOf('<template'));
+      const warned = (result.warnings ?? []).some((w: string) => w.includes('Part'));
+      expect(drawn.includes(`>${description}<`)).toBe(!warned);
+
+      const rule = KEEP_IT_READABLE.find((r) => r.includes('do not draw `description`'))!;
+      const named = [part, part.split(':')[0]].some((name) => rule.includes(`\`${name}\``));
+      expect(named).toBe(warned);
+    }
+  );
 
   it('warns when the whole drawing is too small to read on one screen', () => {
     // Messages stack downward and are never wrapped.

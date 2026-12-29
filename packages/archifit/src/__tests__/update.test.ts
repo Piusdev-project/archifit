@@ -2,8 +2,10 @@ import { existsSync, mkdtempSync, readFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { PRIVACY, REQUESTS } from '@/about';
 import { INSTALL, NODE_VERSION } from '@/install';
 import { findUpdate } from '@/update';
+import { VISIBLE_DOMAINS } from '@/utils/playground/catalog';
 
 const DAY = 86_400_000;
 const answer = (version: string) => vi.fn(async () => Response.json({ version }));
@@ -79,6 +81,33 @@ it('gives the package, both plugins, and the update check the same version', () 
 it.each(['README.md', 'README.ko.md'])('%s shows the install commands of install.ts', (file) => {
   for (const { commands } of INSTALL) expect(read(file)).toContain(commands.join('\n'));
 });
+
+it.each([
+  ['README.md', 'en', [...REQUESTS, ...PRIVACY]],
+  ['README.ko.md', 'ko', [...REQUESTS, ...PRIVACY]],
+  ['plugins/archifit/README.md', 'en', [...REQUESTS, ...PRIVACY]],
+  ['packages/archifit/README.md', 'en', PRIVACY],
+] as const)('%s says what about.ts says', (file, locale, facts) => {
+  const text = read(file).replaceAll('`', '');
+  for (const fact of facts) expect(text).toContain(fact[locale]);
+});
+
+it('gives Codex the example requests of about.ts', () => {
+  const { defaultPrompt } = JSON.parse(
+    read('plugins/archifit/.codex-plugin/plugin.json')
+  ).interface;
+  expect(defaultPrompt).toEqual(REQUESTS.map((request) => request.en));
+});
+
+it.each(['README.md', 'README.ko.md', 'plugins/archifit/README.md'])(
+  '%s names every kind of diagram',
+  (file) => {
+    const text = read(file).toLowerCase();
+    for (const { label } of VISIBLE_DOMAINS) {
+      expect(text).toContain(label.replace(/^UML |^.* [/·] /, '').toLowerCase());
+    }
+  }
+);
 
 it.each([
   'README.md',
