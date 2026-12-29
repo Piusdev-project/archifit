@@ -8,7 +8,7 @@ import {
   type PickParts,
 } from '@/utils/playground/selection';
 
-import { drawPng, viewOf } from './drawPng';
+import { copyOrSave, drawPng, viewOf } from './drawImage';
 
 // A press that moves less than this is a click.
 const DRAG_START = 4;
@@ -209,23 +209,12 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
   async function copy() {
     const kept = picked.size > 0 ? copiedParts(picked, parts) : null;
     say(NOTE.copying, true);
-    const png = drawPng(canvas, kept);
     try {
-      // Safari allows the copy only if it starts before the image is ready.
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-      say(kept ? NOTE.copied : NOTE.copiedAll);
-    } catch {
-      try {
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(await png);
-        link.download = `${document.title}.png`;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-        say(NOTE.saved);
-      } catch (err) {
-        console.error(err);
-        say(NOTE.failed);
-      }
+      const done = await copyOrSave('image/png', drawPng(canvas, kept), `${document.title}.png`);
+      say(done === 'saved' ? NOTE.saved : kept ? NOTE.copied : NOTE.copiedAll);
+    } catch (err) {
+      console.error(err);
+      say(NOTE.failed);
     }
   }
 

@@ -1,6 +1,6 @@
 {
   "name": "archifit",
-  "version": "0.15.2",
+  "version": "0.16.0",
   "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
   "license": "MIT",
   "homepage": "https://archifit.io",
@@ -59,6 +59,10 @@
     "./diagram": {
       "types": "./lib/utils/playground/mcp/diagram.d.ts",
       "default": "./lib/utils/playground/mcp/diagram.js"
+    },
+    "./drawImage": {
+      "types": "./lib/components/playground/preview/drawImage.d.ts",
+      "default": "./lib/components/playground/preview/drawImage.js"
     },
     "./edgePath": {
       "types": "./lib/utils/playground/edgePath.d.ts",
