@@ -1,4 +1,4 @@
-// Draws the diagram, or some of its parts, as a PNG. Works on a copy of the page, so the view stays.
+// Draws the diagram, or some of its parts, as an image. Works on a copy of the page, so the view stays.
 
 // Room around the drawing, in diagram units
 const MARGIN = 24;
@@ -80,8 +80,13 @@ function boundsOnScreen(canvas: Element, kept: Kept | null) {
   return { left, top, right, bottom };
 }
 
-export async function drawPng(canvas: HTMLElement, kept: Kept | null): Promise<Blob> {
-  const { toBlob } = await import('html-to-image');
+type Size = { width: number; height: number };
+
+async function draw<T>(
+  canvas: HTMLElement,
+  kept: Kept | null,
+  render: (flow: HTMLElement, size: Size) => Promise<T>
+): Promise<T> {
   const { x, y, zoom } = viewOf(canvas);
   const { left, top, right, bottom } = boundsOnScreen(canvas, kept);
   const width = Math.ceil((right - left) / zoom + MARGIN * 2);
@@ -117,14 +122,48 @@ export async function drawPng(canvas: HTMLElement, kept: Kept | null): Promise<B
     for (const name of SVG_LOOK) el.style.setProperty(name, look.getPropertyValue(name));
   }
   try {
-    const blob = await toBlob(flow, {
-      width,
-      height,
-      pixelRatio: Math.min(PIXEL_RATIO, MAX_SIDE / Math.max(width, height)),
-    });
-    if (!blob) throw new Error('The browser could not draw the image.');
-    return blob;
+    return await render(flow, { width, height });
   } finally {
     stand.remove();
+  }
+}
+
+/** Draws the kept parts, or everything when kept is null. `canvas` is the element around React Flow. */
+export async function drawPng(canvas: HTMLElement, kept: Kept | null): Promise<Blob> {
+  const { toBlob } = await import('html-to-image');
+  const blob = await draw(canvas, kept, (flow, size) =>
+    toBlob(flow, {
+      ...size,
+      pixelRatio: Math.min(PIXEL_RATIO, MAX_SIDE / Math.max(size.width, size.height)),
+    })
+  );
+  if (!blob) throw new Error('The browser could not draw the image.');
+  return blob;
+}
+
+/** Same as drawPng, as SVG markup */
+export async function drawSvg(canvas: HTMLElement, kept: Kept | null): Promise<string> {
+  const { toSvg } = await import('html-to-image');
+  const url = await draw(canvas, kept, (flow, size) => toSvg(flow, size));
+  return decodeURIComponent(url.slice(url.indexOf(',') + 1));
+}
+
+/** Copies the data, or saves it as a file where the browser blocks the copy. */
+export async function copyOrSave(
+  type: string,
+  data: Promise<Blob>,
+  filename: string
+): Promise<'copied' | 'saved'> {
+  try {
+    // Safari allows the copy only if it starts before the image is ready.
+    await navigator.clipboard.write([new ClipboardItem({ [type]: data })]);
+    return 'copied';
+  } catch {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await data);
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    return 'saved';
   }
 }
