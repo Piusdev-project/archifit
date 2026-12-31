@@ -95,7 +95,7 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     outline.textContent =
       picked.size > 0
         ? [...picked].map((id) => `.react-flow__node[data-id="${CSS.escape(id)}"]`).join(',') +
-          '{outline:2px solid var(--ring);outline-offset:2px}'
+          '{outline:2px solid var(--ring);outline-offset:4px}'
         : '';
     hint();
   }
