@@ -96,7 +96,7 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
       picked.size > 0
         ? [...picked].map((id) => `.react-flow__node[data-id="${CSS.escape(id)}"]`).join(',') +
           '{outline:2px solid var(--ring);outline-offset:4px}' +
-          '.react-flow__node:has([data-slanted]){outline-offset:8px}'
+          '.react-flow__node:has([data-slanted]){outline-offset:12px}'
         : '';
     hint();
   }
