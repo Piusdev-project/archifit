@@ -1144,7 +1144,7 @@ export async function autoLayout(
   options: LayoutOptions
 ): Promise<LayoutResult> {
   const { result, shorten } = await layoutReadable(nodes, edges, frames, options);
-  shorten?.();
+  shorten();
   return result;
 }
 
@@ -1219,9 +1219,9 @@ interface Laid {
   result: LayoutResult;
   // Zoom at which the whole drawing fits the screen
   zoom: number;
-  // Takes lines the short way where the flow is wrapped. It runs only on the drawing that is picked,
-  // because fewer crossings in one candidate would change the pick.
-  shorten?: () => void;
+  // Takes lines the short way. It runs only on the drawing that is picked, because fewer crossings in
+  // one candidate would change the pick.
+  shorten: () => void;
   // Wrapped where several lines pass, so all of them run back to the start of the next column
   detours?: boolean;
 }
@@ -1660,7 +1660,7 @@ async function layoutOnce(
       corners: { source: diamonds.has(e.source), target: diamonds.has(e.target) },
     }));
   const texts = new Map(edges.map((e) => [e.id, edgeLabelText(e.data) ?? '']));
-  const turnLines = (wrapped: boolean) =>
+  const turnLines = (shorten: boolean) =>
     arcBackEdges(turns, result.routes, result.handles, texts, {
       flow: AXIS[direction].flow,
       before: sides.before,
@@ -1670,7 +1670,7 @@ async function layoutOnce(
         ...movedNodes.flatMap((n) => {
           const reason = reasonRect(n);
           if (!reason) return [];
-          return [wrapped ? inflate(reason, REASON_ROOM - CLEAR) : reason];
+          return [shorten ? inflate(reason, REASON_ROOM - CLEAR) : reason];
         }),
         ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
         ...frameRects.map((r, i) => ({
@@ -1685,7 +1685,8 @@ async function layoutOnce(
         })),
       ],
       holders: [...frameRects, ...holderRects],
-      wrapped,
+      shorten,
+      wrapped: !!fit.wrap,
     });
   turnLines(false);
 
@@ -1743,7 +1744,6 @@ async function layoutOnce(
     ...frameRects,
   ]);
   const zoom = Math.min(SCREEN.width / size.width, SCREEN.height / size.height);
-  if (!fit.wrap) return { result, zoom };
   const shorten = () => {
     turnLines(true);
     placeNames();

@@ -166,6 +166,24 @@ const lengthOf = (points: { x: number; y: number }[]) =>
 const lineBoxes = ({ data }: GraphEdge) => boxesOn(data.route!.points);
 const routeLength = ({ data }: GraphEdge) => lengthOf(data.route!.points);
 
+// Lines that run far around instead of straight to their end
+const detours = (edges: GraphEdge[]) =>
+  edges.filter((e) => {
+    const points = e.data.route!.points;
+    return routeLength(e) > lengthOf([points[0]!, points.at(-1)!]) * 1.5 + 200;
+  });
+
+// Parts that a line passes through, other than the ones it joins
+const partsHit = (nodes: GraphNode[], edges: GraphEdge[]) =>
+  edges.flatMap((e) =>
+    nodes.filter(
+      (n) =>
+        n.id !== e.source &&
+        n.id !== e.target &&
+        lineBoxes(e).some((part) => rectsIntersect(part, getNodeRect(n)))
+    )
+  );
+
 describe('autoLayout', () => {
   it.each(['RIGHT', 'DOWN'] as const)(
     'keeps one line and the frame size when the drawing is readable in %s',
@@ -362,6 +380,20 @@ describe('autoLayout', () => {
     }
   );
 
+  it.each([
+    ['RIGHT', 'n2 n3?@f1 n4?@f1', 'n2>n3, n4>n3:not yet ready, n4>n2'],
+    ['DOWN', 'n2 n3?@f1 n4?@f1', 'n2>n3, n4>n3:not yet ready, n4>n2'],
+    ['RIGHT', 'n1? n3@f1 n5@f1', 'n3>n5, n1>n3:not yet ready, n3>n1'],
+    ['DOWN', 'n1? n2? n5', 'n1>n2:yes, n2>n1:no'],
+  ] as const)(
+    'sends no line around a flow that does not wrap in %s, %s',
+    async (direction, steps, links) => {
+      const { nodes, edges } = await flowchart(steps, links, direction);
+      expect(detours(edges).map((e) => e.data.label)).toEqual([]);
+      expect(partsHit(nodes, edges).map((n) => n.data.label)).toEqual([]);
+    }
+  );
+
   describe('a wrapped flow', () => {
     it.each([
       ['RIGHT', [2, 3, 3], 0, ['bottom', 'top']],
@@ -415,19 +447,8 @@ describe('autoLayout', () => {
       'draws every line of a branch without a detour in %s',
       async (direction, before) => {
         const { nodes, edges } = await review(before, direction);
-        const detours = edges.filter((e) => {
-          const [start, end] = [e.data.route!.points[0]!, e.data.route!.points.at(-1)!];
-          const straight = Math.abs(start.x - end.x) + Math.abs(start.y - end.y);
-          return routeLength(e) > straight * 1.5 + 200;
-        });
-        expect(detours.map((e) => e.data.label)).toEqual([]);
-        for (const edge of edges) {
-          const others = nodes.filter((n) => n.id !== edge.source && n.id !== edge.target);
-          const hits = others.filter((n) =>
-            lineBoxes(edge).some((part) => rectsIntersect(part, getNodeRect(n)))
-          );
-          expect(hits.map((n) => n.data.label)).toEqual([]);
-        }
+        expect(detours(edges).map((e) => e.data.label)).toEqual([]);
+        expect(partsHit(nodes, edges).map((n) => n.data.label)).toEqual([]);
       }
     );
 
@@ -606,7 +627,7 @@ describe('shortcut', () => {
 
 describe('arcBackEdges', () => {
   // A line that goes far around although nothing is between its parts
-  const drawn = (wrapped: boolean) => {
+  const drawn = (shorten: boolean) => {
     const source = { x: 0, y: 0, width: 200, height: 56 };
     const target = { x: 300, y: 0, width: 200, height: 56 };
     const routes: Record<string, EdgeRoute> = {
@@ -628,7 +649,15 @@ describe('arcBackEdges', () => {
       routes,
       { line: { sourceHandle: 'right', targetHandle: 'left' } },
       new Map(),
-      { flow: 'x', before: 'top', after: 'bottom', blocked: [source, target], holders: [], wrapped }
+      {
+        flow: 'x',
+        before: 'top',
+        after: 'bottom',
+        blocked: [source, target],
+        holders: [],
+        shorten,
+        wrapped: false,
+      }
     );
     return lengthOf(routes.line!.points);
   };
@@ -658,6 +687,7 @@ describe('arcBackEdges', () => {
           after: 'bottom',
           blocked: [source, target],
           holders,
+          shorten: true,
           wrapped: true,
         }
       );
@@ -720,6 +750,7 @@ describe('arcBackEdges', () => {
         after: 'bottom',
         blocked: [],
         holders: [],
+        shorten: true,
         wrapped: true,
       });
       expect(along(Object.values(routes).map(({ points }) => points))).toBe(0);
@@ -727,7 +758,7 @@ describe('arcBackEdges', () => {
     expect(checked).toBeGreaterThan(0);
   });
 
-  it('shortens a line only where the flow is wrapped', () => {
+  it('shortens a line only when asked to', () => {
     expect(drawn(false)).toBe(844);
     expect(drawn(true)).toBe(100);
   });

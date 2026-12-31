@@ -1,6 +1,6 @@
 // Turns the ends of lines that lead back so that a loop reads as an arc above or below the flow. The
 // layout routes every line out of the forward side and into the entry side, which wraps both nodes.
-// In a wrapped flow it also sends lines around the drawing, so those take the short way instead.
+// It also sends some lines around the drawing, so those take the short way instead.
 
 import type { EdgeRoute, NodeSide } from '@/types/playground';
 
@@ -28,7 +28,9 @@ interface Scene {
   blocked: ReadonlyArray<Rect>;
   // Frames and boundaries. A line may leave the ones around its node, not enter others.
   holders: ReadonlyArray<Rect>;
-  // Whether to take the short way too, for a flow that is cut into several rows or columns
+  // Whether to take the short way too
+  shorten: boolean;
+  // Whether the flow is cut into several rows or columns. Only read when lines take the short way.
   wrapped: boolean;
 }
 
@@ -104,6 +106,12 @@ export function labelRect({ label }: Pick<EdgeRoute, 'label'>, text: string): Re
 
 const lengthOf = (points: Point[]) =>
   segments(points).reduce((sum, [a, b]) => sum + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0);
+
+// Whether a line runs far around instead of straight to its end
+const goesAround = (points: Point[]) => {
+  const [start, end] = [points[0], points[points.length - 1]];
+  return lengthOf(points) > 1.5 * lengthOf([start, end]) + 200;
+};
 
 // Leaves out repeated points and points where the line does not turn.
 const tidy = (points: Point[]) =>
@@ -258,7 +266,7 @@ export function arcBackEdges(
   routes: Record<string, EdgeRoute>,
   handles: Record<string, { sourceHandle: NodeSide; targetHandle: NodeSide }>,
   texts: ReadonlyMap<string, string>,
-  { flow, before, after, blocked, holders, wrapped }: Scene
+  { flow, before, after, blocked, holders, shorten, wrapped }: Scene
 ): void {
   const cross: Axis = flow === 'x' ? 'y' : 'x';
   const at = (f: number, c: number): Point => (flow === 'x' ? { x: f, y: c } : { x: c, y: f });
@@ -397,7 +405,8 @@ export function arcBackEdges(
       if (end.side) handles[id] = { ...handles[id], targetHandle: end.side };
     }
   };
-  if (wrapped) {
+  const cut = shorten && wrapped;
+  if (cut) {
     // Where the flow is cut, the layout leaves an answer in a corner of the frame, far from its line.
     for (const { id, corners } of turns) {
       const route = routes[id];
@@ -411,24 +420,26 @@ export function arcBackEdges(
   const notAhead = turns.filter(
     ({ id, source, target }) =>
       routes[id] &&
-      (wrapped
+      (cut
         ? target[flow] < source[flow] + source[SIZE[flow]]
         : target[flow] + target[SIZE[flow]] <= source[flow])
   );
-  notAhead.forEach(arc);
-  if (!wrapped) return;
+  if (cut || !shorten) notAhead.forEach(arc);
+  if (!shorten) return;
+
+  // Where the flow is not cut, only lines that go around change. The others keep the even tracks that
+  // the layout gave them.
+  const loose = turns.filter(({ id }) => routes[id] && (cut || goesAround(routes[id].points)));
 
   // Everything that can change how a line runs is inside `area`, so a line is looked at again only
   // when another one changes there. Each time it starts from the full route, so an early shortcut
   // does not hide a better one.
-  const open = turns
-    .filter(({ id }) => routes[id])
-    .map((turn) => {
-      const full = tidy(routes[turn.id].points);
-      const { width, height } = edgeLabelSize(texts.get(turn.id) ?? '');
-      const reach = boundsOf([boxesOf(full).bounds, turn.source, turn.target]);
-      return { turn, full, area: inflate(reach, Math.max(width, height) + 2 * TRACK_GAP) };
-    });
+  const open = loose.map((turn) => {
+    const full = tidy(routes[turn.id].points);
+    const { width, height } = edgeLabelSize(texts.get(turn.id) ?? '');
+    const reach = boundsOf([boxesOf(full).bounds, turn.source, turn.target]);
+    return { turn, full, area: inflate(reach, Math.max(width, height) + 2 * TRACK_GAP) };
+  });
   const stale = new Set(open);
   const replace = (id: string, route: EdgeRoute) => {
     const before = [boxesOf(routes[id].points).bounds, labelOf(id)];
@@ -474,7 +485,7 @@ export function arcBackEdges(
   }
 
   // An end that another line blocked before may be free now.
-  for (const turn of notAhead) {
+  for (const turn of notAhead.filter((t) => loose.includes(t))) {
     const [route, ends] = [routes[turn.id], handles[turn.id]];
     arc(turn);
     routes[turn.id] = { ...routes[turn.id], points: tidy(routes[turn.id].points) };
@@ -483,7 +494,8 @@ export function arcBackEdges(
     handles[turn.id] = ends;
   }
 
-  for (const [id, text] of texts) {
+  for (const { id } of loose) {
+    const text = texts.get(id) ?? '';
     const route = routes[id];
     const rect = labelOf(id);
     if (!rect || !route.label?.side) continue;
