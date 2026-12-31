@@ -1,9 +1,17 @@
-import type { FrameNode, GraphNode } from '@/types/playground';
+import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
 import { applyLayoutResult, autoLayout, loopRect, reasonRect, recommendDirection } from '../layout';
+import { labelRect } from '../backEdges';
 import { edgeLabelSize } from '../edgePath';
 import { buildDrawing } from '../mcp/diagram';
-import { getFrameRect, getNodeRect, rectContains, rectsIntersect } from '../geometry';
+import {
+  boundsOf,
+  getFrameRect,
+  getNodeRect,
+  inflate,
+  rectContains,
+  rectsIntersect,
+} from '../geometry';
 
 type Direction = 'DOWN' | 'RIGHT';
 
@@ -60,6 +68,73 @@ const nested = async (length: number, direction: Direction) => {
   );
   return snapshot;
 };
+
+const WHY = 'Why\nIt opens a trial run, because later steps read its result.';
+
+const task = (id: string, parent: string, reason?: string) => ({
+  id,
+  part: 'flowchart:process',
+  label: id,
+  description: 'What it does',
+  parent,
+  data: { reason },
+});
+
+// A chain that runs through one frame after another. `sizes` has the number of steps in each.
+const stages = async (sizes: number[], direction: Direction, explained?: number) => {
+  const parents = sizes.flatMap((size, i) => Array<string>(size).fill(`f${i}`));
+  const { snapshot } = await buildDrawing(
+    {
+      nodes: parents.map((f, i) => task(`s${i}`, f, i === explained ? WHY : undefined)),
+      edges: parents.slice(1).map((_, i) => ({ from: `s${i}`, to: `s${i + 1}` })),
+      frames: sizes.map((_, i) => ({ id: `f${i}`, label: `Stage ${i + 1}` })),
+    },
+    direction
+  );
+  return snapshot;
+};
+
+// Two stages and a repair step. The decision in the second stage sends work there and gets it back.
+const review = async (before: number, direction: Direction) => {
+  const pack = Array.from({ length: before }, (_, i) => `pack${i}`);
+  const last = pack[before - 1]!;
+  const ship = ['load', 'drive', 'report'];
+  const { snapshot } = await buildDrawing(
+    {
+      nodes: [
+        ...pack.map((id, i) => task(id, 'packing', i === before - 2 ? WHY : undefined)),
+        task('inspect', 'shipping'),
+        { id: 'passed', part: 'flowchart:decision', label: 'passed', parent: 'shipping' },
+        ...ship.map((id) => task(id, 'shipping')),
+        task('fix', 'repair'),
+      ],
+      edges: [
+        ...pack.slice(1).map((to, i) => ({ from: pack[i]!, to })),
+        { from: last, to: 'inspect', label: 'every parcel is packed' },
+        { from: 'inspect', to: 'passed' },
+        { from: 'passed', to: 'load', label: 'yes' },
+        { from: 'load', to: 'drive' },
+        { from: 'drive', to: 'report' },
+        { from: last, to: 'fix', label: 'a parcel is missing' },
+        { from: 'passed', to: 'fix', label: 'no' },
+        { from: 'fix', to: 'passed', label: 'ready to check again' },
+      ],
+      frames: ['packing', 'shipping', 'repair'].map((id) => ({ id, label: id })),
+    },
+    direction
+  );
+  return snapshot;
+};
+
+const lineBoxes = ({ data }: GraphEdge) =>
+  data
+    .route!.points.slice(1)
+    .map((p, i) =>
+      boundsOf([p, data.route!.points[i]!].map((q) => ({ ...q, width: 0, height: 0 })))
+    );
+
+const routeLength = (edge: GraphEdge) =>
+  lineBoxes(edge).reduce((sum, { width, height }) => sum + width + height, 0);
 
 describe('autoLayout', () => {
   it.each(['RIGHT', 'DOWN'] as const)(
@@ -237,6 +312,98 @@ describe('autoLayout', () => {
       );
     expect(hits).toEqual([]);
     expect(nodes.filter((n) => rectsIntersect(loop, getNodeRect(n)))).toEqual([]);
+  });
+
+  describe('a wrapped flow', () => {
+    it.each([
+      ['RIGHT', [2, 3, 3], 0, ['bottom', 'top']],
+      ['DOWN', [6, 1, 3], 5, ['right', 'left']],
+    ] as const)(
+      'joins two steps that sit side by side across the flow directly in %s',
+      async (direction, sizes, at, sides) => {
+        const { nodes, edges } = await stages([...sizes], direction);
+        const [flow, size] =
+          direction === 'RIGHT' ? (['x', 'width'] as const) : (['y', 'height'] as const);
+        const [from, to] = nodes.slice(at, at + 2).map(getNodeRect);
+        // Without this the pair would not be side by side.
+        expect(Math.abs(to![flow] - from![flow])).toBeLessThan(from![size]);
+        const edge = edges[at]!;
+        expect([edge.sourceHandle, edge.targetHandle]).toEqual(sides);
+        expect(rectContains(boundsOf([from!, to!]), boundsOf(lineBoxes(edge)))).toBe(true);
+      }
+    );
+
+    it.each([
+      ['RIGHT', [2, 3, 3]],
+      ['DOWN', [2, 1, 5]],
+    ] as const)(
+      'never takes a line behind its start when the next step is ahead in %s',
+      async (direction, sizes) => {
+        const { nodes, edges } = await stages([...sizes], direction);
+        const [flow, size] =
+          direction === 'RIGHT' ? (['x', 'width'] as const) : (['y', 'height'] as const);
+        const [from, to] = nodes.slice(1, 3).map(getNodeRect);
+        expect(to![flow]).toBeGreaterThanOrEqual(from![flow] + from![size]);
+        expect(boundsOf(lineBoxes(edges[1]!))[flow]).toBeGreaterThanOrEqual(from![flow]);
+      }
+    );
+
+    it.each([
+      ['RIGHT', 2, () => review(4, 'RIGHT')],
+      ['DOWN', 5, () => stages([6, 1, 3], 'DOWN', 5)],
+    ] as const)('takes a line around reason text and no further in %s', async (_, at, draw) => {
+      const { nodes, edges } = await draw();
+      const reason = reasonRect(nodes[at]!)!;
+      const parts = lineBoxes(edges[at]!);
+      expect(parts.filter((part) => rectsIntersect(part, reason))).toEqual([]);
+      const around = boundsOf([...nodes.slice(at, at + 2).map(getNodeRect), reason]);
+      expect(rectContains(inflate(around, 40), boundsOf(parts))).toBe(true);
+    });
+
+    it.each([
+      ['RIGHT', 4],
+      ['DOWN', 6],
+    ] as const)(
+      'draws every line of a branch without a detour in %s',
+      async (direction, before) => {
+        const { nodes, edges } = await review(before, direction);
+        const detours = edges.filter((e) => {
+          const [start, end] = [e.data.route!.points[0]!, e.data.route!.points.at(-1)!];
+          const straight = Math.abs(start.x - end.x) + Math.abs(start.y - end.y);
+          return routeLength(e) > straight * 1.5 + 200;
+        });
+        expect(detours.map((e) => e.data.label)).toEqual([]);
+        for (const edge of edges) {
+          const others = nodes.filter((n) => n.id !== edge.source && n.id !== edge.target);
+          const hits = others.filter((n) =>
+            lineBoxes(edge).some((part) => rectsIntersect(part, getNodeRect(n)))
+          );
+          expect(hits.map((n) => n.data.label)).toEqual([]);
+        }
+      }
+    );
+
+    it.each([
+      ['RIGHT', 4],
+      ['DOWN', 6],
+    ] as const)(
+      'keeps every label beside its own line and off the others in %s',
+      async (direction, before) => {
+        const { edges } = await review(before, direction);
+        const labels = edges
+          .filter((e) => e.data.label)
+          .map((edge) => ({ edge, rect: labelRect(edge.data.route!, edge.data.label!)! }));
+        expect(labels.map(({ edge }) => edge.data.label)).toEqual(
+          expect.arrayContaining(['yes', 'no'])
+        );
+        for (const { edge, rect } of labels) {
+          const near = lineBoxes(edge).some((part) => rectsIntersect(inflate(part, 8), rect));
+          expect([edge.data.label, near]).toEqual([edge.data.label, true]);
+          const covered = labels.filter((o) => o.edge !== edge && rectsIntersect(o.rect, rect));
+          expect(covered.map((o) => o.edge.data.label)).toEqual([]);
+        }
+      }
+    );
   });
 });
 
