@@ -41,12 +41,7 @@ export function FlowStepNode({ data, selected }: NodeProps<Node<FlowStepNodeData
     <div
       data-slanted={data.step === 'flow-data' || undefined}
       style={{ width: STEP_WIDTH, height }}
-      className={cn(
-        'relative flex items-center justify-center',
-        selected && SELECTED_RING,
-        // The data shape reaches DATA_SLANT past the node box. 4px more keeps the same gap as other parts.
-        selected && data.step === 'flow-data' && 'outline-offset-12'
-      )}
+      className={cn('relative flex items-center justify-center', selected && SELECTED_RING)}
     >
       <svg
         aria-hidden

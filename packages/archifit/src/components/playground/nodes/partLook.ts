@@ -31,7 +31,9 @@ const VENDOR_ICONS: Record<string, PartIcon> = Object.fromEntries(
   ])
 );
 
-export const SELECTED_RING = 'outline outline-2 outline-offset-4 outline-ring';
+// The lengths are in theme.css.
+export const SELECTED_RING =
+  'outline-(length:--selected-width) outline-offset-(--selected-offset) outline-ring';
 
 // Per-domain style sets. Plate and ink lines are shared; the top band and icon show the field.
 export interface DomainStyleSpec {

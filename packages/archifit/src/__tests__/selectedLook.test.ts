@@ -8,7 +8,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { SELECTED_RING } from '@/components/playground/nodes/partLook';
 import { STATIC_NODE_TYPES } from '@/components/playground/staticFlowTypes';
-import { cn } from '@/lib/utils';
 import type { GraphNode } from '@/types/playground';
 import { buildNode } from '@/utils/playground/buildNode';
 import { CATALOG } from '@/utils/playground/catalog';
@@ -43,9 +42,7 @@ function draw(node: GraphNode, selected: boolean) {
   };
 }
 
-const isOffset = (name: string) => name.startsWith('outline-offset-');
-// As the parts render it, after tailwind-merge.
-const ring = cn(SELECTED_RING).split(' ');
+const ring = SELECTED_RING.split(' ').sort();
 
 describe('selected look', () => {
   it('draws every node type of the diagram', () => {
@@ -66,14 +63,8 @@ describe('selected look', () => {
         const removed = before.filter((n) => !names.includes(n));
         return added.length + removed.length > 0 ? [{ added, removed }] : [];
       });
-      expect(changed).toHaveLength(1);
-      const [{ added, removed }] = changed;
-      expect(removed).toEqual([]);
-      // A shape that reaches past its box may set a wider offset.
-      expect(added.filter((n) => !isOffset(n)).sort()).toEqual(
-        ring.filter((n) => !isOffset(n)).sort()
-      );
-      expect(added.filter(isOffset)).toHaveLength(1);
+      expect(changed).toEqual([{ added: expect.any(Array), removed: [] }]);
+      expect(changed[0].added.sort()).toEqual(ring);
     }
   );
 
