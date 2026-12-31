@@ -82,12 +82,21 @@ describe('copying from the page', () => {
     expect(copy()).toBeNull();
   });
 
-  it.each(['button', 'input'])('leaves the copy to the browser while a %s has focus', (tag) => {
-    const { canvas, picker } = show('a');
+  it('takes the picked parts while a button has focus, but not the whole diagram', () => {
+    const { canvas, picker } = show('a', 'b');
     press(canvas);
+    expect(copy()).toEqual(['a', 'b']);
+    document.querySelector('button')!.focus();
+    expect(copy()).toBeNull();
     picker.select(['a']);
     expect(copy()).toEqual(['a']);
-    document.querySelector<HTMLElement>(tag)!.focus();
+  });
+
+  it('leaves the copy to the browser while a text box has focus', () => {
+    const { picker } = show('a');
+    picker.select(['a']);
+    expect(copy()).toEqual(['a']);
+    document.querySelector('input')!.focus();
     expect(copy()).toBeNull();
   });
 

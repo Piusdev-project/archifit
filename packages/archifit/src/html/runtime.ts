@@ -126,11 +126,6 @@ document.addEventListener('click', (e) => {
   else moving().call(zoomer.scaleBy, action === 'in' ? 1.2 : 1 / 1.2);
 });
 
-// Keeps focus off the zoom buttons, so that a copy after zooming still takes the picked parts.
-document.addEventListener('mousedown', (e) => {
-  if ((e.target as Element).closest('[data-zoom]')) e.preventDefault();
-});
-
 // The browser scrolling on its own to show a focused element would skew coordinates.
 canvas.addEventListener('scroll', (e) => (e.target as Element).scrollTo(0, 0), true);
 

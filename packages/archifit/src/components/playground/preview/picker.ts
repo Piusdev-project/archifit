@@ -320,13 +320,14 @@ export function attachPicker({ canvas, diagram, parts, locale, onPick }: PickerO
     { capture: true, signal }
   );
 
-  // Anything else the user may want to copy, or is typing in, is left to the browser.
+  // Text the user selected or is typing is left to the browser.
   function takesCopy(): boolean {
-    if (active !== canvas || !(picked.size > 0 || pressedHere)) return false;
+    if (active !== canvas || String(getSelection())) return false;
     const focused = document.activeElement;
     if (focused?.closest('input,textarea,select,[contenteditable]')) return false;
-    if (focused?.closest('a,button') && !canvas.contains(focused)) return false;
-    return !String(getSelection());
+    if (picked.size > 0) return true;
+    // The whole diagram, only while the user is on it.
+    return pressedHere && (canvas.contains(focused) || !focused?.closest('a,button'));
   }
   // The copy event needs no permission and also comes from the Edit menu.
   document.addEventListener(
