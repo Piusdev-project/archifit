@@ -36,8 +36,11 @@ const NOTE = {
     en: 'This browser blocked the copy, so the PNG was saved as a file',
     ko: '브라우저가 복사를 막아 PNG 파일로 저장했습니다',
   },
-  failed: { en: "Couldn't copy", ko: '복사하지 못했습니다' },
+  failed: { en: "Couldn't create the PNG", ko: 'PNG를 만들지 못했습니다' },
 } satisfies Record<string, Localized>;
+
+// The canvas used last. A page can have several, and one key press copies from one.
+let active: HTMLElement | null = null;
 
 export interface PickerOptions {
   // The element around React Flow. Must be positioned.
@@ -66,6 +69,8 @@ export function attachPicker({ canvas, diagram, parts, locale, onPick }: PickerO
 
   let picked = new Set<string>();
   let pickedHere = false;
+  // The last press on the page was on this canvas.
+  let pressedHere = false;
   let space = false;
   let press: { x: number; y: number; at: { x: number; y: number }; keep: Set<string> } | null =
     null;
@@ -188,6 +193,7 @@ export function attachPicker({ canvas, diagram, parts, locale, onPick }: PickerO
     const wanted = new Set(next);
     if (here === pickedHere && String([...wanted]) === String([...picked])) return;
     picked = wanted;
+    if (picked.size > 0) active = canvas;
     spot = undefined;
     pickedHere = here;
     outline.textContent =
@@ -314,14 +320,27 @@ export function attachPicker({ canvas, diagram, parts, locale, onPick }: PickerO
     { capture: true, signal }
   );
 
-  async function copyParts() {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(pickedSnapshot(picked, diagram, parts)));
-      say(NOTE.copiedParts);
-    } catch {
-      say(NOTE.failed);
-    }
+  // Anything else the user may want to copy, or is typing in, is left to the browser.
+  function takesCopy(): boolean {
+    if (active !== canvas || !(picked.size > 0 || pressedHere)) return false;
+    const focused = document.activeElement;
+    if (focused?.closest('input,textarea,select,[contenteditable]')) return false;
+    if (focused?.closest('a,button') && !canvas.contains(focused)) return false;
+    return !String(getSelection());
   }
+  // The copy event needs no permission and also comes from the Edit menu.
+  document.addEventListener(
+    'copy',
+    (e) => {
+      if (!e.clipboardData || !takesCopy()) return;
+      e.preventDefault();
+      e.clipboardData.setData('text/plain', JSON.stringify(pickedSnapshot(picked, diagram, parts)));
+      say(NOTE.copiedParts);
+    },
+    { signal }
+  );
+  // Browsers turn the menu command off when no text is selected, unless this is cancelled.
+  document.addEventListener('beforecopy', (e) => takesCopy() && e.preventDefault(), { signal });
 
   async function copyPng() {
     const kept = picked.size > 0 ? copiedParts(picked, parts) : null;
@@ -336,6 +355,14 @@ export function attachPicker({ canvas, diagram, parts, locale, onPick }: PickerO
   }
 
   addEventListener(
+    'pointerdown',
+    (e) => {
+      pressedHere = canvas.contains(e.target as Element);
+      if (pressedHere) active = canvas;
+    },
+    { capture: true, signal }
+  );
+  addEventListener(
     'keydown',
     (e) => {
       const el = e.target as Element;
@@ -343,15 +370,11 @@ export function attachPicker({ canvas, diagram, parts, locale, onPick }: PickerO
       // Space on a control presses it.
       if (e.code === 'Space') space = !el.matches?.('button,a,:focus-visible');
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.repeat) return;
+      if (active && active !== canvas) return;
       // The physical key, since a Korean keyboard sends another letter.
       if (e.code === 'KeyC' && e.shiftKey) {
         e.preventDefault();
         void copyPng();
-      } else if (e.code === 'KeyC') {
-        // Text selected on the page is what the user wants to copy.
-        if (String(getSelection())) return;
-        e.preventDefault();
-        void copyParts();
       } else if (e.code === 'KeyA' && !e.shiftKey) {
         e.preventDefault();
         getSelection()?.removeAllRanges();
@@ -370,6 +393,7 @@ export function attachPicker({ canvas, diagram, parts, locale, onPick }: PickerO
     },
     detach() {
       listening.abort();
+      if (active === canvas) active = null;
       viewWatch.disconnect();
       sizeWatch.disconnect();
       canvas.style.removeProperty('--diagram-zoom');
