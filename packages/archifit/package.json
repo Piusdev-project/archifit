@@ -1,6 +1,6 @@
 {
   "name": "archifit",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Architecture and software diagrams you can keep as an HTML file and edit on a canvas",
   "license": "MIT",
   "homepage": "https://archifit.io",
@@ -209,6 +209,7 @@
       "types": "./lib/utils/playground/uml.d.ts",
       "default": "./lib/utils/playground/uml.js"
     },
+    "./vendorIcons.css": "./lib/vendorIcons.css",
     "./view": {
       "types": "./lib/components/playground/preview/view.d.ts",
       "default": "./lib/components/playground/preview/view.js"
@@ -228,7 +229,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "build:lib": "rm -rf lib && tsc -p tsconfig.lib.json && tsc-alias -p tsconfig.lib.json --resolve-full-paths && cp src/theme.css lib/theme.css",
+    "build:lib": "rm -rf lib && tsc -p tsconfig.lib.json && tsc-alias -p tsconfig.lib.json --resolve-full-paths && cp src/theme.css lib/theme.css && node vendor-icons/generate.mjs lib/vendorIcons.css",
     "typecheck": "tsc",
     "test": "vitest run",
     "format": "prettier --write src build.mjs",
