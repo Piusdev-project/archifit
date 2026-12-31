@@ -8,6 +8,7 @@ import {
   box,
   boxesOf,
   CLEAR,
+  comesClose,
   crossings,
   goesAround,
   hangsOver,
@@ -17,9 +18,12 @@ import {
   LINE_ROOM,
   outline,
   SIZE,
+  smallSteps,
   spotsBeside,
+  squeezed,
   STUB,
   touches,
+  TRACK_GAP,
   type Axis,
   type Point,
   type Turn,
@@ -44,11 +48,7 @@ interface Drawing {
 // spot, and keeps more room beside parts and lines.
 type Ends = 'same' | 'roomy' | 'free' | 'crowded' | 'facing';
 
-// Closest that two lines run beside each other. The layout uses the same gap.
-const LINE_GAP = 10;
-// Room that a new way keeps beside a part where it can
-const PART_GAP = 14;
-// Closer than the line gap, beside lines that move apart afterwards
+// Closer than lines may run, beside lines that move apart afterwards
 const TIGHT_GAP = 4;
 
 const isForward = (side: NodeSide) => side === 'right' || side === 'bottom';
@@ -115,7 +115,7 @@ function portsOn(
     return stops.slice(1).flatMap((to, i) => {
       const from = stops[i];
       if (to - from < 2 * room) return [];
-      const inLine = edges.filter((v) => v >= from + LINE_GAP && v <= to - LINE_GAP);
+      const inLine = edges.filter((v) => v >= from + TRACK_GAP && v <= to - TRACK_GAP);
       return [(from + to) / 2, ...inLine].map((spot) => portAt(node, side, spot));
     });
   });
@@ -164,7 +164,7 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
   const { points } = routes[id];
   const length = lengthOf(points);
   const crowded = ends === 'crowded';
-  const apart = ends === 'roomy' ? PART_GAP : CLEAR;
+  const apart = ends === 'roomy' ? TRACK_GAP : CLEAR;
 
   // No point of a shorter way lies outside.
   const slack = (length - lengthOf([points[0], points[points.length - 1]])) / 2;
@@ -184,15 +184,15 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
   const meetsNode = (p: Point) => nodes.some((r) => rectsIntersect(r, box(p, p, 1)));
   const solid = [
     ...[...blocked, ...foreign].filter((r) => !isEnd(r)).map((r) => inflate(r, apart)),
-    ...labelsBut(drawing, id).map((r) => inflate(r, crowded ? TIGHT_GAP : CLEAR)),
+    ...labelsBut(drawing, id).map((r) => inflate(r, crowded ? LABEL_OFFSET : CLEAR)),
     ...linesBut(routes, new Set([id])).flatMap((line) => {
       const { parts } = boxesOf(line);
       return parts.map((part, i) => {
         const isLast =
           (i === 0 && meetsNode(line[0])) || (i === parts.length - 1 && meetsNode(line[i + 1]));
         const isMovable = crowded && parts.length > 1 && isLast;
-        const beside = ends === 'roomy' && !isLast ? LINE_ROOM : LINE_GAP;
-        return grow(part, crowded ? TIGHT_GAP : LINE_GAP, isMovable ? TIGHT_GAP : beside);
+        const beside = ends === 'roomy' && !isLast ? LINE_ROOM : TRACK_GAP;
+        return grow(part, crowded ? TIGHT_GAP : TRACK_GAP, isMovable ? TIGHT_GAP : beside);
       });
     }),
   ].filter((r) => rectsIntersect(r, area));
@@ -200,7 +200,7 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
   const wallsAlong = (axis: Axis) => [
     ...solid,
     ...nodes.map((r) => inflate(r, CLEAR)),
-    ...borders.filter((b) => b[SIZE[axis]] > 1).map((b) => inflate(b, LINE_GAP)),
+    ...borders.filter((b) => b[SIZE[axis]] > 1).map((b) => inflate(b, TRACK_GAP)),
   ];
   const isClear = ({ side, at, out }: Port) => {
     if (!rectContains(area, box(out, out))) return false;
@@ -208,7 +208,7 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
     const start = axisOf(side) === 'x' ? { x: at.x + past, y: at.y } : { x: at.x, y: at.y + past };
     return !solid.some((r) => rectsIntersect(r, box(start, out)));
   };
-  const room = crowded ? TIGHT_GAP : LINE_GAP;
+  const room = crowded ? TIGHT_GAP : TRACK_GAP;
   const free = () =>
     ends === 'facing'
       ? facingPorts(turn, routes)
@@ -224,7 +224,7 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
   return findRoute(from, to, walls, area);
 }
 
-// Spreads the lines on a side of a node evenly when the new one came too close to another. Returns
+// Gives each line on a side of a node a lane when the new one came too close to another. Returns
 // null if they do not fit.
 function makeRoom(
   { id, source, target }: Turn,
@@ -241,17 +241,17 @@ function makeRoom(
     const ends = [...endsOn(routes, node, side, id), { id, last, spot: at[across] }].sort(
       (a, b) => a.spot - b.spot
     );
-    if (ends.every((e, i) => i === 0 || e.spot - ends[i - 1].spot >= LINE_GAP)) continue;
-    const gap = size / (ends.length + 1);
-    if (gap < LINE_GAP) return null;
+    if (ends.every((e, i) => i === 0 || e.spot - ends[i - 1].spot >= TRACK_GAP)) continue;
+    const lane = size / ends.length;
+    if (lane < TRACK_GAP) return null;
     for (const [i, end] of ends.entries()) {
       const route = next.get(end.id) ?? routes[end.id];
       const count = route.points.length;
       // A straight line would move at its other end too.
       if (count < 3) return null;
-      const spot = node[across] + gap * (i + 1);
+      const spot = node[across] + lane * (i + 0.5);
       const moved = end.last ? [count - 1, count - 2] : [0, 1];
-      const part = box(route.points[moved[0]], route.points[moved[1]], LABEL_OFFSET + 1);
+      const part = box(route.points[moved[0]], route.points[moved[1]], CLEAR);
       const label = labelRect(route, texts.get(end.id) ?? '');
       next.set(end.id, {
         ...route,
@@ -292,6 +292,16 @@ function labelFor(
     });
 }
 
+// Parts of a line and of others that run side by side closer than lines should
+const closePairs = (points: Point[], others: ReadonlyArray<Point[]>) =>
+  points
+    .slice(1)
+    .flatMap((p, i) => squeezed(points[i], p, others))
+    .filter(({ missing }) => missing > LINE_ROOM - TRACK_GAP + 0.01).length;
+// So long that a small step is worth it to end the way around
+const isFar = (points: Point[]) =>
+  lengthOf(points) > 2.5 * lengthOf([points[0], points[points.length - 1]]);
+
 // Draws a line a new way if there is one that `isBetter`, and that crosses no more and leaves a clear
 // spot for the label. Edits routes and handles in place.
 function reroute(
@@ -313,29 +323,42 @@ function reroute(
   const extent = inflate(drawn, STUB);
   const found = search(turn, drawing, extent, ends);
   if (!found || !isBetter(found.points)) return false;
+  const { points } = routes[id];
+  // The ends can come closer together than the line gets shorter.
+  if (isFar(found.points) && !isFar(points)) return false;
   const next =
     ends === 'crowded'
       ? makeRoom(turn, found, drawing)
       : new Map([[id, { ...routes[id], points: found.points }]]);
   if (!next) return false;
 
+  const was = [...next.keys()].map((key) => routes[key].points);
+  const moved = [...next.values()].map((r) => r.points);
+  const steps = (lines: Point[][]) => lines.reduce((sum, line) => sum + smallSteps(line), 0);
+  if (steps(moved) > steps(was) && isFar(points) === isFar(found.points)) return false;
+
+  const endsWayAround = goesAround(points) && !goesAround(found.points);
+  if (!endsWayAround && moved.some((line, i) => comesClose(line, was[i], blocked))) return false;
+
   const still = linesBut(routes, next);
   const crossed = (moving: Point[][]) =>
     moving.reduce((sum, line, i) => sum + crossings(line, [...still, ...moving.slice(i + 1)]), 0);
-  const moved = [...next.values()].map((r) => r.points);
-  if (crossed(moved) > crossed([...next.keys()].map((key) => routes[key].points))) return false;
+  if (crossed(moved) > crossed(was)) return false;
 
   const labels = labelsBut({ routes: { ...routes, ...Object.fromEntries(next) }, texts }, id);
   const lines = [...still, ...moved];
   if (ends === 'crowded') {
-    const tooClose = moved.some((line) =>
-      lines.some(
-        (other) =>
-          other !== line &&
-          boxesOf(line).parts.some((part) => touches(other, grow(part, 0, LINE_GAP - 1)))
-      )
-    );
+    const tight = (moving: Point[][]) =>
+      moving.reduce(
+        (sum, line, k) => sum + closePairs(line, [...still, ...moving.slice(k + 1)]),
+        0
+      );
+    const tooClose = tight(moved) > tight(was);
     if (tooClose || moved.some((line) => labels.some((r) => touches(line, r)))) return false;
+    const entered = (points: Point[]) =>
+      [...blocked, ...holders].filter((r) => touches(points, r)).length;
+    const before = (key: string) => (key === id ? found.points : routes[key].points);
+    if ([...next].some(([key, { points }]) => entered(points) > entered(before(key)))) return false;
   }
   const route = next.get(id)!;
   const text = texts.get(id);

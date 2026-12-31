@@ -18,6 +18,15 @@ export interface Turn {
   corners: { source: boolean; target: boolean };
 }
 
+interface Drawn {
+  routes: Record<string, EdgeRoute>;
+  texts: ReadonlyMap<string, string>;
+  // Areas a line must not enter: parts, reason text, holder titles
+  blocked: ReadonlyArray<Rect>;
+  // Frames and boundaries. A line may leave the ones around its node, not enter others.
+  holders: ReadonlyArray<Rect>;
+}
+
 interface Scene {
   // Axis that forward edges follow
   flow: Axis;
@@ -38,7 +47,7 @@ const AXES = ['x', 'y'] as const;
 export const SIZE = { x: 'width', y: 'height' } as const;
 // Clear space beside a line, and between two lines that run side by side
 export const CLEAR = 8;
-const TRACK_GAP = 14;
+export const TRACK_GAP = 14;
 // Room that the layout keeps between a line and a part, and that lines side by side get if they can
 export const LINE_ROOM = 24;
 // From a line to the label beside it
@@ -126,6 +135,18 @@ export const goesAround = (points: Point[]) => {
   return lengthOf(points) > 1.5 * lengthOf([start, end]) + 200;
 };
 
+// Steps in the middle of a line that are too short to read as a turn
+export const smallSteps = (points: Point[]) =>
+  segments(points)
+    .slice(1, -1)
+    .filter(([a, b]) => lengthOf([a, b]) < STUB).length;
+
+// Whether a line comes closer to an area than lines come to each other, and did not before
+export const comesClose = (points: Point[], before: Point[], areas: ReadonlyArray<Rect>) =>
+  areas
+    .map((r) => inflate(r, TRACK_GAP - 1))
+    .some((r) => touches(points, r) && !touches(before, r));
+
 // Leaves out repeated points and points where the line does not turn.
 const tidy = (points: Point[]) =>
   points.reduce<Point[]>((kept, p) => {
@@ -153,9 +174,13 @@ interface Around {
 
 // Joins two parallel parts of a line straight across and leaves out everything between them, until
 // no clear join makes the line shorter.
-export function shortcut(points: Point[], { avoid, others, borders, label }: Around): Point[] {
+export function shortcut(
+  points: Point[],
+  { avoid, others, borders, label }: Around,
+  room = CLEAR
+): Point[] {
   const wallsAcross = (along: Axis) => [
-    ...avoid.map((r) => inflate(r, CLEAR)),
+    ...avoid.map((r) => inflate(r, room)),
     ...[...others, ...borders]
       .flatMap((line) => boxesOf(line).parts)
       .filter((part) => part[SIZE[along]] < 1)
@@ -303,7 +328,7 @@ function straighten(route: EdgeRoute, text: string, around: Omit<Around, 'label'
 }
 
 // Parts of other lines that run beside a part, as a line across it and how much room is missing
-const squeezed = (a: Point, b: Point, others: ReadonlyArray<Point[]>) => {
+export const squeezed = (a: Point, b: Point, others: ReadonlyArray<Point[]>) => {
   const across = acrossOf(alongOf(a, b));
   return others.flatMap((line) =>
     boxesOf(line)
@@ -337,14 +362,14 @@ function spread(
   let missing = missingRoom(points, others);
   for (let i = 1; missing > 0 && i < points.length - 2; i++) {
     const across = acrossOf(alongOf(points[i], points[i + 1]));
-    const tracks = squeezed(points[i], points[i + 1], others).flatMap(({ at }) => [
-      at - LINE_ROOM,
-      at + LINE_ROOM,
-    ]);
+    const beside = squeezed(points[i], points[i + 1], others);
+    const tracks = beside.flatMap(({ at }) => [at - LINE_ROOM, at + LINE_ROOM]);
+    const isTight = beside.some((line) => line.missing > LINE_ROOM - TRACK_GAP);
     for (const to of tracks) {
       if (Math.abs(to - points[i][across]) > LINE_ROOM) continue;
       const next = slide(route, text, i, to, around);
       if (!next || lengthOf(next.points) > limit || steps(next.points) > steps(points)) continue;
+      if (!isTight && comesClose(next.points, points, around.avoid)) continue;
       const left = missingRoom(next.points, others);
       if (left > missing - 1) continue;
       best = next;
@@ -399,17 +424,8 @@ export function hangsOver(label: Rect, side: NodeSide, points: Point[]): boolean
   );
 }
 
-// Edits routes and handles in place. An end stays as it was when no clear spot is found.
-export function arcBackEdges(
-  turns: ReadonlyArray<Turn>,
-  routes: Record<string, EdgeRoute>,
-  handles: Record<string, { sourceHandle: NodeSide; targetHandle: NodeSide }>,
-  texts: ReadonlyMap<string, string>,
-  { flow, before, after, blocked, holders, shorten, wrapped }: Scene
-): void {
-  const cross: Axis = flow === 'x' ? 'y' : 'x';
-  const at = (f: number, c: number): Point => (flow === 'x' ? { x: f, y: c } : { x: c, y: f });
-
+// The lines and labels as they are now, and what is around them
+function viewOf({ routes, texts, blocked, holders }: Drawn) {
   const labels = new Map<EdgeRoute, Rect | null>();
   const labelOf = (id: string) => {
     const [route, text] = [routes[id], texts.get(id)];
@@ -440,6 +456,26 @@ export function arcBackEdges(
     borders: holders
       .filter((h) => rectContains(h, turn.source) || rectContains(h, turn.target))
       .map(outline),
+  });
+  return { labelOf, linesBut, labelsBut, foreign, aroundOf };
+}
+
+// Edits routes and handles in place. An end stays as it was when no clear spot is found.
+export function arcBackEdges(
+  turns: ReadonlyArray<Turn>,
+  routes: Record<string, EdgeRoute>,
+  handles: Record<string, { sourceHandle: NodeSide; targetHandle: NodeSide }>,
+  texts: ReadonlyMap<string, string>,
+  { flow, before, after, blocked, holders, shorten, wrapped }: Scene
+): void {
+  const cross: Axis = flow === 'x' ? 'y' : 'x';
+  const at = (f: number, c: number): Point => (flow === 'x' ? { x: f, y: c } : { x: c, y: f });
+
+  const { labelOf, linesBut, labelsBut, foreign, aroundOf } = viewOf({
+    routes,
+    texts,
+    blocked,
+    holders,
   });
 
   // Straight line between two parts that sit side by side across the flow. null if something is in
@@ -617,9 +653,16 @@ export function arcBackEdges(
         continue;
       }
       const around = aroundOf(turn, area);
-      const points = shortcut(full, { ...around, label: labelOf(id) });
+      const label = labelOf(id);
+      let points = shortcut(full, { ...around, label }, cut ? CLEAR : TRACK_GAP);
+      // Closer to a part is worth it only to end the way around.
+      if (!cut && goesAround(points)) {
+        const closer = shortcut(full, { ...around, label });
+        if (!goesAround(closer)) points = closer;
+      }
       if (lengthOf(points) > lengthOf(route.points) - 1) continue;
       if (crossings(points, around.others) > crossings(route.points, around.others)) continue;
+      if (!cut && smallSteps(points) > smallSteps(route.points)) continue;
       replace(id, { ...route, points });
     }
   }
@@ -633,10 +676,26 @@ export function arcBackEdges(
     routes[turn.id] = route;
     handles[turn.id] = ends;
   }
+  settleLines(loose, new Map(open.map(({ turn, full }) => [turn.id, lengthOf(full)])), {
+    routes,
+    texts,
+    blocked,
+    holders,
+  });
+}
 
+// The last step for lines that changed: clears their labels, takes out small steps and gives them room.
+// `longest` is how long each line may get. Edits routes in place.
+export function settleLines(
+  turns: ReadonlyArray<Turn>,
+  longest: ReadonlyMap<string, number>,
+  drawn: Drawn
+): void {
+  const { routes, texts, blocked } = drawn;
+  const { labelOf, labelsBut, aroundOf } = viewOf(drawn);
   // Moves each label that a line runs behind, or that sticks out, to the nearest clear spot.
   const clearLabels = () => {
-    for (const { id } of loose) {
+    for (const { id } of turns) {
       const text = texts.get(id) ?? '';
       const route = routes[id];
       const rect = labelOf(id);
@@ -662,12 +721,12 @@ export function arcBackEdges(
   for (const adjust of [straighten, spread, straighten]) {
     for (let isDone = false; !isDone; ) {
       isDone = true;
-      for (const { turn, full } of open) {
+      for (const turn of turns) {
         const route = routes[turn.id];
         const text = texts.get(turn.id) ?? '';
         const { width, height } = edgeLabelSize(text);
         const area = inflate(boxesOf(route.points).bounds, Math.max(width, height) + 2 * LINE_ROOM);
-        const next = adjust(route, text, aroundOf(turn, area), lengthOf(full));
+        const next = adjust(route, text, aroundOf(turn, area), longest.get(turn.id)!);
         if (next === route) continue;
         routes[turn.id] = next;
         isDone = false;

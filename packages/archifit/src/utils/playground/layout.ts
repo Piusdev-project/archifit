@@ -10,7 +10,15 @@ import type {
 } from '@/types/playground';
 
 import { barSize } from './activity';
-import { arcBackEdges, CLEAR, crossingCount, labelRect, LINE_ROOM } from './backEdges';
+import {
+  arcBackEdges,
+  CLEAR,
+  crossingCount,
+  labelRect,
+  LINE_ROOM,
+  lengthOf,
+  settleLines,
+} from './backEdges';
 import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP, textEm } from './edgePath';
 import { c4TypeLine } from './c4';
@@ -1796,8 +1804,12 @@ async function layoutOnce(
   };
   const shorten = () => {
     turnLines(true);
+    const before = { ...result.routes };
     rerouteLines(turns, drawingNow());
     clearReasons();
+    const changed = turns.filter(({ id }) => result.routes[id] !== before[id]);
+    const longest = new Map(changed.map(({ id }) => [id, lengthOf(result.routes[id].points)]));
+    settleLines(changed, longest, drawingNow());
     placeNames();
   };
   return { result, zoom, shorten };
