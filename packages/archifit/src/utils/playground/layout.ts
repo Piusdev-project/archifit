@@ -1225,18 +1225,15 @@ interface Laid {
   result: LayoutResult;
   // Zoom at which the whole drawing fits the screen
   zoom: number;
-  // Before the lines were shortened
-  crossings: number;
   // Wrapped where several lines pass, so all of them run back to the start of the next column
   detours?: boolean;
 }
 
 const lines = ({ result }: Laid) => Object.values(result.routes).map((r) => r.points);
 
-// Loses no line and adds no crossing. A crossing that only the shorter lines of `b` avoid does not
-// count, or they would cost the drawing its larger text.
+// Loses no line and adds no crossing
 const noWorse = (a: Laid, b: Laid) =>
-  lines(a).length >= lines(b).length && crossingCount(lines(a)) <= b.crossings;
+  lines(a).length >= lines(b).length && crossingCount(lines(a)) <= crossingCount(lines(b));
 
 // Which side a diamond uses first decides where a branch goes, so take the one with fewer crossings.
 async function layoutClear(
@@ -1662,7 +1659,7 @@ async function layoutOnce(
   const diamonds = new Set(nodes.filter(isDiamond).map((n) => n.id));
   const holderRects = holderNodes.map(getNodeRect);
   const frameRects = frames.map((f) => result.frames[f.id] ?? getFrameRect(f));
-  const crossings = arcBackEdges(
+  arcBackEdges(
     // In rows a line goes up as a matter of course, not because it goes back.
     edges
       .filter((e) => levels(e.source).size === 1 || levels(e.target).size === 1)
@@ -1685,7 +1682,8 @@ async function layoutOnce(
           const reason = reasonRect(n);
           if (!reason) return [];
           // Closer to text below a part than this, the layout would start over to make room for it.
-          return [n.data.reasonSide === 'bottom' ? inflate(reason, REASON_ROOM - CLEAR) : reason];
+          const tight = fit.wrap && n.data.reasonSide === 'bottom';
+          return [tight ? inflate(reason, REASON_ROOM - CLEAR) : reason];
         }),
         ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
         ...frameRects.map((r, i) => ({
@@ -1700,6 +1698,7 @@ async function layoutOnce(
         })),
       ],
       holders: [...frameRects, ...holderRects],
+      wrapped: fit.wrap !== undefined,
     }
   );
 
@@ -1751,6 +1750,5 @@ async function layoutOnce(
     ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
     ...frameRects,
   ]);
-  const zoom = Math.min(SCREEN.width / size.width, SCREEN.height / size.height);
-  return { result, zoom, crossings };
+  return { result, zoom: Math.min(SCREEN.width / size.width, SCREEN.height / size.height) };
 }

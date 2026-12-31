@@ -1,6 +1,6 @@
-// Straightens lines that run around for no reason, then turns the ends of the ones that lead back so
-// that a loop reads as an arc above or below the flow. The layout routes every line out of the
-// forward side and into the entry side, which wraps both nodes, and a wrapped flow once more.
+// Turns the ends of lines that lead back so that a loop reads as an arc above or below the flow. The
+// layout routes every line out of the forward side and into the entry side, which wraps both nodes.
+// In a wrapped flow it also sends lines around the drawing, so those take the short way instead.
 
 import type { EdgeRoute, NodeSide } from '@/types/playground';
 
@@ -28,6 +28,8 @@ interface Scene {
   blocked: ReadonlyArray<Rect>;
   // Frames and boundaries. A line may leave the ones around its node, not enter others.
   holders: ReadonlyArray<Rect>;
+  // Whether the flow is cut into several rows or columns
+  wrapped: boolean;
 }
 
 const AXES = ['x', 'y'] as const;
@@ -216,15 +218,14 @@ function hangsOver(label: Rect, side: NodeSide, points: Point[]): boolean {
   );
 }
 
-// Edits routes and handles in place. An end stays as it was when no clear spot is found. Returns
-// how many crossings there were before the lines were shortened.
+// Edits routes and handles in place. An end stays as it was when no clear spot is found.
 export function arcBackEdges(
   turns: ReadonlyArray<Turn>,
   routes: Record<string, EdgeRoute>,
   handles: Record<string, { sourceHandle: NodeSide; targetHandle: NodeSide }>,
   texts: ReadonlyMap<string, string>,
-  { flow, before, after, blocked, holders }: Scene
-): number {
+  { flow, before, after, blocked, holders, wrapped }: Scene
+): void {
   const cross: Axis = flow === 'x' ? 'y' : 'x';
   const at = (f: number, c: number): Point => (flow === 'x' ? { x: f, y: c } : { x: c, y: f });
 
@@ -339,25 +340,30 @@ export function arcBackEdges(
   const arc = ({ id, source, target, corners }: Turn) => {
     const start = turnEnd(routes[id].points, source, id, -1, corners.source);
     if (start) {
-      routes[id] = { ...routes[id], points: tidy(start.points) };
+      routes[id] = { ...routes[id], points: start.points };
       if (start.side) handles[id] = { ...handles[id], sourceHandle: start.side };
     }
     const end = turnEnd([...routes[id].points].reverse(), target, id, 1, corners.target);
     if (end) {
-      routes[id] = { ...routes[id], points: tidy(end.points.reverse()) };
+      routes[id] = { ...routes[id], points: end.points.reverse() };
       if (end.side) handles[id] = { ...handles[id], targetHandle: end.side };
     }
   };
-  // A target beside the source is not ahead either: its ends face each other across the flow.
+  // Where a flow is cut, a target beside the source is not ahead either: its ends face each other
+  // across the flow.
   const notAhead = turns.filter(
-    ({ id, source, target }) => routes[id] && target[flow] < source[flow] + source[SIZE[flow]]
+    ({ id, source, target }) =>
+      routes[id] &&
+      (wrapped
+        ? target[flow] < source[flow] + source[SIZE[flow]]
+        : target[flow] + target[SIZE[flow]] <= source[flow])
   );
   notAhead.forEach(arc);
-  const laidCrossings = crossingCount(Object.values(routes).map(({ points }) => points));
+  if (!wrapped) return;
 
   // One line that gets shorter can clear the way for another. Each round starts from the full route,
   // so an early shortcut does not hide a better one.
-  const full = new Map(Object.entries(routes).map(([id, { points }]) => [id, points]));
+  const full = new Map(Object.entries(routes).map(([id, { points }]) => [id, tidy(points)]));
   for (let changed = true; changed; ) {
     changed = false;
     for (const turn of turns) {
@@ -394,6 +400,7 @@ export function arcBackEdges(
   for (const turn of notAhead) {
     const [route, ends] = [routes[turn.id], handles[turn.id]];
     arc(turn);
+    routes[turn.id] = { ...routes[turn.id], points: tidy(routes[turn.id].points) };
     if (lengthOf(routes[turn.id].points) < lengthOf(route.points)) continue;
     routes[turn.id] = route;
     handles[turn.id] = ends;
@@ -417,5 +424,4 @@ export function arcBackEdges(
       });
     if (label) routes[id] = { ...route, label };
   }
-  return laidCrossings;
 }

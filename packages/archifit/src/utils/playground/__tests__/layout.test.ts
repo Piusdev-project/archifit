@@ -1,4 +1,4 @@
-import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
+import type { EdgeRoute, FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
 import {
   applyLayoutResult,
@@ -8,7 +8,7 @@ import {
   reasonRect,
   recommendDirection,
 } from '../layout';
-import { crossingCount, labelRect, shortcut } from '../backEdges';
+import { arcBackEdges, crossingCount, labelRect, shortcut } from '../backEdges';
 import { edgeLabelSize } from '../edgePath';
 import { buildDrawing } from '../mcp/diagram';
 import {
@@ -344,6 +344,24 @@ describe('autoLayout', () => {
     expect(nodes.filter((n) => rectsIntersect(loop, getNodeRect(n)))).toEqual([]);
   });
 
+  it.each([
+    ['RIGHT', 'y', 76],
+    ['DOWN', 'x', 57],
+  ] as const)(
+    'keeps the track that the layout gave a branch in a flow that does not wrap in %s',
+    async (direction, across, room) => {
+      const { nodes, edges } = await flowchart(
+        'start check? pack ship fix',
+        'start>check, check>pack:yes, pack>ship, check>ship:no, ship>fix',
+        direction
+      );
+      const pack = getNodeRect(nodes[2]!);
+      const end = pack[across] + pack[across === 'x' ? 'width' : 'height'];
+      const track = Math.max(...edges[3]!.data.route!.points.map((p) => p[across]));
+      expect(Math.round(track - end)).toBe(room);
+    }
+  );
+
   describe('a wrapped flow', () => {
     it.each([
       ['RIGHT', [2, 3, 3], 0, ['bottom', 'top']],
@@ -553,6 +571,41 @@ describe('shortcut', () => {
       );
       expect(near).not.toEqual([]);
     });
+  });
+});
+
+describe('arcBackEdges', () => {
+  // A line that goes far around although nothing is between its parts
+  const drawn = (wrapped: boolean) => {
+    const source = { x: 0, y: 0, width: 200, height: 56 };
+    const target = { x: 300, y: 0, width: 200, height: 56 };
+    const routes: Record<string, EdgeRoute> = {
+      line: {
+        points: [
+          [200, 28],
+          [240, 28],
+          [240, 400],
+          [260, 400],
+          [260, 28],
+          [300, 28],
+        ].map(([x, y]) => ({ x: x!, y: y! })),
+        source,
+        target,
+      },
+    };
+    arcBackEdges(
+      [{ id: 'line', source, target, corners: { source: false, target: false } }],
+      routes,
+      { line: { sourceHandle: 'right', targetHandle: 'left' } },
+      new Map(),
+      { flow: 'x', before: 'top', after: 'bottom', blocked: [source, target], holders: [], wrapped }
+    );
+    return lengthOf(routes.line!.points);
+  };
+
+  it('shortens a line only where the flow is wrapped', () => {
+    expect(drawn(false)).toBe(844);
+    expect(drawn(true)).toBe(100);
   });
 });
 
