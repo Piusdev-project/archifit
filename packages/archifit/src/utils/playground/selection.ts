@@ -14,6 +14,7 @@ import {
   boundsOf,
   getFrameRect,
   getNodeRect,
+  inflate,
   isContainerNode,
   rectContainedByAny,
   rectContains,
@@ -28,6 +29,8 @@ export interface RectItem {
   rect: Rect;
   // Set when the part draws outside its rect, such as a name or a reason. Covers all of it.
   drawn?: Rect;
+  // How much further out than on other parts its selected outline sits (theme.css).
+  outlineRoom?: number;
 }
 
 export interface MarqueeEdge {
@@ -92,6 +95,8 @@ export interface PickParts {
   brings: Record<string, string[]>;
 }
 
+const isSlanted = (node: GraphNode) => node.type === 'fc-step' && node.data.step === 'flow-data';
+
 // What a part draws outside its rect. Sizes match the node components.
 function outsideRects(node: GraphNode, edges: ReadonlyArray<GraphEdge>): Rect[] {
   const { x, y, width, height } = getNodeRect(node);
@@ -108,7 +113,7 @@ function outsideRects(node: GraphNode, edges: ReadonlyArray<GraphEdge>): Rect[] 
       height: INTERFACE_NAME_HEIGHT,
     });
   }
-  if (node.type === 'fc-step' && node.data.step === 'flow-data') {
+  if (isSlanted(node)) {
     rects.push({ x: x - DATA_SLANT, y, width: width + DATA_SLANT * 2, height });
   }
   if (node.type === 'dep-node') {
@@ -126,7 +131,12 @@ export function pickParts(
   const item = (n: GraphNode): RectItem => {
     const rect = getNodeRect(n);
     const outside = outsideRects(n, edges);
-    return { id: n.id, rect, ...(outside.length > 0 && { drawn: boundsOf([rect, ...outside]) }) };
+    return {
+      id: n.id,
+      rect,
+      ...(outside.length > 0 && { drawn: boundsOf([rect, ...outside]) }),
+      ...(isSlanted(n) && { outlineRoom: DATA_SLANT }),
+    };
   };
   const holders: RectItem[] = [
     ...frames.map((f) => {
@@ -174,14 +184,19 @@ export function copiedParts(
   };
 }
 
-// The box around all that the picked parts draw, in diagram units, and how many there are. null for
-// fewer than two.
+// The box around all that the picked parts draw, in diagram units, and how many there are. A line
+// around them starts from `outlined`, which has room for their outlines. null for fewer than two.
 export function selectionBounds(
   picked: Iterable<string>,
   { nodes, holders }: Pick<PickParts, 'nodes' | 'holders'>
-): { rect: Rect; count: number } | null {
+): { rect: Rect; outlined: Rect; count: number } | null {
   const ids = new Set(picked);
   const found = [...holders, ...nodes].filter((n) => ids.has(n.id));
   if (found.length < 2) return null;
-  return { rect: boundsOf(found.map((n) => n.drawn ?? n.rect)), count: found.length };
+  const rect = boundsOf(found.map((n) => n.drawn ?? n.rect));
+  return {
+    rect,
+    outlined: boundsOf([rect, ...found.map((n) => inflate(n.rect, n.outlineRoom ?? 0))]),
+    count: found.length,
+  };
 }

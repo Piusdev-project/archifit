@@ -1,6 +1,6 @@
 import { READABLE_ZOOM } from '@/utils/playground/layout';
 
-import { rectContains } from '@/utils/playground/geometry';
+import { rectContains, rectsIntersect, type Rect } from '@/utils/playground/geometry';
 
 import { badgeSpot, openingView, roomiestCorner } from '../view';
 
@@ -50,27 +50,65 @@ describe('roomiestCorner', () => {
 describe('badgeSpot', () => {
   const badge = { width: 120, height: 22 };
   const free = { width: 1000, height: 600 };
-  const spot = (x: number, y: number, width: number, height: number) =>
-    badgeSpot(badge, { x, y, width, height }, free);
+  const box = { x: 300, y: 200, width: 400, height: 200 };
+  const place = (around: Rect, parts: Rect[] = []) => ({
+    ...badgeSpot(badge, around, free, parts),
+    ...badge,
+  });
 
   it('sits below the middle of the box', () => {
-    const { x, y } = spot(300, 100, 400, 200);
+    const { x, y } = place(box);
     expect(x + badge.width / 2).toBe(500);
-    expect(y).toBeGreaterThan(300);
+    expect(y).toBeGreaterThan(400);
   });
 
   it('sits above the box when there is no room below', () => {
-    expect(spot(300, 100, 400, 490).y + badge.height).toBeLessThan(100);
+    const { y, height } = place({ ...box, height: 390 });
+    expect(y + height).toBeLessThan(200);
+  });
+
+  it('sits above the box when parts fill the row below', () => {
+    const { y, height } = place(box, [{ x: 0, y: 410, width: 1000, height: 50 }]);
+    expect(y + height).toBeLessThan(200);
+  });
+
+  it('sits beside the box when parts fill the rows below and above', () => {
+    const { x } = place(box, [
+      { x: 0, y: 410, width: 1000, height: 50 },
+      { x: 0, y: 150, width: 1000, height: 45 },
+    ]);
+    expect(x).toBeGreaterThan(700);
+  });
+
+  it('sits in a free corner of the box when parts surround it', () => {
+    const parts = [
+      { x: 0, y: 410, width: 1000, height: 50 },
+      { x: 0, y: 150, width: 1000, height: 45 },
+      { x: 0, y: 200, width: 295, height: 200 },
+      { x: 705, y: 200, width: 295, height: 200 },
+      { x: 310, y: 300, width: 250, height: 90 },
+    ];
+    const spot = place(box, parts);
+    expect(rectContains(box, spot)).toBe(true);
+    expect(parts.some((part) => rectsIntersect(part, spot))).toBe(false);
+  });
+
+  it('covers as little as it can when every spot has a part', () => {
+    const spot = place(box, [
+      { x: 0, y: 0, width: 1000, height: 390 },
+      { x: 0, y: 420, width: 1000, height: 180 },
+    ]);
+    expect(spot.y).toBeGreaterThan(390);
+    expect(spot.y).toBeLessThan(420);
   });
 
   it.each([
-    ['reaches past the top and the bottom', [300, -50, 400, 900]],
-    ['is past the left side', [-600, 100, 300, 200]],
-    ['is past the right side', [1200, 100, 300, 200]],
-    ['is below the canvas', [300, 900, 400, 200]],
-    ['is above the canvas', [300, -500, 400, 200]],
-  ] as const)('is all in view when the box %s', (_, [x, y, width, height]) => {
-    const at = spot(x, y, width, height);
-    expect(rectContains({ x: 0, y: 0, ...free }, { ...at, ...badge })).toBe(true);
+    ['reaches past the top and the bottom', { x: 300, y: -50, width: 400, height: 900 }],
+    ['is past the left side', { ...box, x: -600 }],
+    ['is past the right side', { ...box, x: 1200 }],
+    ['is below the canvas', { ...box, y: 900 }],
+    ['is above the canvas', { ...box, y: -500 }],
+  ])('is all in view when the box %s', (_, around) => {
+    expect(rectContains({ x: 0, y: 0, ...free }, place(around))).toBe(true);
   });
 });

@@ -136,7 +136,10 @@ describe('the box around the picked parts', () => {
   });
 
   it('spans every picked part and counts them', () => {
-    expect(selectionBounds(['A', 'B'], parts)).toEqual({ rect: rect(50, 50, 1050, 190), count: 2 });
+    expect(selectionBounds(['A', 'B'], parts)).toMatchObject({
+      rect: rect(50, 50, 1050, 190),
+      count: 2,
+    });
   });
 
   it('leaves out ids that are not in the diagram', () => {
@@ -187,6 +190,16 @@ describe('the box around the picked parts', () => {
     it('its reason', () => {
       const node = part('fc-step', 0, 0, { step: 'flow-process', reason: 'Why\nBecause' });
       expect(rectContains(around(node), reasonRect(node)!)).toBe(true);
+    });
+
+    it('has room for the outline of a flowchart input, which sits further out on every side', () => {
+      const node = part('fc-step', 0, 0, { step: 'flow-data' });
+      const process = { ...node, id: 'other', data: { step: 'flow-process' } };
+      const picked = pickParts([node, process as unknown as GraphNode], [], []);
+      expect(selectionBounds(['fc-step', 'other'], picked)).toMatchObject({
+        rect: rect(-8, 0, 216, 56),
+        outlined: rect(-8, -8, 216, 72),
+      });
     });
 
     it('the slanted sides of a flowchart input and the depth of a deployment node', () => {

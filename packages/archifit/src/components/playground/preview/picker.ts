@@ -2,7 +2,7 @@
 // diagram page both use it, so it works on the DOM that React Flow leaves and not on React.
 
 import { translator, type Locale, type Localized } from '@/i18n/localized';
-import { inflate } from '@/utils/playground/geometry';
+import { inflate, type Rect } from '@/utils/playground/geometry';
 import {
   copiedParts,
   partitionMarqueeSelection,
@@ -78,15 +78,24 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
   // The box around the picked parts. Outside the viewport, so a copied image leaves it out and its
   // text keeps one size. The layer cuts it off at the edge of the canvas.
   const layer = document.createElement('div');
-  layer.setAttribute('aria-hidden', 'true');
+  layer.className = 'picked-box';
   layer.style.cssText = 'position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none';
   const group = layer.appendChild(document.createElement('div'));
-  group.style.cssText = 'position:absolute;outline:1px solid var(--ring)';
+  group.style.cssText =
+    'position:absolute;outline:1px solid var(--ring);outline-offset:var(--picked-box-offset)';
   const badge = layer.appendChild(document.createElement('div'));
+  badge.setAttribute('role', 'status');
   badge.style.cssText =
     'position:absolute;padding:2px 6px;border-radius:3px;background:var(--ring);' +
     'color:var(--background);font-size:12px;white-space:nowrap';
   let bounds: ReturnType<typeof selectionBounds> = null;
+  // What the badge should not cover: the parts, and the names above frames.
+  const taken = [
+    ...parts.nodes.map((n) => n.drawn ?? n.rect),
+    ...parts.holders.flatMap(({ rect, drawn }) =>
+      drawn && drawn.y < rect.y ? [{ ...rect, y: drawn.y, height: rect.y - drawn.y }] : []
+    ),
+  ];
   layer.hidden = true;
   canvas.append(layer);
 
@@ -94,31 +103,32 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
   function followView() {
     if (!canvas.querySelector('.react-flow__viewport')) return;
     const view = viewOf(canvas);
+    canvas.style.setProperty('--diagram-zoom', String(view.zoom));
     if (bounds) {
       const { left, top } = canvas.getBoundingClientRect();
-      const { x, y, width, height } = bounds.rect;
-      const box = {
+      const toCanvas = ({ x, y, width, height }: Rect): Rect => ({
         x: view.x - left + x * view.zoom,
         y: view.y - top + y * view.zoom,
         width: width * view.zoom,
         height: height * view.zoom,
-      };
-      // Clears the outlines of the parts (theme.css).
-      const gap = Math.max(8 * view.zoom, 5);
-      const size = { width: badge.offsetWidth, height: badge.offsetHeight };
-      const spot = badgeSpot(size, inflate(box, gap), {
-        width: canvas.clientWidth,
-        height: note.hidden ? canvas.clientHeight : note.offsetTop,
       });
+      const box = toCanvas(bounds.outlined);
+      const spot = badgeSpot(
+        { width: badge.offsetWidth, height: badge.offsetHeight },
+        inflate(box, parseFloat(getComputedStyle(group).outlineOffset)),
+        {
+          width: canvas.clientWidth,
+          height: note.hidden ? canvas.clientHeight : note.offsetTop,
+        },
+        taken.map(toCanvas)
+      );
       Object.assign(group.style, {
         transform: `translate(${box.x}px,${box.y}px)`,
         width: `${box.width}px`,
         height: `${box.height}px`,
-        outlineOffset: `${gap}px`,
       });
       badge.style.transform = `translate(${spot.x}px,${spot.y}px)`;
     }
-    canvas.style.setProperty('--diagram-zoom', String(view.zoom));
     // These writes would call it again.
     viewWatch.takeRecords();
   }
@@ -139,10 +149,13 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     clearTimeout(noteTimer);
     const count = picked.size;
     note.hidden = !pickedHere || count === 0;
-    note.textContent = t({
-      en: `${count} selected · ${KEYS()} to copy as PNG`,
-      ko: `${count}개 선택 · ${KEYS()} 로 PNG 복사`,
-    });
+    const copyKeys = { en: `${KEYS()} to copy as PNG`, ko: `${KEYS()} 로 PNG 복사` };
+    // The badge already shows the count.
+    note.textContent = t(
+      bounds
+        ? copyKeys
+        : { en: `${count} selected · ${copyKeys.en}`, ko: `${count}개 선택 · ${copyKeys.ko}` }
+    );
   }
 
   function show(next: Iterable<string>, here: boolean) {
