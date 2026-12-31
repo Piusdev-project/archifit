@@ -154,7 +154,8 @@ export function arcBackEdges(
 
   for (const { id, source, target, corners } of turns) {
     const route = routes[id];
-    if (!route || target[flow] + target[SIZE[flow]] > source[flow]) continue;
+    // A target beside the source is not ahead either: its ends face each other across the flow.
+    if (!route || target[flow] >= source[flow] + source[SIZE[flow]]) continue;
     const start = turnEnd(route.points, source, id, -1, corners.source);
     if (start) {
       routes[id] = { ...route, points: start.points };
