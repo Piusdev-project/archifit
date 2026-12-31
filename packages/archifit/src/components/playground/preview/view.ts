@@ -94,45 +94,53 @@ const BADGE_MARGIN = 8;
 // Keeps the badge off the zoom buttons in the bottom left corner.
 const ZOOM_BUTTONS = 56;
 
-// The first spot that covers no part: below the box, above it, beside it, then inside its bottom and
-// top edges. When all of them cover something, the one that covers least. All of the badge stays in
-// the free part of the canvas.
+// Where the badge goes: below, above, right, or left of the box, in the middle or at either end.
+// A spot past the free part of the canvas is moved back in. `kept` is the spot it had, which stays
+// while it needs no moving, so the badge follows the view without jumping. Otherwise the spot that
+// covers the least of the parts wins, and a new one is the furthest from the edge, so that it lasts.
 export function badgeSpot(
   badge: Size,
   box: Rect,
   free: Size,
-  parts: ReadonlyArray<Rect>
-): { x: number; y: number } {
-  const within = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+  parts: ReadonlyArray<Rect>,
+  kept?: number
+): { x: number; y: number; spot: number } {
   const most = {
     x: free.width - BADGE_MARGIN - badge.width,
     y: free.height - BADGE_MARGIN - badge.height,
   };
-  // Inside the edges of the box
-  const left = box.x + BADGE_GAP;
-  const right = box.x + box.width - BADGE_GAP - badge.width;
-  const top = box.y + BADGE_GAP;
-  const bottom = box.y + box.height - BADGE_GAP - badge.height;
-  const row = (y: number) =>
-    [(left + right) / 2, left, right].map((x) => ({ x: within(x, ZOOM_BUTTONS, most.x), y }));
-  const column = (x: number) => [(top + bottom) / 2, top, bottom].map((y) => ({ x, y }));
-  const outside = [
-    ...row(box.y + box.height + BADGE_GAP),
-    ...row(box.y - BADGE_GAP - badge.height),
-    ...column(box.x + box.width + BADGE_GAP),
-    ...column(box.x - BADGE_GAP - badge.width),
-  ].filter(({ x, y }) => x >= ZOOM_BUTTONS && x <= most.x && y >= BADGE_MARGIN && y <= most.y);
-  const inside = [bottom, top].flatMap((y) => row(within(y, BADGE_MARGIN, most.y)));
-  const covered = (spot: { x: number; y: number }) =>
+  const ends = (start: number, length: number, own: number) => [
+    start + (length - own) / 2,
+    start + BADGE_GAP,
+    start + length - BADGE_GAP - own,
+  ];
+  const xs = ends(box.x, box.width, badge.width);
+  const ys = ends(box.y, box.height, badge.height);
+  const spots = [
+    ...xs.map((x) => [x, box.y + box.height + BADGE_GAP]),
+    ...xs.map((x) => [x, box.y - BADGE_GAP - badge.height]),
+    ...ys.map((y) => [box.x + box.width + BADGE_GAP, y]),
+    ...ys.map((y) => [box.x - BADGE_GAP - badge.width, y]),
+  ].map(([x, y], spot) => ({
+    spot,
+    x: Math.max(ZOOM_BUTTONS, Math.min(x, most.x)),
+    y: Math.max(BADGE_MARGIN, Math.min(y, most.y)),
+    // Distance to the nearest edge. Below zero when it had to be moved.
+    room: Math.min(x - ZOOM_BUTTONS, most.x - x, y - BADGE_MARGIN, most.y - y),
+  }));
+  const now = kept === undefined ? undefined : spots[kept];
+  if (now && now.room >= 0) return now;
+  const covered = (at: { x: number; y: number }) =>
     parts.reduce((sum, part) => {
-      const width = Math.min(spot.x + badge.width, part.x + part.width) - Math.max(spot.x, part.x);
-      const height =
-        Math.min(spot.y + badge.height, part.y + part.height) - Math.max(spot.y, part.y);
+      const width = Math.min(at.x + badge.width, part.x + part.width) - Math.max(at.x, part.x);
+      const height = Math.min(at.y + badge.height, part.y + part.height) - Math.max(at.y, part.y);
       return sum + Math.max(0, width) * Math.max(0, height);
     }, 0);
-  return [...outside, ...inside]
-    .map((spot) => ({ ...spot, covered: covered(spot) }))
-    .reduce((best, spot) => (spot.covered < best.covered ? spot : best));
+  const room = (at: { room: number }) => (now ? at.room : Math.min(at.room, 0));
+  return spots
+    .filter((at) => !now || at === now || at.room >= 0)
+    .map((at) => ({ ...at, covered: covered(at) }))
+    .sort((a, b) => a.covered - b.covered || room(b) - room(a))[0];
 }
 
 // ---- Explanation card ----

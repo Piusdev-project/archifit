@@ -80,26 +80,24 @@ describe('badgeSpot', () => {
     expect(x).toBeGreaterThan(700);
   });
 
-  it('sits in a free corner of the box when parts surround it', () => {
-    const parts = [
-      { x: 0, y: 410, width: 1000, height: 50 },
-      { x: 0, y: 150, width: 1000, height: 45 },
-      { x: 0, y: 200, width: 295, height: 200 },
-      { x: 705, y: 200, width: 295, height: 200 },
-      { x: 310, y: 300, width: 250, height: 90 },
-    ];
-    const spot = place(box, parts);
-    expect(rectContains(box, spot)).toBe(true);
-    expect(parts.some((part) => rectsIntersect(part, spot))).toBe(false);
-  });
-
   it('covers as little as it can when every spot has a part', () => {
     const spot = place(box, [
-      { x: 0, y: 0, width: 1000, height: 390 },
+      { x: 0, y: 0, width: 1000, height: 400 },
       { x: 0, y: 420, width: 1000, height: 180 },
     ]);
     expect(spot.y).toBeGreaterThan(390);
     expect(spot.y).toBeLessThan(420);
+  });
+
+  it('keeps its spot beside the box while the view moves, until it would leave the canvas', () => {
+    const moved = (dy: number, kept?: number) =>
+      badgeSpot(badge, { ...box, y: box.y + dy }, free, [], kept);
+    const start = moved(0);
+    expect(moved(100, start.spot)).toMatchObject({ spot: start.spot, y: start.y + 100 });
+    const next = moved(180, start.spot);
+    expect(next.spot).not.toBe(start.spot);
+    // Room for the old spot is back, and the badge does not jump back.
+    expect(moved(100, next.spot).spot).toBe(next.spot);
   });
 
   it.each([

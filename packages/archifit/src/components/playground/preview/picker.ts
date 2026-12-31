@@ -2,7 +2,7 @@
 // diagram page both use it, so it works on the DOM that React Flow leaves and not on React.
 
 import { translator, type Locale, type Localized } from '@/i18n/localized';
-import { inflate, type Rect } from '@/utils/playground/geometry';
+import { inflate, rectsIntersect, type Rect } from '@/utils/playground/geometry';
 import {
   copiedParts,
   partitionMarqueeSelection,
@@ -89,6 +89,7 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     'position:absolute;padding:2px 6px;border-radius:3px;background:var(--ring);' +
     'color:var(--background);font-size:12px;white-space:nowrap';
   let bounds: ReturnType<typeof selectionBounds> = null;
+  let spot: number | undefined;
   // What the badge should not cover: the parts, and the names above frames.
   const taken = [
     ...parts.nodes.map((n) => n.drawn ?? n.rect),
@@ -113,21 +114,29 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
         height: height * view.zoom,
       });
       const box = toCanvas(bounds.outlined);
-      const spot = badgeSpot(
-        { width: badge.offsetWidth, height: badge.offsetHeight },
-        inflate(box, parseFloat(getComputedStyle(group).outlineOffset)),
-        {
-          width: canvas.clientWidth,
-          height: note.hidden ? canvas.clientHeight : note.offsetTop,
-        },
-        taken.map(toCanvas)
-      );
+      const around = inflate(box, parseFloat(getComputedStyle(group).outlineOffset));
+      const { clientWidth: width, clientHeight: height } = canvas;
+      const away = !rectsIntersect(around, { x: 0, y: 0, width, height });
+      if (badge.hidden !== away) {
+        badge.hidden = away;
+        hint();
+      }
+      if (!away) {
+        const at = badgeSpot(
+          { width: badge.offsetWidth, height: badge.offsetHeight },
+          around,
+          { width, height: note.hidden ? height : note.offsetTop },
+          taken.map(toCanvas),
+          spot
+        );
+        spot = at.spot;
+        badge.style.transform = `translate(${at.x}px,${at.y}px)`;
+      }
       Object.assign(group.style, {
         transform: `translate(${box.x}px,${box.y}px)`,
         width: `${box.width}px`,
         height: `${box.height}px`,
       });
-      badge.style.transform = `translate(${spot.x}px,${spot.y}px)`;
     }
     // These writes would call it again.
     viewWatch.takeRecords();
@@ -138,10 +147,15 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
   const sizeWatch = new ResizeObserver(followView);
   sizeWatch.observe(canvas);
 
+  // Screen readers announce every write.
+  function write(el: HTMLElement, text: Localized) {
+    if (el.textContent !== t(text)) el.textContent = t(text);
+  }
+
   let noteTimer = 0;
   function say(text: Localized, stay = false) {
     clearTimeout(noteTimer);
-    note.textContent = t(text);
+    write(note, text);
     note.hidden = false;
     if (!stay) noteTimer = window.setTimeout(hint, NOTE_TIME);
   }
@@ -151,15 +165,19 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     note.hidden = !pickedHere || count === 0;
     const copyKeys = { en: `${KEYS()} to copy as PNG`, ko: `${KEYS()} 로 PNG 복사` };
     // The badge already shows the count.
-    note.textContent = t(
-      bounds
+    write(
+      note,
+      bounds && !badge.hidden
         ? copyKeys
         : { en: `${count} selected · ${copyKeys.en}`, ko: `${count}개 선택 · ${copyKeys.ko}` }
     );
   }
 
   function show(next: Iterable<string>, here: boolean) {
-    picked = new Set(next);
+    const wanted = new Set(next);
+    if (here === pickedHere && String([...wanted]) === String([...picked])) return;
+    picked = wanted;
+    spot = undefined;
     pickedHere = here;
     outline.textContent =
       picked.size > 0
@@ -171,7 +189,7 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     if (bounds) {
       const { count, rect } = bounds;
       const size = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
-      badge.textContent = t({ en: `${count} selected · ${size}`, ko: `${count}개 선택 · ${size}` });
+      write(badge, { en: `${count} selected · ${size}`, ko: `${count}개 선택 · ${size}` });
     }
     hint();
     if (bounds) followView();
