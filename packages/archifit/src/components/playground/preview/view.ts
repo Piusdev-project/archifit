@@ -87,6 +87,62 @@ export function dimmingCss({ nodeIds, edgeIds }: Highlighted): string {
   return dimmed + (bold.length > 0 ? `${bold.join(',')}{stroke-width:3px!important}` : '');
 }
 
+// ---- Badge of the box around picked parts ----
+
+const BADGE_GAP = 5;
+const BADGE_MARGIN = 8;
+// Keeps the badge off the zoom buttons in the bottom left corner.
+const ZOOM_BUTTONS = 56;
+
+// Where the badge goes: below, above, right, or left of the box, in the middle or at either end.
+// A spot past the free part of the canvas is moved back in. `kept` is the spot it had, which stays
+// while it needs no moving, so the badge follows the view without jumping. Otherwise the spot that
+// covers the least of the parts wins, and a new one is the furthest from the edge, so that it lasts.
+export function badgeSpot(
+  badge: Size,
+  box: Rect,
+  free: Size,
+  parts: ReadonlyArray<Rect>,
+  kept?: number
+): { x: number; y: number; spot: number } {
+  const most = {
+    x: free.width - BADGE_MARGIN - badge.width,
+    y: free.height - BADGE_MARGIN - badge.height,
+  };
+  const ends = (start: number, length: number, own: number) => [
+    start + (length - own) / 2,
+    start + BADGE_GAP,
+    start + length - BADGE_GAP - own,
+  ];
+  const xs = ends(box.x, box.width, badge.width);
+  const ys = ends(box.y, box.height, badge.height);
+  const spots = [
+    ...xs.map((x) => [x, box.y + box.height + BADGE_GAP]),
+    ...xs.map((x) => [x, box.y - BADGE_GAP - badge.height]),
+    ...ys.map((y) => [box.x + box.width + BADGE_GAP, y]),
+    ...ys.map((y) => [box.x - BADGE_GAP - badge.width, y]),
+  ].map(([x, y], spot) => ({
+    spot,
+    x: Math.max(ZOOM_BUTTONS, Math.min(x, most.x)),
+    y: Math.max(BADGE_MARGIN, Math.min(y, most.y)),
+    // Distance to the nearest edge. Below zero when it had to be moved.
+    room: Math.min(x - ZOOM_BUTTONS, most.x - x, y - BADGE_MARGIN, most.y - y),
+  }));
+  const now = kept === undefined ? undefined : spots[kept];
+  if (now && now.room >= 0) return now;
+  const covered = (at: { x: number; y: number }) =>
+    parts.reduce((sum, part) => {
+      const width = Math.min(at.x + badge.width, part.x + part.width) - Math.max(at.x, part.x);
+      const height = Math.min(at.y + badge.height, part.y + part.height) - Math.max(at.y, part.y);
+      return sum + Math.max(0, width) * Math.max(0, height);
+    }, 0);
+  const room = (at: { room: number }) => (now ? at.room : Math.min(at.room, 0));
+  return spots
+    .filter((at) => !now || at === now || at.room >= 0)
+    .map((at) => ({ ...at, covered: covered(at) }))
+    .sort((a, b) => a.covered - b.covered || room(b) - room(a))[0];
+}
+
 // ---- Explanation card ----
 
 export type Corner = ['top' | 'bottom', 'right' | 'left'];
