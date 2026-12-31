@@ -100,4 +100,4 @@ npm 패키지에는 import 용 진입점도 있습니다. archifit.io 가 쓰는
 
 ## 라이선스
 
-[MIT](LICENSE)
+[MIT](LICENSE). [vendor-icons](packages/archifit/vendor-icons)의 AWS, Azure, Google Cloud 아이콘은 각 회사 소유이며 MIT 라이선스가 적용되지 않습니다. 사용 조건은 [NOTICE.md](packages/archifit/vendor-icons/NOTICE.md)에 있습니다.

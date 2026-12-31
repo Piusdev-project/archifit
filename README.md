@@ -100,4 +100,4 @@ The npm package also has import entry points. They exist for archifit.io and can
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The AWS, Azure, and Google Cloud icons in [vendor-icons](packages/archifit/vendor-icons) belong to their vendors and are not MIT licensed. Their terms are in [NOTICE.md](packages/archifit/vendor-icons/NOTICE.md).

@@ -31,6 +31,7 @@ import css from '../../dist/page.css';
 import runtime from '../../dist/runtime.js';
 import { DATA_ID, type Lit, type PageData } from './pageData';
 import { TAB_ICON } from './tabIcon';
+import { VENDOR_ICON_CSS } from './vendorIconCss';
 import { takeLabels } from './xyflow-shim';
 
 const HANDLE = 9;
@@ -163,6 +164,10 @@ function pageData(
   };
 }
 
+// Only the icons this drawing shows, so a page without cloud parts carries none.
+const vendorIconCss = (nodes: GraphNode[]) =>
+  [...new Set(nodes.map((n) => VENDOR_ICON_CSS[n.data.catalogId]))].join('');
+
 const ICON_BUTTON =
   'inline-flex size-8 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted';
 export function renderPage(diagram: Diagram, options: PageOptions): string {
@@ -202,7 +207,7 @@ export function renderPage(diagram: Diagram, options: PageOptions): string {
           <meta name="referrer" content="no-referrer" />
           <title>{title}</title>
           <link rel="icon" href={TAB_ICON} />
-          <style dangerouslySetInnerHTML={{ __html: css }} />
+          <style dangerouslySetInnerHTML={{ __html: css + vendorIconCss(nodes) }} />
           <script
             dangerouslySetInnerHTML={{
               __html:
