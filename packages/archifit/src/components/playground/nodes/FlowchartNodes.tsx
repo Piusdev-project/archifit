@@ -39,6 +39,7 @@ export function FlowStepNode({ data, selected }: NodeProps<Node<FlowStepNodeData
   const height = STEP_HEIGHT[data.step];
   return (
     <div
+      data-slanted={data.step === 'flow-data' || undefined}
       style={{ width: STEP_WIDTH, height }}
       className={cn(
         'relative flex items-center justify-center',
