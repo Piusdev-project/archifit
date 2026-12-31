@@ -100,8 +100,7 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     if (bounds) {
       const { x, y, width, height } = bounds.rect;
       Object.assign(group.style, {
-        left: `${view.x - left + x * view.zoom}px`,
-        top: `${view.y - top + y * view.zoom}px`,
+        transform: `translate(${view.x - left + x * view.zoom}px,${view.y - top + y * view.zoom}px)`,
         width: `${width * view.zoom}px`,
         height: `${height * view.zoom}px`,
       });
