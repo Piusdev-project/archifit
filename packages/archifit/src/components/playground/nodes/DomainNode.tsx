@@ -15,7 +15,7 @@ import type { NodeData } from '@/types/playground';
 import type { Toned } from '@/utils/playground/flow';
 
 import { NodeReason } from './NodeReason';
-import { partIcon, partStyle } from './partLook';
+import { SELECTED_RING, partIcon, partStyle } from './partLook';
 
 // React Flow Node type alias: a 'domain' node carries NodeData as data.
 type DomainNodeType = Node<NodeData & Toned, 'domain'>;
@@ -55,8 +55,7 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
           'flex items-center gap-2',
           containerClass,
           isSubgraph && 'border-dashed',
-          // Figma style: dashed outline + offset, like a selection marquee.
-          selected && 'outline outline-dashed outline-offset-4 outline-ring'
+          selected && SELECTED_RING
         )}
       >
         {/* 4 handles, one per side: capsule nodes connect on all four sides too. */}
@@ -115,9 +114,7 @@ export function DomainNode({ data, selected }: NodeProps<DomainNodeType>) {
         filled ? style.fill : 'bg-card',
         containerClass,
         isSubgraph && 'border-dashed',
-        // Figma style: dashed outline + offset, like a selection marquee. Set apart from
-        // the node body more than a ring, so "this one is selected" reads at a glance.
-        selected && 'outline outline-dashed outline-offset-4 outline-ring'
+        selected && SELECTED_RING
       )}
     >
       {/* 4 handles, one per side, all type='source'. connectionMode='loose' ignores type,

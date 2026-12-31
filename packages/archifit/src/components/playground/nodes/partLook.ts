@@ -7,6 +7,9 @@ import { defaultProviderFor, getCatalogItem } from '@/utils/playground/catalog';
 
 import { CATALOG_ICONS } from './catalogIcons';
 
+// The outline of a selected part.
+export const SELECTED_RING = 'outline outline-2 outline-offset-4 outline-ring';
+
 // Per-domain style sets. Plate and ink lines are shared; the top band and icon show the field.
 export interface DomainStyleSpec {
   container: string;

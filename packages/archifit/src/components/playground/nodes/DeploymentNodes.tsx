@@ -14,9 +14,9 @@ import type { DeploymentNodeData, NodeData } from '@/types/playground';
 
 import { HolderFill, NAME_HALO } from './HolderFill';
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 import { ARTIFACT_SYMBOL } from './umlSymbols';
 
-const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
 const rule = 'border-rule dark:border-field-class';
 
 function SideHandles() {
@@ -58,7 +58,7 @@ export function DeploymentNode({
   return (
     <div
       style={{ width: data.width, height: data.height }}
-      className={cn('relative border', rule, selected && selectedRing)}
+      className={cn('relative border', rule, selected && SELECTED_RING)}
     >
       <HolderFill node={node} width={data.width} height={data.height} className="bg-card/60">
         <BoxFaces data={data} />
@@ -114,7 +114,7 @@ export function ArtifactNode({ data, selected }: NodeProps<Node<NodeData, 'dep-a
       className={cn(
         'relative flex flex-col items-center justify-center border bg-card px-7 text-foreground',
         rule,
-        selected && selectedRing
+        selected && SELECTED_RING
       )}
     >
       <SideHandles />

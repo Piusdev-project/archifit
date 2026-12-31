@@ -14,6 +14,7 @@ import {
 import type { EntityNodeData } from '@/types/playground';
 
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 
 const rule = 'border-rule dark:border-field-class';
 
@@ -41,7 +42,7 @@ export function EntityNode({ data, selected }: NodeProps<Node<EntityNodeData, 'e
       className={cn(
         'relative flex flex-col rounded-[3px] border bg-card',
         rule,
-        selected && 'outline outline-2 outline-dashed outline-offset-4 outline-ring'
+        selected && SELECTED_RING
       )}
     >
       <Handle id="top" type="source" position={Position.Top} />

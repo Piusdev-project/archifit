@@ -15,8 +15,8 @@ import type { C4BoundaryNodeData, C4ElementKind, C4ElementNodeData } from '@/typ
 
 import { NAME_HALO } from './HolderFill';
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 
-const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
 const rule = 'border-rule dark:border-field-class';
 
 // Read by border, not color. The system in scope is bold solid; external ones are dashed and faded.
@@ -51,7 +51,7 @@ export function C4ElementNode({
   const cylinder =
     data.c4Kind === 'c4-database' && c4CylinderPaths(width, C4_ELEMENT_HEIGHT, C4_DB_RY, 0.5);
   return (
-    <div style={{ width, height }} className={cn('relative', selected && selectedRing)}>
+    <div style={{ width, height }} className={cn('relative', selected && SELECTED_RING)}>
       <SideHandles />
       {data.c4Kind === 'c4-person' && (
         <div
@@ -114,7 +114,7 @@ export function C4BoundaryNode({
   return (
     <div
       style={{ width: data.width, height: data.height }}
-      className={cn('relative rounded-md border-2 border-dashed', rule, selected && selectedRing)}
+      className={cn('relative rounded-md border-2 border-dashed', rule, selected && SELECTED_RING)}
     >
       <SideHandles />
       <div className={cn('pointer-events-auto flex items-baseline gap-2 px-3 pt-2', NAME_HALO)}>

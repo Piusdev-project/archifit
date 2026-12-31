@@ -7,6 +7,7 @@ import type { NodeData } from '@/types/playground';
 import { TREE_ITEM_SIZE } from '@/utils/playground/tree';
 
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 
 export function TreeItemNode({ data, selected }: NodeProps<Node<NodeData, 'tree-item'>>) {
   return (
@@ -15,7 +16,7 @@ export function TreeItemNode({ data, selected }: NodeProps<Node<NodeData, 'tree-
       className={cn(
         'relative rounded-md border border-rule dark:border-field-class',
         data.emphasis ? 'bg-mark text-background dark:bg-field-class' : 'bg-card text-foreground',
-        selected && 'outline outline-2 outline-dashed outline-offset-4 outline-ring'
+        selected && SELECTED_RING
       )}
     >
       <Handle id="top" type="source" position={Position.Top} />
