@@ -506,7 +506,11 @@ describe('autoLayout', () => {
       'n3>n4:retry later, n2>n3, n1>n0:not yet ready, n4>n2, n1>n4:retry later, n4>n0, ' +
         'n2>n0, n0>n4:retry later',
     ],
-    ['RIGHT', 'n0 n1@f0 n2@f2 n3@f1', 'n3>n2, n0>n1, n3>n1:send the parcel, n2>n0:retry later'],
+    [
+      'RIGHT',
+      'n0 n1@f2 n2@f1 n3@f2!',
+      'n1>n3, n1>n0, n0>n3, n0>n2:send the parcel, n0>n1:retry later',
+    ],
   ] as const)(
     'brings no line close to a part or a frame when it shortens it in %s, %s',
     async (direction, steps, links) => {
