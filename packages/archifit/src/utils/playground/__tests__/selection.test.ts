@@ -5,6 +5,7 @@ import {
   copiedParts,
   partitionMarqueeSelection,
   pickParts,
+  selectionBounds,
   type MarqueeEdge,
   type RectItem,
 } from '../selection';
@@ -119,5 +120,43 @@ describe('what a copy holds', () => {
     const { holders, brings } = pickParts([...nodes, holder], edges, [frame]);
     expect(holders.map((h) => h.id)).toEqual(['F', 'H']);
     expect(brings.H).toEqual(['c']);
+  });
+});
+
+describe('the box around the picked parts', () => {
+  const F = { ...item('F', 0, 0, 400, 300), titled: true };
+  const H = item('H', 500, 0, 300, 200);
+  const A = item('A', 50, 50);
+  const B = item('B', 900, 160);
+  const parts = { nodes: [A, B], holders: [F, H] };
+
+  it('is there only for two or more parts', () => {
+    expect(selectionBounds([], parts)).toBeNull();
+    expect(selectionBounds(['A'], parts)).toBeNull();
+    expect(selectionBounds(['F'], parts)).toBeNull();
+  });
+
+  it('spans every picked part and counts them', () => {
+    expect(selectionBounds(['A', 'B'], parts)).toEqual({ rect: rect(50, 50, 1050, 190), count: 2 });
+  });
+
+  it('includes the name above a frame', () => {
+    expect(selectionBounds(['F', 'A'], parts)).toEqual({ rect: rect(0, -28, 400, 328), count: 2 });
+  });
+
+  it('knows from the diagram which parts have their name above them', () => {
+    const frame = { id: 'F', position: { x: 0, y: 0 }, width: 400, height: 300 };
+    const boundary = {
+      id: 'H',
+      type: 'c4-boundary',
+      position: { x: 500, y: 0 },
+      data: { catalogId: 'c4:system-boundary', label: 'H', width: 300, height: 200 },
+    };
+    const picked = pickParts(
+      [boundary as unknown as GraphNode],
+      [],
+      [frame as unknown as FrameNode]
+    );
+    expect(selectionBounds(['F', 'H'], picked)?.rect).toEqual(rect(0, -28, 800, 328));
   });
 });

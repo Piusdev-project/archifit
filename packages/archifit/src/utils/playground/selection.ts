@@ -6,6 +6,8 @@
 import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
 import {
+  FRAME_TITLE_HEIGHT,
+  boundsOf,
   getFrameRect,
   getNodeRect,
   isContainerNode,
@@ -19,6 +21,8 @@ import { carriedActivations } from './sequence';
 export interface RectItem {
   id: string;
   rect: Rect;
+  // Its name sits in a row above the rect.
+  titled?: boolean;
 }
 
 export interface MarqueeEdge {
@@ -91,7 +95,7 @@ export function pickParts(
   const holds = (n: GraphNode) => isContainerNode(n) || n.type === 'seq-fragment';
   const item = (n: GraphNode): RectItem => ({ id: n.id, rect: getNodeRect(n) });
   const holders = [
-    ...frames.map((f) => ({ id: f.id, rect: getFrameRect(f) })),
+    ...frames.map((f) => ({ id: f.id, rect: getFrameRect(f), titled: true })),
     ...nodes.filter(holds).map(item),
   ];
   const all = [...holders, ...nodes.filter((n) => !holds(n)).map(item)];
@@ -126,4 +130,19 @@ export function copiedParts(
       edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target)).map((e) => e.id)
     ),
   };
+}
+
+// The box around the picked parts in diagram units, and how many there are. null for fewer than two.
+export function selectionBounds(
+  picked: Iterable<string>,
+  { nodes, holders }: Pick<PickParts, 'nodes' | 'holders'>
+): { rect: Rect; count: number } | null {
+  const ids = new Set(picked);
+  const rects = [...holders, ...nodes]
+    .filter((n) => ids.has(n.id))
+    .map(({ rect, titled }) => {
+      const above = titled ? FRAME_TITLE_HEIGHT : 0;
+      return { ...rect, y: rect.y - above, height: rect.height + above };
+    });
+  return rects.length < 2 ? null : { rect: boundsOf(rects), count: rects.length };
 }

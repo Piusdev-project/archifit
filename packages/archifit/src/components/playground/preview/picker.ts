@@ -5,6 +5,7 @@ import { translator, type Locale, type Localized } from '@/i18n/localized';
 import {
   copiedParts,
   partitionMarqueeSelection,
+  selectionBounds,
   type PickParts,
 } from '@/utils/playground/selection';
 
@@ -13,6 +14,8 @@ import { copyOrSave, drawPng, viewOf } from './drawImage';
 // A press that moves less than this is a click.
 const DRAG_START = 4;
 const NOTE_TIME = 2500;
+// Room between the picked parts and the box around them. Clears the outlines of the parts (theme.css).
+const GROUP_GAP = 'max(8px * var(--diagram-zoom), 5px)';
 
 const KEYS = () => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⇧C' : 'Ctrl+Shift+C');
 
@@ -72,14 +75,43 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
   note.hidden = true;
   canvas.append(note);
 
-  // The selected outline is sized by the zoom (theme.css).
-  function setZoom() {
+  // The box around the picked parts. Outside the viewport, so a copied image leaves it out and its
+  // text keeps one size. The layer cuts it off at the edge of the canvas.
+  const layer = document.createElement('div');
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.cssText = 'position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none';
+  const group = layer.appendChild(document.createElement('div'));
+  group.style.cssText = `position:absolute;outline:1px solid var(--ring);outline-offset:${GROUP_GAP}`;
+  const badge = group.appendChild(document.createElement('div'));
+  badge.style.cssText =
+    `position:absolute;top:calc(100% + ${GROUP_GAP} + 5px);left:50%;transform:translateX(-50%);` +
+    'padding:2px 6px;border-radius:3px;background:var(--ring);color:var(--background);' +
+    'font-size:12px;white-space:nowrap';
+  let bounds: ReturnType<typeof selectionBounds> = null;
+  layer.hidden = true;
+  canvas.append(layer);
+
+  // Places the box, and sets the zoom that sizes the selected outline (theme.css).
+  function followView() {
     if (!canvas.querySelector('.react-flow__viewport')) return;
-    canvas.style.setProperty('--diagram-zoom', String(viewOf(canvas).zoom));
+    const view = viewOf(canvas);
+    const { left, top } = canvas.getBoundingClientRect();
+    canvas.style.setProperty('--diagram-zoom', String(view.zoom));
+    if (bounds) {
+      const { x, y, width, height } = bounds.rect;
+      Object.assign(group.style, {
+        left: `${view.x - left + x * view.zoom}px`,
+        top: `${view.y - top + y * view.zoom}px`,
+        width: `${width * view.zoom}px`,
+        height: `${height * view.zoom}px`,
+      });
+    }
+    // These writes would call it again.
+    viewWatch.takeRecords();
   }
-  const zoomWatch = new MutationObserver(setZoom);
-  zoomWatch.observe(canvas, { subtree: true, childList: true, attributeFilter: ['style'] });
-  setZoom();
+  const viewWatch = new MutationObserver(followView);
+  viewWatch.observe(canvas, { subtree: true, childList: true, attributeFilter: ['style'] });
+  followView();
 
   let noteTimer = 0;
   function say(text: Localized, stay = false) {
@@ -106,6 +138,14 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
         ? [...picked].map((id) => `.react-flow__node[data-id="${CSS.escape(id)}"]`).join(',') +
           '{outline:var(--selected-width) solid var(--ring);outline-offset:var(--selected-offset)}'
         : '';
+    bounds = selectionBounds(picked, parts);
+    layer.hidden = !bounds;
+    if (bounds) {
+      const { count, rect } = bounds;
+      const size = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
+      badge.textContent = t({ en: `${count} selected · ${size}`, ko: `${count}개 선택 · ${size}` });
+      followView();
+    }
     hint();
   }
   function pick(next: Iterable<string>) {
@@ -256,10 +296,10 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     },
     detach() {
       listening.abort();
-      zoomWatch.disconnect();
+      viewWatch.disconnect();
       canvas.style.removeProperty('--diagram-zoom');
       clearTimeout(noteTimer);
-      for (const el of [outline, box, note]) el.remove();
+      for (const el of [outline, box, layer, note]) el.remove();
     },
   };
 }
