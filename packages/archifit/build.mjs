@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { build } from 'esbuild';
 
 process.chdir(import.meta.dirname);
+await import('./vendor-icons/generate.mjs');
 const OUT = resolve(
   process.argv[2] ?? '../../plugins/archifit/skills/archifit/scripts/archifit.mjs'
 );
@@ -140,6 +141,7 @@ function writeNotices(dirs) {
     [
       '# Third-party notices\n\n`archifit.mjs` bundles the packages below, unmodified. Their source code is at the repository listed under each name.',
       ...body,
+      readFileSync('vendor-icons/NOTICE.md', 'utf8').trim().replace(/^#/gm, '##'),
     ].join('\n\n') + '\n'
   );
 }

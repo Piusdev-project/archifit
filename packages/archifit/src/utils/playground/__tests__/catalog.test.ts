@@ -1,11 +1,22 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { EdgeKind } from '@/types/playground';
 
 import { CATALOG, DOMAIN_META, defaultProviderFor, getCatalogItem, listByDomain } from '../catalog';
 
 import { CATALOG_ICONS } from '../../../components/playground/nodes/catalogIcons';
+import { partIcon } from '../../../components/playground/nodes/partLook';
+import { VENDOR_ICON_IDS } from '../../../components/playground/nodes/vendorIconIds';
+import { VENDOR_ICON_CSS } from '../../../html/vendorIconCss';
 import { DEFAULT_EDGE_KIND_BY_DOMAIN, EDGE_KINDS_BY_DOMAIN, EDGE_META } from '../edges';
 
 const domains = DOMAIN_META.map((m) => m.id);
+
+const VENDOR_DIR = join(import.meta.dirname, '../../../../vendor-icons');
+const VENDOR_FILES: Record<string, string> = JSON.parse(
+  readFileSync(join(VENDOR_DIR, 'icons.json'), 'utf8')
+);
 
 describe('catalog and edge kind registration', () => {
   it('every part belongs to a registered domain', () => {
@@ -24,6 +35,40 @@ describe('catalog and edge kind registration', () => {
   it('every part names an icon that is registered', () => {
     const icons = CATALOG.flatMap((i) => [i, ...(i.variants ?? [])].map((p) => [i.id, p.icon]));
     expect(icons.filter(([, icon]) => icon && !(icon in CATALOG_ICONS))).toEqual([]);
+  });
+
+  it('carries each vendor icon as the unmodified file its part is mapped to', () => {
+    expect([...VENDOR_ICON_IDS]).toEqual(Object.keys(VENDOR_FILES));
+    expect(Object.keys(VENDOR_ICON_CSS)).toEqual(Object.keys(VENDOR_FILES));
+    for (const [id, file] of Object.entries(VENDOR_FILES)) {
+      const rule = VENDOR_ICON_CSS[id];
+      expect(rule.startsWith(`[data-vendor-icon="${id}"]`)).toBe(true);
+      expect(rule).toContain(`base64,${readFileSync(join(VENDOR_DIR, file)).toString('base64')})`);
+    }
+  });
+
+  it('maps every vendor icon file to a cloud part', () => {
+    const files = readdirSync(VENDOR_DIR, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.svg'))
+      .sort();
+    expect(Object.values(VENDOR_FILES).sort()).toEqual(files);
+    for (const id of Object.keys(VENDOR_FILES)) {
+      const item = getCatalogItem(id);
+      expect({ id, cloud: Boolean(item && defaultProviderFor(item.domain)) }).toEqual({
+        id,
+        cloud: true,
+      });
+    }
+  });
+
+  it('draws the vendor icon when a part has one and its lucide icon otherwise', () => {
+    for (const item of CATALOG) {
+      const usesLucide = partIcon({ catalogId: item.id }) === CATALOG_ICONS[item.icon];
+      expect({ id: item.id, usesLucide }).toEqual({
+        id: item.id,
+        usesLucide: !VENDOR_ICON_IDS.has(item.id),
+      });
+    }
   });
 
   it('every infra domain sets the provider it is named after', () => {
