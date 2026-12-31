@@ -10,7 +10,7 @@ import type {
 } from '@/types/playground';
 
 import { barSize } from './activity';
-import { arcBackEdges, crossingCount, labelRect } from './backEdges';
+import { arcBackEdges, CLEAR, crossingCount, labelRect } from './backEdges';
 import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP, textEm } from './edgePath';
 import { c4TypeLine } from './c4';
@@ -376,6 +376,8 @@ const NODE_SPACING = 60;
 // Room for an arrowhead between a label and the part below it, and between a label and a line
 const ARROW_ROOM = 16;
 const LABEL_GAP = 6;
+// Clear space around reason text
+const REASON_ROOM = LABEL_GAP * 2;
 // Size that still fits the name when shrinking to content
 const HOLDER_MIN = { width: 200, height: 120 };
 
@@ -1661,7 +1663,11 @@ async function layoutOnce(
       after: sides.after,
       blocked: [
         ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
-        ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
+        // Closer than this, the layout would start over to make room for the text.
+        ...movedNodes.flatMap((n) => {
+          const reason = reasonRect(n);
+          return reason ? [inflate(reason, REASON_ROOM - CLEAR)] : [];
+        }),
         ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
         ...frameRects.map((r, i) => ({
           ...r,
@@ -1693,7 +1699,7 @@ async function layoutOnce(
     const reason = below && !roomy.has(n.id) ? reasonRect(n) : null;
     if (!reason) return false;
     const node = getNodeRect(n);
-    const room = inflate(reason, LABEL_GAP * 2);
+    const room = inflate(reason, REASON_ROOM);
     const others = movedNodes.filter((o) => o.id !== n.id);
     return (
       [

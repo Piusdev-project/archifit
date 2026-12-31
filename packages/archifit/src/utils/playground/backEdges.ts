@@ -1,10 +1,11 @@
-// Turns the ends of backward edges so that a loop reads as an arc above or below the flow.
-// The layout routes them out of the forward side and into the entry side, which wraps both nodes.
+// Straightens lines that run around for no reason, then turns the ends of the ones that lead back so
+// that a loop reads as an arc above or below the flow. The layout routes every line out of the
+// forward side and into the entry side, which wraps both nodes, and a wrapped flow once more.
 
 import type { EdgeRoute, NodeSide } from '@/types/playground';
 
 import { edgeLabelSize } from './edgePath';
-import { rectContains, rectsIntersect, type Rect } from './geometry';
+import { inflate, rectContains, rectsIntersect, type Rect } from './geometry';
 
 type Point = { x: number; y: number };
 type Axis = 'x' | 'y';
@@ -29,10 +30,13 @@ interface Scene {
   holders: ReadonlyArray<Rect>;
 }
 
+const AXES = ['x', 'y'] as const;
 const SIZE = { x: 'width', y: 'height' } as const;
 // Clear space beside a line, and between two lines that run side by side
-const CLEAR = 8;
+export const CLEAR = 8;
 const TRACK_GAP = 14;
+// From a line to the label beside it
+const LABEL_OFFSET = 3;
 // Keeps ends off node corners
 const CORNER = 20;
 // Room for the arrowhead and the bend
@@ -48,7 +52,15 @@ const box = (a: Point, b: Point, pad = 0): Rect => ({
   height: Math.abs(a.y - b.y) + 2 * pad,
 });
 
-function crossings(points: Point[], others: Point[][]): number {
+const outline = ({ x, y, width, height }: Rect): Point[] => [
+  { x, y },
+  { x: x + width, y },
+  { x: x + width, y: y + height },
+  { x, y: y + height },
+  { x, y },
+];
+
+function crossings(points: Point[], others: ReadonlyArray<Point[]>): number {
   return segments(points).reduce(
     (sum, [a, b]) =>
       sum +
@@ -61,7 +73,7 @@ function crossings(points: Point[], others: Point[][]): number {
 export const crossingCount = (lines: Point[][]): number =>
   lines.reduce((sum, line, i) => sum + crossings(line, lines.slice(i + 1)), 0);
 
-export function labelRect({ label }: EdgeRoute, text: string): Rect | null {
+export function labelRect({ label }: Pick<EdgeRoute, 'label'>, text: string): Rect | null {
   if (!label) return null;
   const { width, height } = edgeLabelSize(text);
   const left = { left: 1, right: 0, top: 0.5, bottom: 0.5 };
@@ -72,6 +84,109 @@ export function labelRect({ label }: EdgeRoute, text: string): Rect | null {
     width,
     height,
   };
+}
+
+const lengthOf = (points: Point[]) =>
+  segments(points).reduce((sum, [a, b]) => sum + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0);
+
+// Leaves out repeated points and points where the line does not turn.
+const tidy = (points: Point[]) =>
+  points.reduce<Point[]>((kept, p) => {
+    const [a, b] = kept.slice(-2);
+    const straight = b && AXES.some((k) => [a, b].every((q) => Math.abs(q[k] - p[k]) < 1));
+    return [...(straight ? kept.slice(0, -1) : kept), p];
+  }, []);
+
+interface Around {
+  // Areas a line must not enter
+  avoid: ReadonlyArray<Rect>;
+  // Lines it must not cross more often than now
+  others: ReadonlyArray<Point[]>;
+  // Lines it may cross but not run along
+  borders: ReadonlyArray<Point[]>;
+  // Has to stay beside its line
+  label: Rect | null;
+}
+
+// Joins two parallel parts of a line straight across and leaves out everything between them, until
+// no clear join makes the line shorter.
+export function shortcut(points: Point[], around: Around): Point[] {
+  const { avoid, others, borders, label } = around;
+  const parts = segments(points);
+  const alongOf = ([a, b]: (typeof parts)[number]): Axis => (Math.abs(a.y - b.y) < 1 ? 'x' : 'y');
+  // Where a join may meet a part, from its start. The ends keep room for the arrowhead and the bend.
+  const reach = (i: number, along: Axis) => {
+    const [a, b] = parts[i].map((p) => p[along]);
+    const way = Math.sign(b - a);
+    const from = i === 0 ? a + way * STUB : a;
+    const to = i === parts.length - 1 ? b - way * STUB : b;
+    return (to - from) * way < 0
+      ? null
+      : { from, low: Math.min(from, to), high: Math.max(from, to) };
+  };
+  const wallsAcross = (along: Axis) => [
+    ...avoid.map((r) => inflate(r, CLEAR)),
+    ...[...others, ...borders]
+      .flatMap(segments)
+      .filter(([c, d]) => Math.abs(c[along] - d[along]) < 1)
+      .map(([c, d]) => box(c, d, TRACK_GAP)),
+    // A join ends on the line, which is closer to the label than other lines may come.
+    ...(label
+      ? [{ ...label, [along]: label[along] - CLEAR, [SIZE[along]]: label[SIZE[along]] + 2 * CLEAR }]
+      : []),
+  ];
+  const walls = { x: wallsAcross('x'), y: wallsAcross('y') };
+  const allowed = crossings(points, others);
+
+  let best = points;
+  for (let i = 0; i < parts.length; i++) {
+    for (let j = i + 2; j < parts.length; j++) {
+      const along = alongOf(parts[i]);
+      if (alongOf(parts[j]) !== along) continue;
+      const [first, last] = [reach(i, along), reach(j, along)];
+      if (!first || !last) continue;
+      const [low, high] = [Math.max(first.low, last.low), Math.min(first.high, last.high)];
+      const across: Axis = along === 'x' ? 'y' : 'x';
+      const spots = [
+        low,
+        high,
+        ...walls[along].flatMap((r) => [r[along], r[along] + r[SIZE[along]]]),
+      ]
+        .filter((at) => at >= low && at <= high)
+        .sort((p, q) => Math.abs(p - first.from) - Math.abs(q - first.from));
+      for (const at of spots) {
+        const on = (k: number) =>
+          ({ [along]: at, [across]: parts[k][0][across] }) as unknown as Point;
+        const join = [on(i), on(j)] as const;
+        const [head, tail] = [
+          [...points.slice(0, i + 1), join[0]],
+          [join[1], ...points.slice(j + 1)],
+        ];
+        const next = [...head, ...tail];
+        if (lengthOf(next) > lengthOf(best) - 1) continue;
+        if (walls[along].some((r) => rectsIntersect(box(...join), r))) continue;
+        const kept = [...segments(head), ...segments(tail)];
+        if (label && !kept.some(([c, d]) => rectsIntersect(box(c, d, CLEAR), label))) continue;
+        if (crossings(next, others) > allowed) continue;
+        best = next;
+      }
+    }
+  }
+  return best === points ? points : shortcut(tidy(best), around);
+}
+
+// Label box beside a line that runs from `a` to `b`, with its middle at `at`. It goes below or to
+// the right of the line, or to the opposite side with `flip`.
+export function labelBeside(
+  a: Point,
+  b: Point,
+  at: Point,
+  flip = false
+): NonNullable<EdgeRoute['label']> {
+  const offset = flip ? -LABEL_OFFSET : LABEL_OFFSET;
+  return Math.abs(a.y - b.y) < 1
+    ? { x: at.x, y: a.y + offset, side: flip ? 'top' : 'bottom' }
+    : { x: a.x + offset, y: at.y, side: flip ? 'left' : 'right' };
 }
 
 // Edits routes and handles in place. An end stays as it was when no clear spot is found.
@@ -85,6 +200,53 @@ export function arcBackEdges(
   const cross: Axis = flow === 'x' ? 'y' : 'x';
   const at = (f: number, c: number): Point => (flow === 'x' ? { x: f, y: c } : { x: c, y: f });
 
+  const linesBut = (id: string) =>
+    Object.entries(routes)
+      .filter(([other]) => other !== id)
+      .map(([, route]) => route.points);
+  const labelsBut = (id?: string) =>
+    [...texts].flatMap(([edgeId, text]) => {
+      const rect = edgeId !== id && routes[edgeId] && labelRect(routes[edgeId], text);
+      return rect ? [rect] : [];
+    });
+
+  // Straight line between two parts that sit side by side across the flow. null if something is in
+  // the way or they do not face each other.
+  const direct = ({ id, source, target, corners }: Turn): EdgeRoute | null => {
+    const [near, far] = source[cross] < target[cross] ? [source, target] : [target, source];
+    const [from, to] = [near[cross] + near[SIZE[cross]], far[cross]];
+    const middle = (r: Rect) => r[flow] + r[SIZE[flow]] / 2;
+    const f = [middle(source), middle(target)].find((m) =>
+      [
+        { node: source, cornersOnly: corners.source },
+        { node: target, cornersOnly: corners.target },
+      ].every(({ node, cornersOnly }) =>
+        cornersOnly
+          ? Math.abs(m - middle(node)) < 1
+          : Math.abs(m - middle(node)) <= node[SIZE[flow]] / 2 - CORNER
+      )
+    );
+    if (f === undefined || to - from < STUB) return null;
+
+    const line = [at(f, from), at(f, to)] as const;
+    const others = linesBut(id);
+    const taken = [...blocked, ...labelsBut(id)];
+    const outside = box(at(f, from + CLEAR + 1), at(f, to - CLEAR - 1), CLEAR);
+    if (taken.some((r) => rectsIntersect(outside, r))) return null;
+    const beside = box(...line, TRACK_GAP);
+    if (others.flatMap(segments).some(([c, d]) => rectsIntersect(beside, box(c, d)))) return null;
+
+    const points = source === near ? [...line] : [line[1], line[0]];
+    const text = texts.get(id);
+    if (!routes[id].label || !text) return { ...routes[id], points };
+    const label = labelBeside(...line, at(f, (from + to) / 2));
+    const route = { ...routes[id], points, label };
+    const rect = labelRect(route, text)!;
+    if (rect[SIZE[cross]] + 2 * CLEAR > to - from) return null;
+    const hits = [...taken, ...others.flatMap(segments).map(([c, d]) => box(c, d, CLEAR))];
+    return hits.some((r) => rectsIntersect(rect, r)) ? null : route;
+  };
+
   // `points` starts at the node. `sign` is the way the track runs from there along the flow.
   const turnEnd = (points: Point[], node: Rect, id: string, sign: 1 | -1, cornersOnly: boolean) => {
     const [start, corner, bend, next] = points;
@@ -97,14 +259,8 @@ export function arcBackEdges(
     const side = track > far ? after : before;
     const edge = track > far ? far : near;
 
-    const others = Object.entries(routes)
-      .filter(([other]) => other !== id)
-      .map(([, route]) => route.points);
-    const labels = [...texts].flatMap(([edgeId, text]) => {
-      const rect = routes[edgeId] && labelRect(routes[edgeId], text);
-      return rect ? [rect] : [];
-    });
-    const avoid = [...blocked, ...labels, ...holders.filter((h) => !rectContains(h, node))];
+    const others = linesBut(id);
+    const avoid = [...blocked, ...labelsBut(), ...holders.filter((h) => !rectContains(h, node))];
     const own = routes[id].label;
     const allowed = crossings([start, corner, bend, next], others);
 
@@ -152,19 +308,65 @@ export function arcBackEdges(
     return null;
   };
 
-  for (const { id, source, target, corners } of turns) {
-    const route = routes[id];
-    // A target beside the source is not ahead either: its ends face each other across the flow.
-    if (!route || target[flow] >= source[flow] + source[SIZE[flow]]) continue;
-    const start = turnEnd(route.points, source, id, -1, corners.source);
+  const arc = ({ id, source, target, corners }: Turn) => {
+    const start = turnEnd(routes[id].points, source, id, -1, corners.source);
     if (start) {
-      routes[id] = { ...route, points: start.points };
+      routes[id] = { ...routes[id], points: tidy(start.points) };
       if (start.side) handles[id] = { ...handles[id], sourceHandle: start.side };
     }
     const end = turnEnd([...routes[id].points].reverse(), target, id, 1, corners.target);
     if (end) {
-      routes[id] = { ...routes[id], points: end.points.reverse() };
+      routes[id] = { ...routes[id], points: tidy(end.points.reverse()) };
       if (end.side) handles[id] = { ...handles[id], targetHandle: end.side };
     }
+  };
+  // A target beside the source is not ahead either: its ends face each other across the flow.
+  const notAhead = turns.filter(
+    ({ id, source, target }) => routes[id] && target[flow] < source[flow] + source[SIZE[flow]]
+  );
+  notAhead.forEach(arc);
+
+  // One line that gets shorter can clear the way for another. Each round starts from the full route,
+  // so an early shortcut does not hide a better one.
+  const full = new Map(Object.entries(routes).map(([id, { points }]) => [id, points]));
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const turn of turns) {
+      const { id, source, target } = turn;
+      const route = routes[id];
+      if (!route) continue;
+      const straight = direct(turn);
+      if (straight && lengthOf(straight.points) < lengthOf(route.points) - 1) {
+        routes[id] = straight;
+        const down = source[cross] < target[cross];
+        handles[id] = {
+          sourceHandle: down ? after : before,
+          targetHandle: down ? before : after,
+        };
+        changed = true;
+        continue;
+      }
+      const around = (h: Rect) => rectContains(h, source) || rectContains(h, target);
+      const others = linesBut(id);
+      const points = shortcut(full.get(id)!, {
+        avoid: [...blocked, ...labelsBut(id), ...holders.filter((h) => !around(h))],
+        others,
+        borders: holders.filter(around).map(outline),
+        label: labelRect(route, texts.get(id) ?? ''),
+      });
+      if (lengthOf(points) > lengthOf(route.points) - 1) continue;
+      if (crossings(points, others) > crossings(route.points, others)) continue;
+      routes[id] = { ...route, points };
+      changed = true;
+    }
+  }
+
+  // An end that another line blocked before may be free now.
+  for (const turn of notAhead) {
+    const [route, ends] = [routes[turn.id], handles[turn.id]];
+    arc(turn);
+    if (lengthOf(routes[turn.id].points) < lengthOf(route.points)) continue;
+    routes[turn.id] = route;
+    handles[turn.id] = ends;
   }
 }

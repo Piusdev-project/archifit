@@ -1,7 +1,7 @@
 import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
 import { applyLayoutResult, autoLayout, loopRect, reasonRect, recommendDirection } from '../layout';
-import { labelRect } from '../backEdges';
+import { crossingCount, labelRect, shortcut } from '../backEdges';
 import { edgeLabelSize } from '../edgePath';
 import { buildDrawing } from '../mcp/diagram';
 import {
@@ -11,6 +11,7 @@ import {
   inflate,
   rectContains,
   rectsIntersect,
+  type Rect,
 } from '../geometry';
 
 type Direction = 'DOWN' | 'RIGHT';
@@ -126,15 +127,15 @@ const review = async (before: number, direction: Direction) => {
   return snapshot;
 };
 
-const lineBoxes = ({ data }: GraphEdge) =>
-  data
-    .route!.points.slice(1)
-    .map((p, i) =>
-      boundsOf([p, data.route!.points[i]!].map((q) => ({ ...q, width: 0, height: 0 })))
-    );
+const boxesOn = (points: { x: number; y: number }[]) =>
+  points
+    .slice(1)
+    .map((p, i) => boundsOf([points[i]!, p].map((q) => ({ ...q, width: 0, height: 0 }))));
+const lengthOf = (points: { x: number; y: number }[]) =>
+  boxesOn(points).reduce((sum, { width, height }) => sum + width + height, 0);
 
-const routeLength = (edge: GraphEdge) =>
-  lineBoxes(edge).reduce((sum, { width, height }) => sum + width + height, 0);
+const lineBoxes = ({ data }: GraphEdge) => boxesOn(data.route!.points);
+const routeLength = ({ data }: GraphEdge) => lengthOf(data.route!.points);
 
 describe('autoLayout', () => {
   it.each(['RIGHT', 'DOWN'] as const)(
@@ -404,6 +405,76 @@ describe('autoLayout', () => {
         }
       }
     );
+  });
+});
+
+describe('shortcut', () => {
+  // Leaves to the right, comes back past its start, and enters a part below.
+  const line = [
+    [0, 0],
+    [500, 0],
+    [500, 100],
+    [-50, 100],
+    [-50, 200],
+    [100, 200],
+  ];
+  const short = 300;
+  const cut = (transposed: boolean, around: Partial<Parameters<typeof shortcut>[1]>) => {
+    const turn = <T extends { x: number; y: number }>(p: T): T =>
+      transposed ? { ...p, x: p.y, y: p.x } : p;
+    const turnRect = (r: Rect): Rect => ({
+      ...turn(r),
+      ...(transposed && { width: r.height, height: r.width }),
+    });
+    const { avoid = [], others = [], borders = [], label = null } = around;
+    return shortcut(
+      line.map(([x, y]) => turn({ x: x!, y: y! })),
+      {
+        avoid: avoid.map(turnRect),
+        others: others.map((o) => o.map(turn)),
+        borders: borders.map((o) => o.map(turn)),
+        label: label && turnRect(label),
+      }
+    ).map(turn);
+  };
+
+  describe.each([
+    ['across', false],
+    ['down', true],
+  ])('for a line that runs %s', (_, transposed) => {
+    it('goes straight to the last part when nothing is in the way', () => {
+      expect(lengthOf(cut(transposed, {}))).toBe(short);
+    });
+
+    it('passes beside a part that blocks the nearest join', () => {
+      const part = { x: 0, y: 60, width: 40, height: 80 };
+      const points = cut(transposed, { avoid: [part] });
+      expect(lengthOf(points)).toBe(short);
+      expect(boxesOn(points).filter((b) => rectsIntersect(b, part))).toEqual([]);
+    });
+
+    it('stays clear of a part that blocks every direct join', () => {
+      const part = { x: -20, y: 60, width: 200, height: 20 };
+      const points = cut(transposed, { avoid: [part] });
+      expect(lengthOf(points)).toBeLessThan(lengthOf(line.map(([x, y]) => ({ x: x!, y: y! }))));
+      expect(boxesOn(points).filter((b) => rectsIntersect(b, part))).toEqual([]);
+    });
+
+    it('does not cross a line that it did not cross before', () => {
+      const other = [
+        { x: -30, y: 50 },
+        { x: 200, y: 50 },
+      ];
+      expect(crossingCount([cut(transposed, { others: [other] }), other])).toBe(0);
+    });
+
+    it('keeps the part of the line that its label sits beside', () => {
+      const label = { x: 503, y: 40, width: 60, height: 18 };
+      const near = boxesOn(cut(transposed, { label })).filter((b) =>
+        rectsIntersect(inflate(b, 8), label)
+      );
+      expect(near).not.toEqual([]);
+    });
   });
 });
 
