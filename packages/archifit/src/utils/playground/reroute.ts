@@ -28,7 +28,7 @@ import {
   type Point,
   type Turn,
 } from './backEdges';
-import { axisOf, findRoute, OTHER, type Port } from './findRoute';
+import { axisOf, BEND, findRoute, OTHER, type Port } from './findRoute';
 import { boundsOf, inflate, rectContains, rectsIntersect, type Rect } from './geometry';
 
 type Handles = { sourceHandle: NodeSide; targetHandle: NodeSide };
@@ -43,10 +43,10 @@ interface Drawing {
   holders: ReadonlyArray<Rect>;
 }
 
-// Which ends a new way may use: the ones the line has, any free spot, also a spot between two lines
-// that have to move apart for it, or two spots right across from each other. `roomy` takes any free
-// spot, and keeps more room beside parts and lines.
-type Ends = 'same' | 'roomy' | 'free' | 'crowded' | 'facing';
+// Which ends a new way may use: any free spot, also a spot between two lines that have to move apart
+// for it, or two spots right across from each other. `close` takes any free spot too, with less room
+// beside parts.
+type Ends = 'free' | 'close' | 'crowded' | 'facing';
 
 // Closer than lines may run, beside lines that move apart afterwards
 const TIGHT_GAP = 4;
@@ -87,12 +87,12 @@ function endsOn(routes: Drawing['routes'], node: Rect, side: NodeSide, id: strin
     .sort((a, b) => a.spot - b.spot);
 }
 
-const portAt = (node: Rect, side: NodeSide, spot: number, reach = STUB): Port => {
+const portAt = (node: Rect, side: NodeSide, spot: number): Port => {
   const [axis, border] = [axisOf(side), borderOf(node, side)];
   return {
     side,
     at: pointOn(axis, border, spot),
-    out: pointOn(axis, border + (isForward(side) ? reach : -reach), spot),
+    out: pointOn(axis, border + (isForward(side) ? STUB : -STUB), spot),
   };
 };
 
@@ -111,27 +111,18 @@ function portsOn(
     const [low, high] = [node[across], node[across] + node[SIZE[across]]];
     if (cornersOnly) return [portAt(node, side, (low + high) / 2)];
     const stops = [low, ...endsOn(routes, node, side, id).map((e) => e.spot), high];
-    const edges = walls.flatMap((r) => [r[across], r[across] + r[SIZE[across]]]);
+    const edges = new Set(walls.flatMap((r) => [r[across], r[across] + r[SIZE[across]]]));
     return stops.slice(1).flatMap((to, i) => {
       const from = stops[i];
       if (to - from < 2 * room) return [];
-      const inLine = edges.filter((v) => v >= from + TRACK_GAP && v <= to - TRACK_GAP);
+      // The corner of a node may be closer than another line.
+      const first = from + (from === low ? CLEAR : TRACK_GAP);
+      const last = to - (to === high ? CLEAR : TRACK_GAP);
+      const inLine = [...edges].filter((v) => v >= first && v <= last);
       return [(from + to) / 2, ...inLine].map((spot) => portAt(node, side, spot));
     });
   });
 }
-
-// The two ends that the line has now
-const portsOf = ({ points }: EdgeRoute, { sourceHandle, targetHandle }: Handles) =>
-  (
-    [
-      [points[0], points[1], sourceHandle],
-      [points[points.length - 1], points[points.length - 2], targetHandle],
-    ] as const
-  ).map(([at, bend, side]): [Port] => {
-    const node = { ...at, width: 0, height: 0 };
-    return [portAt(node, side, at[OTHER[axisOf(side)]], Math.min(STUB, lengthOf([at, bend])))];
-  });
 
 // The two spots in the widest gap between line ends where the nodes face each other
 function facingPorts(
@@ -160,11 +151,11 @@ function facingPorts(
 
 function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
   const { id, source, target, corners } = turn;
-  const { routes, handles, blocked, holders } = drawing;
+  const { routes, blocked, holders } = drawing;
   const { points } = routes[id];
   const length = lengthOf(points);
   const crowded = ends === 'crowded';
-  const apart = ends === 'roomy' ? TRACK_GAP : CLEAR;
+  const apart = ends === 'free' ? TRACK_GAP : CLEAR;
 
   // No point of a shorter way lies outside.
   const slack = (length - lengthOf([points[0], points[points.length - 1]])) / 2;
@@ -191,15 +182,15 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
         const isLast =
           (i === 0 && meetsNode(line[0])) || (i === parts.length - 1 && meetsNode(line[i + 1]));
         const isMovable = crowded && parts.length > 1 && isLast;
-        const beside = ends === 'roomy' && !isLast ? LINE_ROOM : TRACK_GAP;
-        return grow(part, crowded ? TIGHT_GAP : TRACK_GAP, isMovable ? TIGHT_GAP : beside);
+        return grow(part, crowded ? TIGHT_GAP : TRACK_GAP, isMovable ? TIGHT_GAP : TRACK_GAP);
       });
     }),
   ].filter((r) => rectsIntersect(r, area));
   const borders = around.flatMap((h) => boxesOf(outline(h)).parts);
   const wallsAlong = (axis: Axis) => [
     ...solid,
-    ...nodes.map((r) => inflate(r, CLEAR)),
+    // A line that comes back closer than this would cut into its own arrowhead.
+    ...nodes.map((r) => inflate(r, STUB)),
     ...borders.filter((b) => b[SIZE[axis]] > 1).map((b) => inflate(b, TRACK_GAP)),
   ];
   const isClear = ({ side, at, out }: Port) => {
@@ -209,19 +200,17 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
     return !solid.some((r) => rectsIntersect(r, box(start, out)));
   };
   const room = crowded ? TIGHT_GAP : TRACK_GAP;
-  const free = () =>
+  const ports =
     ends === 'facing'
       ? facingPorts(turn, routes)
       : [
           portsOn(routes, source, id, corners.source, room, solid),
           portsOn(routes, target, id, corners.target, room, solid),
         ];
-  const [from, to] =
-    ends === 'same'
-      ? portsOf(routes[id], handles[id])
-      : free().map((ports) => ports.filter(isClear));
+  const [from, to] = ports.map((spots) => spots.filter(isClear));
   const walls = { x: wallsAlong('x'), y: wallsAlong('y') };
-  return findRoute(from, to, walls, area);
+  // More bends than now are not worth a way that is hardly shorter.
+  return findRoute(from, to, walls, area, length + BEND * (points.length - 2));
 }
 
 // Gives each line on a side of a node a lane when the new one came too close to another. Returns
@@ -243,7 +232,6 @@ function makeRoom(
     );
     if (ends.every((e, i) => i === 0 || e.spot - ends[i - 1].spot >= TRACK_GAP)) continue;
     const lane = size / ends.length;
-    if (lane < TRACK_GAP) return null;
     for (const [i, end] of ends.entries()) {
       const route = next.get(end.id) ?? routes[end.id];
       const count = route.points.length;
@@ -302,6 +290,19 @@ const closePairs = (points: Point[], others: ReadonlyArray<Point[]>) =>
 const isFar = (points: Point[]) =>
   lengthOf(points) > 2.5 * lengthOf([points[0], points[points.length - 1]]);
 
+// A new way may leave room for one line around everything that is drawn. More would make the text
+// smaller on the screen.
+const extentOf = ({ routes, texts, blocked, holders }: Drawing) =>
+  inflate(
+    boundsOf([
+      ...blocked,
+      ...holders,
+      ...labelsBut({ routes, texts }),
+      ...Object.values(routes).map(({ points }) => boxesOf(points).bounds),
+    ]),
+    STUB
+  );
+
 // Draws a line a new way if there is one that `isBetter`, and that crosses no more and leaves a clear
 // spot for the label. Edits routes and handles in place.
 function reroute(
@@ -312,15 +313,7 @@ function reroute(
 ): boolean {
   const { routes, handles, texts, blocked, holders } = drawing;
   const { id, corners } = turn;
-  // A new way may leave room for one line around everything that is drawn. More would make the text
-  // smaller on the screen.
-  const drawn = boundsOf([
-    ...blocked,
-    ...holders,
-    ...labelsBut(drawing),
-    ...Object.values(routes).map(({ points }) => boxesOf(points).bounds),
-  ]);
-  const extent = inflate(drawn, STUB);
+  const extent = extentOf(drawing);
   const found = search(turn, drawing, extent, ends);
   if (!found || !isBetter(found.points)) return false;
   const { points } = routes[id];
@@ -377,29 +370,25 @@ export const drawStraight = (turn: Turn, drawing: Drawing): boolean =>
   reroute(turn, drawing, 'facing', (points) => points.length === 2);
 
 export function rerouteLines(turns: ReadonlyArray<Turn>, drawing: Drawing): void {
-  const { routes, blocked, holders } = drawing;
+  const { routes, blocked } = drawing;
   const open = turns.filter(
     ({ id, source, target }) =>
       routes[id] && !rectContains(source, target) && !rectContains(target, source)
   );
   for (const turn of open) {
-    for (const ends of ['roomy', 'free', 'crowded'] as const) {
+    if (!goesAround(routes[turn.id].points)) continue;
+    // Saves the other search in most drawings: more room seldom helps where the least leads nowhere.
+    if (!search(turn, drawing, extentOf(drawing), 'crowded')) continue;
+    for (const ends of ['free', 'crowded'] as const) {
       const { points } = routes[turn.id];
       if (!goesAround(points)) break;
-      // Closer to a frame is worth it only to end the way around, as for parts.
-      const isWorth = (next: Point[]) => !goesAround(next) || !comesClose(next, points, holders);
-      reroute(
-        turn,
-        drawing,
-        ends,
-        (next) => lengthOf(next) < lengthOf(points) - 1 && isWorth(next)
-      );
+      reroute(turn, drawing, ends, (next) => lengthOf(next) < lengthOf(points) - 1);
     }
   }
   // A line may run through a frame name although another way is no longer.
   const entered = (points: Point[]) => blocked.filter((r) => touches(points, r)).length;
   for (const turn of open) {
-    for (const ends of ['same', 'roomy', 'free'] as const) {
+    for (const ends of ['free', 'close'] as const) {
       const { points } = routes[turn.id];
       if (entered(points) === 0) break;
       reroute(

@@ -143,9 +143,10 @@ export const smallSteps = (points: Point[]) =>
 
 // Whether a line comes closer to an area than lines come to each other, and did not before
 export const comesClose = (points: Point[], before: Point[], areas: ReadonlyArray<Rect>) =>
-  areas
-    .map((r) => inflate(r, TRACK_GAP - 1))
-    .some((r) => touches(points, r) && !touches(before, r));
+  areas.some(
+    (r) =>
+      touches(points, inflate(r, TRACK_GAP - 0.01)) && !touches(before, inflate(r, TRACK_GAP - 1))
+  );
 
 // Leaves out repeated points and points where the line does not turn.
 const tidy = (points: Point[]) =>
@@ -654,12 +655,7 @@ export function arcBackEdges(
       }
       const around = aroundOf(turn, area);
       const label = labelOf(id);
-      let points = shortcut(full, { ...around, label }, cut ? CLEAR : TRACK_GAP);
-      // Closer to a part is worth it only to end the way around.
-      if (!cut && goesAround(points)) {
-        const closer = shortcut(full, { ...around, label });
-        if (!goesAround(closer)) points = closer;
-      }
+      const points = shortcut(full, { ...around, label }, cut ? CLEAR : TRACK_GAP);
       if (lengthOf(points) > lengthOf(route.points) - 1) continue;
       if (crossings(points, around.others) > crossings(route.points, around.others)) continue;
       if (!cut && smallSteps(points) > smallSteps(route.points)) continue;

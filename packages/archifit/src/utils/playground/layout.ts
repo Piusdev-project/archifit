@@ -13,11 +13,13 @@ import { barSize } from './activity';
 import {
   arcBackEdges,
   CLEAR,
+  comesClose,
   crossingCount,
   labelRect,
   LINE_ROOM,
   lengthOf,
   settleLines,
+  smallSteps,
 } from './backEdges';
 import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP, textEm } from './edgePath';
@@ -1795,7 +1797,7 @@ async function layoutOnce(
         const reasonSide: ReasonSide = n.data.reasonSide === 'right' ? 'bottom' : 'right';
         const moved = { ...n, data: { ...n.data, reasonSide } } as GraphNode;
         const beside = reasonRect(moved)!;
-        if (!rectContains(size, beside) || isCrowded(n, beside, drawnBoxes(id))) continue;
+        if (isCrowded(n, beside, drawnBoxes(id))) continue;
         movedNodes[i] = moved;
         if (drawStraight(turn, drawingNow())) result.nodeData[n.id].reasonSide = reasonSide;
         else movedNodes[i] = n;
@@ -1810,6 +1812,15 @@ async function layoutOnce(
     const changed = turns.filter(({ id }) => result.routes[id] !== before[id]);
     const longest = new Map(changed.map(({ id }) => [id, lengthOf(result.routes[id].points)]));
     settleLines(changed, longest, drawingNow());
+    // A step in another line may be free to go now.
+    for (const turn of turns) {
+      const was = result.routes[turn.id];
+      if (!was || changed.includes(turn) || smallSteps(was.points) === 0) continue;
+      const now = drawingNow();
+      settleLines([turn], new Map([[turn.id, lengthOf(was.points)]]), now);
+      const { points } = result.routes[turn.id];
+      if (comesClose(points, was.points, now.blocked)) result.routes[turn.id] = was;
+    }
     placeNames();
   };
   return { result, zoom, shorten };

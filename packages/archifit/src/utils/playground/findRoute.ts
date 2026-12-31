@@ -3,11 +3,11 @@
 import type { NodeSide } from '@/types/playground';
 
 import { SIZE, type Axis, type Point } from './backEdges';
-import type { Rect } from './geometry';
+import { boundsOf, type Rect } from './geometry';
 
 export const OTHER = { x: 'y', y: 'x' } as const;
 // What one bend is worth in length
-const BEND = 40;
+export const BEND = 40;
 
 // A place where a line may meet a node
 export interface Port {
@@ -20,13 +20,27 @@ export interface Port {
 
 export const axisOf = (side: NodeSide): Axis => (side === 'left' || side === 'right' ? 'x' : 'y');
 
-// `walls.x` has the areas that a part running along x must not enter, and `walls.y` those for y.
+// Index of the first number above `value` in a sorted list
+function firstAbove(sorted: Float64Array, value: number) {
+  let [low, high] = [0, sorted.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle] > value) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
+// `walls.x` has the areas that a part running along x must not enter, and `walls.y` those for y. A way
+// that costs more than `limit`, its length and `BEND` for every bend, is not looked for.
 export function findRoute(
   from: ReadonlyArray<Port>,
   to: ReadonlyArray<Port>,
   walls: Record<Axis, ReadonlyArray<Rect>>,
-  area: Rect
+  area: Rect,
+  limit: number
 ): { points: Point[]; from: Port; to: Port } | null {
+  if (from.length === 0 || to.length === 0) return null;
   // The shortest way only turns beside a wall or in line with an end.
   const stops = (axis: Axis) => {
     const [low, high] = [area[axis], area[axis] + area[SIZE[axis]]];
@@ -47,89 +61,84 @@ export function findRoute(
   for (const axis of ['x', 'y'] as const) {
     const [along, across] = [at[axis], at[OTHER[axis]]];
     for (const r of walls[axis]) {
-      const [low, high] = [r[axis], r[axis] + r[SIZE[axis]]];
-      const [near, far] = [r[OTHER[axis]], r[OTHER[axis]] + r[SIZE[OTHER[axis]]]];
-      for (let j = 0; j < across.length; j++) {
-        if (across[j] <= near || across[j] >= far) continue;
-        for (let i = 0; i + 1 < along.length; i++) {
-          if (along[i] < high && along[i + 1] > low) {
-            blocked[axis][i * stride[axis] + j * stride[OTHER[axis]]] = 1;
-          }
+      const high = r[axis] + r[SIZE[axis]];
+      const far = r[OTHER[axis]] + r[SIZE[OTHER[axis]]];
+      const first = Math.max(0, firstAbove(along, r[axis]) - 1);
+      for (let j = firstAbove(across, r[OTHER[axis]]); j < across.length && across[j] < far; j++) {
+        for (let i = first; i + 1 < along.length && along[i] < high; i++) {
+          blocked[axis][i * stride[axis] + j * stride[OTHER[axis]]] = 1;
         }
       }
     }
   }
 
-  // Cheapest way to each cell, by the axis that its last part runs along
-  const cost = { x: new Float64Array(cells), y: new Float64Array(cells) };
-  // The cell before, or -1 - its number if the line turns there
-  const before = { x: new Int32Array(cells), y: new Int32Array(cells) };
-  cost.x.fill(Infinity);
-  cost.y.fill(Infinity);
-  const starts = new Map<number, Port>();
+  // A state is a cell and the axis that the way comes in on: twice the cell, plus one for y. States wait
+  // in `open` by what a way through them costs at least, so only those that `limit` allows are visited.
   const stub = ({ at: p, out }: Port) => Math.abs(p.x - out.x) + Math.abs(p.y - out.y);
-  for (const port of from) {
-    const cell = cellOf(port.out);
-    cost[axisOf(port.side)][cell] = stub(port);
-    before[axisOf(port.side)][cell] = cell;
-    starts.set(cell, port);
-  }
+  const stateOf = ({ side, out }: Port) => 2 * cellOf(out) + (axisOf(side) === 'y' ? 1 : 0);
+  const goal = boundsOf(to.map(({ out }) => ({ ...out, width: 0, height: 0 })));
+  const cost = new Float64Array(2 * cells).fill(Infinity);
+  const before = new Int32Array(2 * cells);
+  const open: number[][] = [];
+  const visit = (state: number, total: number, last: number) => {
+    // Two cells a rounding error apart must not each become the way to the other.
+    if (total > cost[state] - 0.001) return;
+    const [x, y] = [at.x[Math.floor((state >> 1) / rows)], at.y[(state >> 1) % rows]];
+    const left =
+      Math.max(goal.x - x, 0, x - goal.x - goal.width) +
+      Math.max(goal.y - y, 0, y - goal.y - goal.height);
+    if (total + left > limit) return;
+    cost[state] = total;
+    before[state] = last;
+    (open[Math.floor(total + left)] ??= []).push(state);
+  };
+  const starts = new Map(from.map((port) => [stateOf(port), port]));
+  const ends = new Map(to.map((port) => [stateOf(port), port]));
+  for (const [state, port] of starts) visit(state, stub(port), state);
 
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const axis of ['x', 'y'] as const) {
-      const [straight, turned] = [cost[axis], cost[OTHER[axis]]];
-      const [step, sideStep] = [stride[axis], stride[OTHER[axis]]];
-      const along = at[axis];
-      const reach = (a: number, b: number, length: number) => {
-        const turns = turned[a] + BEND < straight[a];
-        const next = (turns ? turned[a] + BEND : straight[a]) + length;
-        if (next >= straight[b]) return;
-        straight[b] = next;
-        before[axis][b] = turns ? -1 - a : a;
-        changed = true;
-      };
-      for (let j = 0; j < at[OTHER[axis]].length; j++) {
-        const row = j * sideStep;
-        for (let i = 0; i + 1 < along.length; i++) {
-          const a = row + i * step;
-          if (!blocked[axis][a]) reach(a, a + step, along[i + 1] - along[i]);
-        }
-        for (let i = along.length - 2; i >= 0; i--) {
-          const a = row + i * step;
-          if (!blocked[axis][a]) reach(a + step, a, along[i + 1] - along[i]);
-        }
+  let end = -1;
+  let best = limit;
+  for (let least = 0; least <= best && least < open.length; least++) {
+    const states = open[least] ?? [];
+    // More states can come in while these are visited.
+    for (let k = 0; k < states.length; k++) {
+      const state = states[k];
+      const total = cost[state];
+      const port = ends.get(state);
+      if (port && total + stub(port) < best) {
+        best = total + stub(port);
+        end = state;
       }
+      const axis = state % 2 ? 'y' : 'x';
+      const cell = state >> 1;
+      const step = stride[axis];
+      const i = axis === 'x' ? Math.floor(cell / rows) : cell % rows;
+      const along = at[axis];
+      if (i + 1 < along.length && !blocked[axis][cell]) {
+        visit(state + 2 * step, total + along[i + 1] - along[i], state);
+      }
+      if (i > 0 && !blocked[axis][cell - step]) {
+        visit(state - 2 * step, total + along[i] - along[i - 1], state);
+      }
+      visit(state ^ 1, total + BEND, state);
     }
   }
+  if (end < 0) return null;
 
-  let end: { port: Port; cell: number; axis: Axis; total: number } | null = null;
-  for (const port of to) {
-    const cell = cellOf(port.out);
-    for (const axis of ['x', 'y'] as const) {
-      const total = cost[axis][cell] + stub(port) + (axis === axisOf(port.side) ? 0 : BEND);
-      if (total < (end?.total ?? Infinity)) end = { port, cell, axis, total };
-    }
-  }
-  if (!end) return null;
-
-  const points: Point[] = [end.port.at];
+  const port = ends.get(end)!;
+  const points: Point[] = [port.at];
   const add = (p: Point) => {
     const [a, b] = points.slice(-2);
-    if (b && [a, b].every((q) => q.x === p.x || q.y === p.y) && (a.x === p.x || a.y === p.y)) {
-      points.pop();
-    }
+    if (b && ((a.x === b.x && b.x === p.x) || (a.y === b.y && b.y === p.y))) points.pop();
     points.push(p);
   };
-  let { cell, axis } = end;
+  let state = end;
   for (;;) {
-    add({ x: at.x[Math.floor(cell / rows)], y: at.y[cell % rows] });
-    const last = before[axis][cell];
-    if (last === cell) break;
-    if (last < 0) axis = OTHER[axis];
-    cell = last < 0 ? -1 - last : last;
+    add({ x: at.x[Math.floor((state >> 1) / rows)], y: at.y[(state >> 1) % rows] });
+    if (before[state] === state) break;
+    state = before[state];
   }
-  const start = starts.get(cell)!;
+  const start = starts.get(state)!;
   add(start.at);
-  return { points: points.reverse(), from: start, to: end.port };
+  return { points: points.reverse(), from: start, to: port };
 }
