@@ -445,6 +445,17 @@ describe('autoLayout', () => {
   );
 
   it.each([
+    ['n0! n1@f0 n2@f1 n3@f1', 'n0>n1, n1>n2, n2>n3, n2>n0'],
+    [
+      'n1?@f0 n2?@f0 n3@f1 n4? n5@f1 n6 n8',
+      'n2>n3:retry later, n3>n4, n4>n5:every step is done, n1>n8:no',
+    ],
+  ])('leaves a part in line with the way past its neighbor, %s', async (steps, links) => {
+    const { edges } = await flowchart(steps, links, 'DOWN');
+    expect(edges.flatMap((e) => smallSteps(e.data.route!.points))).toEqual([]);
+  });
+
+  it.each([
     ['RIGHT', 'n1 n2 n3@f1 n4 n5@f1', 'n2>n3, n3>n4, n4>n5, n1>n4'],
     [
       'DOWN',

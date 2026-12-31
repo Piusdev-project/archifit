@@ -92,22 +92,27 @@ const portAt = (node: Rect, side: NodeSide, spot: number, reach = STUB): Port =>
   };
 };
 
-// The middle of every gap between two line ends on every side
+// The middle of every gap between two line ends on every side, and spots there in line with the edge
+// of a wall, so a line that runs along it needs no step
 function portsOn(
   routes: Drawing['routes'],
   node: Rect,
   id: string,
   cornersOnly: boolean,
-  room: number
+  room: number,
+  walls: ReadonlyArray<Rect>
 ): Port[] {
   return (['top', 'right', 'bottom', 'left'] as const).flatMap((side) => {
     const across = OTHER[axisOf(side)];
     const [low, high] = [node[across], node[across] + node[SIZE[across]]];
     if (cornersOnly) return [portAt(node, side, (low + high) / 2)];
     const stops = [low, ...endsOn(routes, node, side, id).map((e) => e.spot), high];
+    const edges = walls.flatMap((r) => [r[across], r[across] + r[SIZE[across]]]);
     return stops.slice(1).flatMap((to, i) => {
       const from = stops[i];
-      return to - from >= 2 * room ? [portAt(node, side, (from + to) / 2)] : [];
+      if (to - from < 2 * room) return [];
+      const inLine = edges.filter((v) => v >= from + LINE_GAP && v <= to - LINE_GAP);
+      return [(from + to) / 2, ...inLine].map((spot) => portAt(node, side, spot));
     });
   });
 }
@@ -202,8 +207,8 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
     ends === 'facing'
       ? facingPorts(turn, routes)
       : [
-          portsOn(routes, source, id, corners.source, room),
-          portsOn(routes, target, id, corners.target, room),
+          portsOn(routes, source, id, corners.source, room, solid),
+          portsOn(routes, target, id, corners.target, room, solid),
         ];
   const [from, to] =
     ends === 'same'
