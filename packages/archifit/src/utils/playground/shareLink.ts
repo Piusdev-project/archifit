@@ -2,6 +2,8 @@
 // reaches the server.
 // Shared links cannot be changed. Keep the code that reads v=1 even if the format changes.
 
+import { Position } from '@xyflow/system';
+
 import { localePath, type Locale, type Localized } from '@/i18n/localized';
 import {
   SNAPSHOT_VERSION,
@@ -11,9 +13,10 @@ import {
   type PlaygroundSnapshot,
 } from '@/types/playground';
 
-import { routePoints } from './edgePath';
-import { boundsOf, getFrameRect, getNodeRect, type Rect } from './geometry';
-import { reasonRect } from './layout';
+import { edgeLabelSize, edgePath, routePoints, type RoutedPoints } from './edgePath';
+import { edgeLabelText } from './edges';
+import { boundsOf, getFrameRect, getNodeRect, inflate, type Rect } from './geometry';
+import { isSelfLoop, loopRect, reasonRect } from './layout';
 import { parseSnapshot } from './persistence';
 
 const VERSION = '1';
@@ -198,28 +201,48 @@ export async function decodeDiagram(hash: string): Promise<Diagram> {
   }
 }
 
-// Room around an edge. A little more than half the label height.
+// Room around an edge
 const EDGE_ROOM = 16;
 
-// Bounds of the diagram, including reason text and, when given, edges that go around outside the nodes.
+// Where SemanticEdge puts the label of a line with a route
+function labelArea(route: RoutedPoints, text: string): Rect {
+  const [first, last] = [route.points[0]!, route.points.at(-1)!];
+  const { labelX, labelY, anchor } = edgePath({
+    self: false,
+    sourceX: first.x,
+    sourceY: first.y,
+    sourcePosition: Position.Right,
+    targetX: last.x,
+    targetY: last.y,
+    targetPosition: Position.Left,
+    route,
+  });
+  const { width, height } = edgeLabelSize(text);
+  return { x: labelX - width * anchor.x, y: labelY - height * anchor.y, width, height };
+}
+
+// Bounds of the diagram, including reason text and, when given, edges that go around outside the
+// nodes and their labels.
 export function diagramBounds({
   nodes,
   frames,
   edges = [],
 }: Pick<Diagram, 'nodes' | 'frames'> & Partial<Diagram>): Rect {
-  const at = new Map(nodes.map((n) => [n.id, n.position]));
-  const corners = edges.flatMap(({ source, target, data: { route } }) => {
-    const drawn = routePoints(route, at.get(source), at.get(target));
-    return drawn ? [...drawn.points, ...(drawn.label ? [drawn.label] : [])] : [];
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const drawn = edges.flatMap((edge): Rect[] => {
+    const [source, target] = [byId.get(edge.source), byId.get(edge.target)];
+    if (source && isSelfLoop(edge)) return [loopRect(edge, getNodeRect(source))];
+    const route = routePoints(edge.data.route, source?.position, target?.position);
+    if (!route) return [];
+    const text = edgeLabelText(edge.data);
+    return [
+      ...route.points.map(({ x, y }) => inflate({ x, y, width: 0, height: 0 }, EDGE_ROOM)),
+      ...(text ? [labelArea(route, text)] : []),
+    ];
   });
   return boundsOf([
     ...nodes.flatMap((n) => [getNodeRect(n), reasonRect(n) ?? []].flat()),
     ...frames.map(getFrameRect),
-    ...corners.map(({ x, y }) => ({
-      x: x - EDGE_ROOM,
-      y: y - EDGE_ROOM,
-      width: EDGE_ROOM * 2,
-      height: EDGE_ROOM * 2,
-    })),
+    ...drawn,
   ]);
 }
