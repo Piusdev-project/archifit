@@ -1327,6 +1327,29 @@ describe('rerouteLines', () => {
       { x: 600, y: 10 },
     ]);
   });
+
+  it('leaves a node where it can turn into a small one without a step', () => {
+    const target = { x: 82, y: 300, width: 36, height: 36 };
+    const line = (...points: number[][]): EdgeRoute => ({
+      points: points.map(([x, y]) => ({ x: x!, y: y! })),
+      source: node,
+      target,
+    });
+    const routes: Record<string, EdgeRoute> = {
+      line: line([100, 56], [100, 100], [600, 100], [600, 280], [100, 280], [100, 300]),
+      other: { ...line([500, 250], [100, 250], [100, 300]), source: far },
+    };
+    rerouteLines([{ id: 'line', source: node, target, corners }], {
+      routes,
+      handles: {},
+      texts: new Map(),
+      blocked: [node, target],
+      holders: [],
+    });
+    const { points } = routes.line!;
+    expect(points).toHaveLength(3);
+    expect(points[0]).toEqual({ x: 62, y: 56 });
+  });
 });
 
 describe('findRoute', () => {

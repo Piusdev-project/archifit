@@ -204,8 +204,9 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
     ends === 'facing'
       ? facingPorts(turn, routes)
       : [
-          portsOn(routes, source, id, corners.source, room, solid),
-          portsOn(routes, target, id, corners.target, room, solid),
+          // Also in line with where a line turns into the other node
+          portsOn(routes, source, id, corners.source, room, [...solid, inflate(target, STUB)]),
+          portsOn(routes, target, id, corners.target, room, [...solid, inflate(source, STUB)]),
         ];
   const [from, to] = ports.map((spots) => spots.filter(isClear));
   const walls = { x: wallsAlong('x'), y: wallsAlong('y') };
