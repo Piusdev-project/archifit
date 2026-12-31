@@ -215,7 +215,8 @@ const LOOP_PLACEMENT: Record<NodeSide, string> = {
   right: 'OUTSIDE V_CENTER H_RIGHT',
 };
 
-const isSelfLoop = (e: GraphEdge) => e.source === e.target && !EDGE_META[e.data.kind].sequence;
+export const isSelfLoop = (e: GraphEdge) =>
+  e.source === e.target && !EDGE_META[e.data.kind].sequence;
 const loopSide = (e: GraphEdge) => (e.sourceHandle ?? 'bottom') as NodeSide;
 
 // Moves self-loops to the sides across the flow, where no line leaves or enters. Reason text sits
