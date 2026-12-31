@@ -18,8 +18,8 @@ import type {
 } from '@/types/playground';
 
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 
-const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
 const rule = 'border-rule dark:border-field-class';
 
 function SideHandles() {
@@ -41,7 +41,7 @@ export function ActionNode({ data, selected }: NodeProps<Node<NodeData, 'act-act
         'relative flex flex-col items-center justify-center rounded-2xl border px-3',
         rule,
         data.emphasis ? 'bg-mark text-background dark:bg-field-class' : 'bg-card text-foreground',
-        selected && selectedRing
+        selected && SELECTED_RING
       )}
     >
       <SideHandles />
@@ -76,7 +76,7 @@ export function ActivityControlNode({
       role="img"
       aria-label={`${data.control} ${data.label}`}
       style={{ width: size, height: size }}
-      className={cn('relative', selected && selectedRing)}
+      className={cn('relative', selected && SELECTED_RING)}
     >
       <SideHandles />
       {data.control === 'initial-node' && <span className="block size-full rounded-full bg-mark" />}
@@ -109,7 +109,7 @@ export function ForkJoinNode({ data, selected }: NodeProps<Node<ForkJoinNodeData
       role="img"
       aria-label={`fork/join ${data.label}`}
       style={barSize(data.orientation)}
-      className={cn('relative rounded-sm bg-mark', selected && selectedRing)}
+      className={cn('relative rounded-sm bg-mark', selected && SELECTED_RING)}
     >
       <SideHandles />
       {data.reason && (
@@ -128,7 +128,7 @@ export function SwimlaneNode({
   return (
     <div
       style={{ width: data.width, height: data.height }}
-      className={cn('relative border', rule, selected && selectedRing)}
+      className={cn('relative border', rule, selected && SELECTED_RING)}
     >
       <div
         style={{ height: PARTITION_HEADER }}

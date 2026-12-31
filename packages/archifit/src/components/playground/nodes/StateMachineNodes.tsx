@@ -23,8 +23,8 @@ import type {
 
 import { HolderFill } from './HolderFill';
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 
-const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
 const rule = 'border-rule dark:border-field-class';
 
 function SideHandles() {
@@ -48,7 +48,7 @@ export function StateNode({ data, selected }: NodeProps<Node<StateNodeData, 'sm-
         'relative flex flex-col rounded-2xl border',
         rule,
         filled ? 'bg-mark text-background dark:bg-field-class' : 'bg-card text-foreground',
-        selected && selectedRing
+        selected && SELECTED_RING
       )}
     >
       <SideHandles />
@@ -103,7 +103,7 @@ export function PseudoStateNode({
       role="img"
       aria-label={`${data.pseudo} ${data.label}`}
       style={{ width: size, height: size }}
-      className={cn('relative', selected && selectedRing)}
+      className={cn('relative', selected && SELECTED_RING)}
     >
       <SideHandles />
       {data.pseudo === 'initial' && <span className="block size-full rounded-full bg-mark" />}
@@ -138,7 +138,7 @@ export function CompositeStateNode({
   return (
     <div
       style={{ width: data.width, height: data.height }}
-      className={cn('relative rounded-2xl border', rule, selected && selectedRing)}
+      className={cn('relative rounded-2xl border', rule, selected && SELECTED_RING)}
     >
       <HolderFill
         node={node}

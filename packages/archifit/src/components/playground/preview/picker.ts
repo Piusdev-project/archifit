@@ -72,6 +72,15 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
   note.hidden = true;
   canvas.append(note);
 
+  // The selected outline is sized by the zoom (theme.css).
+  function setZoom() {
+    if (!canvas.querySelector('.react-flow__viewport')) return;
+    canvas.style.setProperty('--diagram-zoom', String(viewOf(canvas).zoom));
+  }
+  const zoomWatch = new MutationObserver(setZoom);
+  zoomWatch.observe(canvas, { subtree: true, childList: true, attributeFilter: ['style'] });
+  setZoom();
+
   let noteTimer = 0;
   function say(text: Localized, stay = false) {
     clearTimeout(noteTimer);
@@ -95,7 +104,7 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     outline.textContent =
       picked.size > 0
         ? [...picked].map((id) => `.react-flow__node[data-id="${CSS.escape(id)}"]`).join(',') +
-          '{outline:2px solid var(--ring);outline-offset:2px}'
+          '{outline:var(--selected-width) solid var(--ring);outline-offset:var(--selected-offset)}'
         : '';
     hint();
   }
@@ -247,6 +256,8 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     },
     detach() {
       listening.abort();
+      zoomWatch.disconnect();
+      canvas.style.removeProperty('--diagram-zoom');
       clearTimeout(noteTimer);
       for (const el of [outline, box, note]) el.remove();
     },
