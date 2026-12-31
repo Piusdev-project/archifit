@@ -17,6 +17,7 @@ import { c4TypeLine } from './c4';
 import { EDGE_META, edgeLabelText } from './edges';
 import { eventModelIds, eventModelRow } from './eventModel';
 import { isDiamond } from './flowchart';
+import { rerouteLines } from './reroute';
 import {
   boundsOf,
   getFrameRect,
@@ -1660,31 +1661,32 @@ async function layoutOnce(
       corners: { source: diamonds.has(e.source), target: diamonds.has(e.target) },
     }));
   const texts = new Map(edges.map((e) => [e.id, edgeLabelText(e.data) ?? '']));
+  const holders = [...frameRects, ...holderRects];
+  const blockedBy = (reasonRoom: number) => [
+    ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
+    ...movedNodes.flatMap((n) => {
+      const reason = reasonRect(n);
+      return reason ? [inflate(reason, reasonRoom)] : [];
+    }),
+    ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
+    ...frameRects.map((r, i) => ({
+      ...r,
+      y: r.y - FRAME_TITLE,
+      width: Math.min(r.width, frameNameWidth(frames[i].label)),
+      height: FRAME_TITLE,
+    })),
+    ...holderNodes.map((n) => ({
+      ...getNodeRect(n),
+      ...(isLayer(n) ? { width: LAYER_NAME_WIDTH } : { width: nameWidth(n), height: HEAD }),
+    })),
+  ];
   const turnLines = (shorten: boolean) =>
     arcBackEdges(turns, result.routes, result.handles, texts, {
       flow: AXIS[direction].flow,
       before: sides.before,
       after: sides.after,
-      blocked: [
-        ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
-        ...movedNodes.flatMap((n) => {
-          const reason = reasonRect(n);
-          if (!reason) return [];
-          return [shorten ? inflate(reason, REASON_ROOM - CLEAR) : reason];
-        }),
-        ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
-        ...frameRects.map((r, i) => ({
-          ...r,
-          y: r.y - FRAME_TITLE,
-          width: Math.min(r.width, frameNameWidth(frames[i].label)),
-          height: FRAME_TITLE,
-        })),
-        ...holderNodes.map((n) => ({
-          ...getNodeRect(n),
-          ...(isLayer(n) ? { width: LAYER_NAME_WIDTH } : { width: nameWidth(n), height: HEAD }),
-        })),
-      ],
-      holders: [...frameRects, ...holderRects],
+      blocked: blockedBy(shorten ? REASON_ROOM - CLEAR : 0),
+      holders,
       shorten,
       wrapped: !!fit.wrap,
     });
@@ -1746,6 +1748,14 @@ async function layoutOnce(
   const zoom = Math.min(SCREEN.width / size.width, SCREEN.height / size.height);
   const shorten = () => {
     turnLines(true);
+    const { routes, handles } = result;
+    rerouteLines(turns, {
+      routes,
+      handles,
+      texts,
+      blocked: blockedBy(REASON_ROOM - CLEAR),
+      holders,
+    });
     placeNames();
   };
   return { result, zoom, shorten };

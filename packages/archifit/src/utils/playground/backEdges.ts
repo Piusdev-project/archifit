@@ -7,10 +7,10 @@ import type { EdgeRoute, NodeSide } from '@/types/playground';
 import { edgeLabelSize } from './edgePath';
 import { boundsOf, inflate, rectContains, rectsIntersect, type Rect } from './geometry';
 
-type Point = { x: number; y: number };
-type Axis = 'x' | 'y';
+export type Point = { x: number; y: number };
+export type Axis = 'x' | 'y';
 
-interface Turn {
+export interface Turn {
   id: string;
   source: Rect;
   target: Rect;
@@ -35,28 +35,28 @@ interface Scene {
 }
 
 const AXES = ['x', 'y'] as const;
-const SIZE = { x: 'width', y: 'height' } as const;
+export const SIZE = { x: 'width', y: 'height' } as const;
 // Clear space beside a line, and between two lines that run side by side
 export const CLEAR = 8;
 const TRACK_GAP = 14;
 // From a line to the label beside it
-const LABEL_OFFSET = 3;
+export const LABEL_OFFSET = 3;
 // Keeps ends off node corners
 const CORNER = 20;
 // Room for the arrowhead and the bend
-const STUB = 20;
+export const STUB = 20;
 // Spots along a node side, from the middle outward
 const SPOTS = [0.5, 0.35, 0.65, 0.2, 0.8];
 
 const segments = (points: Point[]) => points.slice(1).map((p, i) => [points[i], p] as const);
-const box = (a: Point, b: Point, pad = 0): Rect => ({
+export const box = (a: Point, b: Point, pad = 0): Rect => ({
   x: Math.min(a.x, b.x) - pad,
   y: Math.min(a.y, b.y) - pad,
   width: Math.abs(a.x - b.x) + 2 * pad,
   height: Math.abs(a.y - b.y) + 2 * pad,
 });
 
-const outline = ({ x, y, width, height }: Rect): Point[] => [
+export const outline = ({ x, y, width, height }: Rect): Point[] => [
   { x, y },
   { x: x + width, y },
   { x: x + width, y: y + height },
@@ -67,7 +67,7 @@ const outline = ({ x, y, width, height }: Rect): Point[] => [
 // Every line is compared with every other one many times, so its boxes are built once. No code may
 // change a list of points after this has seen it.
 const known = new WeakMap<Point[], { parts: Rect[]; bounds: Rect }>();
-function boxesOf(points: Point[]) {
+export function boxesOf(points: Point[]) {
   let boxes = known.get(points);
   if (!boxes) {
     const parts = segments(points).map(([a, b]) => box(a, b));
@@ -77,19 +77,30 @@ function boxesOf(points: Point[]) {
   return boxes;
 }
 
-const touches = (points: Point[], area: Rect) => {
+export const touches = (points: Point[], area: Rect) => {
   const { parts, bounds } = boxesOf(points);
   return rectsIntersect(bounds, area) && parts.some((part) => rectsIntersect(part, area));
 };
 
-const crossings = (points: Point[], others: ReadonlyArray<Point[]>): number =>
-  boxesOf(points).parts.reduce(
-    (sum, part) => sum + others.filter((o) => touches(o, part)).length,
+export const crossings = (points: Point[], others: ReadonlyArray<Point[]>): number => {
+  const parts = others.flatMap((other) => boxesOf(other).parts);
+  return boxesOf(points).parts.reduce(
+    (sum, part) => sum + parts.filter((other) => rectsIntersect(part, other)).length,
     0
   );
+};
 
+// Compares whole layouts. A part that meets the same line twice counts once.
 export const crossingCount = (lines: Point[][]): number =>
-  lines.reduce((sum, line, i) => sum + crossings(line, lines.slice(i + 1)), 0);
+  lines.reduce(
+    (sum, line, i) =>
+      sum +
+      boxesOf(line).parts.reduce(
+        (n, part) => n + lines.slice(i + 1).filter((o) => touches(o, part)).length,
+        0
+      ),
+    0
+  );
 
 export function labelRect({ label }: Pick<EdgeRoute, 'label'>, text: string): Rect | null {
   if (!label) return null;
@@ -104,11 +115,11 @@ export function labelRect({ label }: Pick<EdgeRoute, 'label'>, text: string): Re
   };
 }
 
-const lengthOf = (points: Point[]) =>
+export const lengthOf = (points: Point[]) =>
   segments(points).reduce((sum, [a, b]) => sum + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0);
 
 // Whether a line runs far around instead of straight to its end
-const goesAround = (points: Point[]) => {
+export const goesAround = (points: Point[]) => {
   const [start, end] = [points[0], points[points.length - 1]];
   return lengthOf(points) > 1.5 * lengthOf([start, end]) + 200;
 };
@@ -234,7 +245,7 @@ function answerSpot([start, bend]: Point[], text: string) {
 }
 
 // Spots for a label near both ends and at the middle of every part of a line, on either side of it.
-const spotsBeside = (points: Point[], text: string) =>
+export const spotsBeside = (points: Point[], text: string) =>
   segments(points).flatMap(([a, b]) => {
     const along: Axis = Math.abs(a.y - b.y) < 1 ? 'x' : 'y';
     const inset = Math.sign(b[along] - a[along]) * (CLEAR + edgeLabelSize(text)[SIZE[along]] / 2);
@@ -244,7 +255,7 @@ const spotsBeside = (points: Point[], text: string) =>
   });
 
 // Whether a label sticks out past the end of a part of the line that is long enough for it.
-function hangsOver(label: Rect, side: NodeSide, points: Point[]): boolean {
+export function hangsOver(label: Rect, side: NodeSide, points: Point[]): boolean {
   const along: Axis = side === 'top' || side === 'bottom' ? 'x' : 'y';
   const size = label[SIZE[along]];
   const beside = segments(points)

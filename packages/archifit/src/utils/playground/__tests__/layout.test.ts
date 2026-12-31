@@ -13,6 +13,7 @@ import { edgeLabelSize } from '../edgePath';
 import { buildDrawing } from '../mcp/diagram';
 import {
   boundsOf,
+  FRAME_TITLE_HEIGHT,
   getFrameRect,
   getNodeRect,
   inflate,
@@ -183,6 +184,14 @@ const partsHit = (nodes: GraphNode[], edges: GraphEdge[]) =>
         lineBoxes(e).some((part) => rectsIntersect(part, getNodeRect(n)))
     )
   );
+
+// Line ends less than 10 px apart. Lines may share a corner of a decision.
+const tightEnds = (edges: GraphEdge[]) => {
+  const ends = edges.flatMap((e) => [e.data.route!.points[0]!, e.data.route!.points.at(-1)!]);
+  return ends.flatMap((a, i) =>
+    ends.slice(i + 1).filter((b) => lengthOf([a, b]) > 0.01 && lengthOf([a, b]) < 9.99)
+  );
+};
 
 describe('autoLayout', () => {
   it.each(['RIGHT', 'DOWN'] as const)(
@@ -385,12 +394,48 @@ describe('autoLayout', () => {
     ['DOWN', 'n2 n3?@f1 n4?@f1', 'n2>n3, n4>n3:not yet ready, n4>n2'],
     ['RIGHT', 'n1? n3@f1 n5@f1', 'n3>n5, n1>n3:not yet ready, n3>n1'],
     ['DOWN', 'n1? n2? n5', 'n1>n2:yes, n2>n1:no'],
+    // The lines beside it leave no room for a way out of the usual sides.
+    ['RIGHT', 'n0 n1@f0 n3@f0 n4@f0 n5@f0', 'n0>n1, n3>n4, n4>n5:no, n4>n0, n4>n3'],
+    ['DOWN', 'n4 n5!', 'n4>n5, n5>n4'],
+    ['DOWN', 'n0 n1@f0 n3 n4@f0', 'n0>n1, n3>n4, n4>n0, n4>n3'],
+    // The only short way runs between two lines that have to move apart.
+    [
+      'RIGHT',
+      'n0 n1 n3 n5@f1 n6@f1',
+      'n0>n1, n3>n6, n6>n3, n6>n0:send the parcel b, n5>n6, n5>n3:send the parcel',
+    ],
   ] as const)(
     'sends no line around a flow that does not wrap in %s, %s',
     async (direction, steps, links) => {
       const { nodes, edges } = await flowchart(steps, links, direction);
       expect(detours(edges).map((e) => e.data.label)).toEqual([]);
       expect(partsHit(nodes, edges).map((n) => n.data.label)).toEqual([]);
+      expect(tightEnds(edges)).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['RIGHT', 'n1 n2 n3@f1 n4 n5@f1', 'n2>n3, n3>n4, n4>n5, n1>n4'],
+    [
+      'DOWN',
+      'n0@f0 n1@f0 n2@f0 n3@f0 n4?@f1 n5?@f1 n6@f1 n7@f1',
+      'n0>n1, n1>n2, n2>n3, n3>n4, n4>n5:yes, n5>n6:approved, n6>n7, n4>n3:medium, ' +
+        'n5>n2:large, n5>n1:no',
+    ],
+  ] as const)(
+    'takes a line beside a frame name instead of through it in %s',
+    async (direction, steps, links) => {
+      const { edges, frames } = await flowchart(steps, links, direction);
+      const names = frames!.map(getFrameRect).map((r) => ({
+        x: r.x,
+        y: r.y - FRAME_TITLE_HEIGHT,
+        width: 60,
+        height: FRAME_TITLE_HEIGHT,
+      }));
+      const hits = edges.filter((e) =>
+        lineBoxes(e).some((part) => names.some((name) => rectsIntersect(part, name)))
+      );
+      expect(hits.map((e) => [e.source, e.target])).toEqual([]);
     }
   );
 
@@ -613,6 +658,19 @@ describe('shortcut', () => {
         { x: 200, y: 50 },
       ];
       expect(crossingCount([cut(transposed, { others: [other] }), other])).toBe(0);
+    });
+
+    it('does not cross a line twice that it crossed once before', () => {
+      const other = [
+        { x: -30, y: 50 },
+        { x: 200, y: 50 },
+        { x: 200, y: 150 },
+        { x: -30, y: 150 },
+      ];
+      const meets = boxesOn(cut(transposed, { others: [other] })).flatMap((part) =>
+        boxesOn(other).filter((o) => rectsIntersect(part, o))
+      );
+      expect(meets.length).toBeLessThanOrEqual(1);
     });
 
     it('keeps the part of the line that its label sits beside', () => {
