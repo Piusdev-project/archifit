@@ -485,6 +485,8 @@ describe('autoLayout', () => {
       'n0>n1, n1>n2, n2>n3, n3>n4, n4>n5:yes, n5>n6:approved, n6>n7, n4>n3:medium, ' +
         'n5>n2:large, n5>n1:no',
     ],
+    ['RIGHT', 'n0 n1 n2 n3@f3 n4', 'n0>n1, n1>n2, n2>n3, n3>n4, n0>n4'],
+    ['RIGHT', 'n2? n3@f1 n5?@f1 n6 n7', 'n2>n3:no, n5>n6:no, n2>n6:not yet ready, n5>n7:no'],
   ] as const)(
     'takes a line beside a frame name instead of through it in %s',
     async (direction, steps, links) => {

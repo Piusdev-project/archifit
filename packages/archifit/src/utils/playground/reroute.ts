@@ -369,13 +369,15 @@ export function rerouteLines(turns: ReadonlyArray<Turn>, drawing: Drawing): void
   // A line may run through a frame name although another way is no longer.
   const entered = (points: Point[]) => blocked.filter((r) => touches(points, r)).length;
   for (const turn of open) {
-    const { points } = routes[turn.id];
-    if (entered(points) === 0) continue;
-    reroute(
-      turn,
-      drawing,
-      'same',
-      (next) => lengthOf(next) < lengthOf(points) + 1 && entered(next) < entered(points)
-    );
+    for (const ends of ['same', 'roomy', 'free'] as const) {
+      const { points } = routes[turn.id];
+      if (entered(points) === 0) break;
+      reroute(
+        turn,
+        drawing,
+        ends,
+        (next) => lengthOf(next) < lengthOf(points) + 1 && entered(next) < entered(points)
+      );
+    }
   }
 }
