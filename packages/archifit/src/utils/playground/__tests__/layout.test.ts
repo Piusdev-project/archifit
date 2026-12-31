@@ -445,6 +445,17 @@ describe('autoLayout', () => {
       expect(Math.min(1200 / width, 700 / height)).toBeGreaterThan(READABLE_ZOOM);
     });
 
+    it('does not settle for smaller text because shorter lines cross less', async () => {
+      const { nodes } = await flowchart(
+        'n0 n1 n2! n3 n4 n5 n6 n7 n8 n9 n10? n11 n12 n13 n14',
+        'n0>n1, n1>n2, n2>n3, n3>n4, n4>n5, n5>n6, n6>n7, n7>n8, n8>n9, n9>n10, n10>n11, ' +
+          'n11>n12, n12>n13, n13>n14, n10>n12, n10>n13',
+        'DOWN'
+      );
+      const { width, height } = boundsOf(nodes.map(getNodeRect));
+      expect(Math.min(1200 / width, 700 / height)).toBeGreaterThan(1);
+    });
+
     it.each([
       [
         'n2? n3? n4? n5 n6 n7 n8 n9 n10',
@@ -459,15 +470,34 @@ describe('autoLayout', () => {
         'n3>n4, n4>n5, n5>n8, n8>n9, n9>n10, n9>n11, n11>n12:no, n12>n13:retry later, n13>n14, ' +
           'n14>n15:no, n3>n9:not yet ready',
       ],
-    ])('puts an answer where no line runs behind it, case %#', async (steps, links) => {
-      const { nodes, edges } = await flowchart(steps, links, 'DOWN');
-      for (const edge of edges.filter((e) => e.data.label)) {
-        const rect = labelRect(edge.data.route!, edge.data.label!)!;
-        const behind = [...edges.flatMap(lineBoxes), ...nodes.map(getNodeRect)];
-        expect(behind.filter((b) => rectsIntersect(b, rect))).toEqual([]);
-        expect(lineBoxes(edge).some((b) => rectsIntersect(inflate(b, 8), rect))).toBe(true);
+      [
+        'n4 n5 n6? n7 n8 n9 n10 n11 n12 n13 n14',
+        'n4>n5, n5>n6, n6>n7:small, n7>n8, n8>n9, n9>n10, n10>n11, n11>n12, n12>n13, ' +
+          'n6>n10:send back, n6>n14:medium',
+      ],
+      [
+        'n3 n4 n5? n6 n7 n8 n9 n10 n11 n12',
+        'n3>n4, n4>n5, n5>n6:small, n6>n7, n7>n8, n8>n9, n9>n10, n10>n11, n11>n12, ' +
+          'n5>n12:medium, n5>n10:send back',
+      ],
+      [
+        'n0@f0 n1@f0 n2@f0 n3?@f0 n4?@f0 n5 n6@f1 n7 n11@f1 n12 n13@f2 n15@f2 n16@f2',
+        'n0>n1, n1>n2, n2>n3, n3>n4:yes, n4>n5, n5>n6, n11>n12, n12>n13, n15>n16, n4>n16, ' +
+          'n4>n1, n3>n7:send back, n3>n15:no',
+        'RIGHT',
+      ],
+    ] as [string, string, Direction?][])(
+      'puts an answer where no line runs behind it, case %#',
+      async (steps, links, direction = 'DOWN') => {
+        const { nodes, edges } = await flowchart(steps, links, direction);
+        for (const edge of edges.filter((e) => e.data.label)) {
+          const rect = labelRect(edge.data.route!, edge.data.label!)!;
+          const behind = [...edges.flatMap(lineBoxes), ...nodes.map(getNodeRect)];
+          expect(behind.filter((b) => rectsIntersect(b, rect))).toEqual([]);
+          expect(lineBoxes(edge).some((b) => rectsIntersect(inflate(b, 8), rect))).toBe(true);
+        }
       }
-    });
+    );
 
     it.each([
       ['RIGHT', 4],
@@ -602,6 +632,100 @@ describe('arcBackEdges', () => {
     );
     return lengthOf(routes.line!.points);
   };
+
+  it('does not draw a straight line through a frame around neither of its parts', () => {
+    const source = { x: 0, y: 0, width: 200, height: 56 };
+    const target = { x: 0, y: 400, width: 200, height: 56 };
+    const frame = { x: -20, y: 150, width: 240, height: 150 };
+    const draw = (holders: Rect[]) => {
+      const points = [
+        [200, 28],
+        [300, 28],
+        [300, 350],
+        [-60, 350],
+        [-60, 428],
+        [0, 428],
+      ].map(([x, y]) => ({ x: x!, y: y! }));
+      const routes: Record<string, EdgeRoute> = { line: { points, source, target } };
+      arcBackEdges(
+        [{ id: 'line', source, target, corners: { source: false, target: false } }],
+        routes,
+        { line: { sourceHandle: 'right', targetHandle: 'left' } },
+        new Map(),
+        {
+          flow: 'x',
+          before: 'top',
+          after: 'bottom',
+          blocked: [source, target],
+          holders,
+          wrapped: true,
+        }
+      );
+      return boxesOn(routes.line!.points);
+    };
+    // Without the frame the straight line is the right one.
+    expect(draw([])).toHaveLength(1);
+    expect(draw([frame]).filter((part) => rectsIntersect(part, frame))).toEqual([]);
+  });
+
+  it('never leaves two lines running along each other that did not before', () => {
+    let seed = 1;
+    const random = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return Math.floor((seed / 2147483648) * n);
+    };
+    const along = (lines: { x: number; y: number }[][]) =>
+      lines.flatMap((line, i) =>
+        lines.slice(i + 1).flatMap((other) =>
+          boxesOn(line).flatMap((a) =>
+            boxesOn(other).filter((b) => {
+              const [size, thin] =
+                a.height < 1 ? (['width', 'height'] as const) : (['height', 'width'] as const);
+              const shared = boundsOf([a, b]);
+              return b[thin] < 1 && shared[thin] < 8 && shared[size] < a[size] + b[size] - 20;
+            })
+          )
+        )
+      ).length;
+
+    let checked = 0;
+    for (let i = 0; i < 3000; i++) {
+      const lines = Array.from({ length: 4 }, () => {
+        const last = 4 + 2 * random(4);
+        const p = { x: 30 * random(20), y: 30 * random(16) };
+        const points = [{ ...p }];
+        for (let j = 0; j <= last; j++) {
+          const step = 30 * (1 + random(8)) * (random(2) ? 1 : -1);
+          if (j % 2) p.y += step;
+          else p.x += j === 0 || j === last ? Math.abs(step) : step;
+          points.push({ ...p });
+        }
+        return points;
+      });
+      if (along(lines) > 0) continue;
+      checked++;
+      const routes: Record<string, EdgeRoute> = {};
+      const handles: Parameters<typeof arcBackEdges>[2] = {};
+      const turns = lines.map((points, id) => {
+        const [start, end] = [points[0]!, points.at(-1)!];
+        const source = { x: start.x - 100, y: start.y - 20, width: 100, height: 40 };
+        const target = { x: end.x, y: end.y - 20, width: 100, height: 40 };
+        routes[id] = { points, source, target };
+        handles[id] = { sourceHandle: 'right', targetHandle: 'left' };
+        return { id: `${id}`, source, target, corners: { source: false, target: false } };
+      });
+      arcBackEdges(turns, routes, handles, new Map(), {
+        flow: 'x',
+        before: 'top',
+        after: 'bottom',
+        blocked: [],
+        holders: [],
+        wrapped: true,
+      });
+      expect(along(Object.values(routes).map(({ points }) => points))).toBe(0);
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
 
   it('shortens a line only where the flow is wrapped', () => {
     expect(drawn(false)).toBe(844);

@@ -10,7 +10,7 @@ import type {
 } from '@/types/playground';
 
 import { barSize } from './activity';
-import { arcBackEdges, CLEAR, crossingCount, labelBeside, labelRect } from './backEdges';
+import { arcBackEdges, CLEAR, crossingCount, labelRect } from './backEdges';
 import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP, textEm } from './edgePath';
 import { c4TypeLine } from './c4';
@@ -1090,14 +1090,6 @@ function labelSpot(r: Rect, points: Point[]): NonNullable<EdgeRoute['label']> {
   return c;
 }
 
-// Beside the start of the line, where ELK puts an answer.
-function answerSpot({ width, height }: ElkLabel, [start, bend]: Point[]) {
-  const after = (from: number, to: number, size: number) =>
-    from + Math.sign(to - from) * (2 + size / 2);
-  const at = { x: after(start.x, bend.x, width), y: after(start.y, bend.y, height) };
-  return labelBeside(start, bend, at);
-}
-
 // End sides for edges with no route. Along the flow they face each other, in one layer they face
 // on the cross axis, and backward edges use the before side on both ends.
 // If one node holds the other, no side applies, so leave it.
@@ -1151,7 +1143,9 @@ export async function autoLayout(
   frames: ReadonlyArray<FrameNode>,
   options: LayoutOptions
 ): Promise<LayoutResult> {
-  return (await layoutReadable(nodes, edges, frames, options)).result;
+  const { result, shorten } = await layoutReadable(nodes, edges, frames, options);
+  shorten?.();
+  return result;
 }
 
 // The other direction when it makes the drawing clearly easier to read, otherwise null.
@@ -1225,6 +1219,9 @@ interface Laid {
   result: LayoutResult;
   // Zoom at which the whole drawing fits the screen
   zoom: number;
+  // Takes lines the short way where the flow is wrapped. It runs only on the drawing that is picked,
+  // because fewer crossings in one candidate would change the pick.
+  shorten?: () => void;
   // Wrapped where several lines pass, so all of them run back to the start of the next column
   detours?: boolean;
 }
@@ -1504,15 +1501,9 @@ async function layoutOnce(
 
   const placed = placeAll(laid);
   const routed = new Map<string, Pick<EdgeRoute, 'points' | 'label'>>();
-  const answers = new Set(edges.filter((e) => decisions.has(e.source)).map((e) => e.id));
   for (const e of laid.edges ?? []) {
     const route = routeOf(e, placed);
-    if (!route) continue;
-    // Where the flow is cut, ELK leaves the answer in a corner of the frame, far from its line.
-    if (fit.wrap && route.label && answers.has(e.id)) {
-      route.label = answerSpot(e.labels![0], route.points);
-    }
-    routed.set(e.id, route);
+    if (route) routed.set(e.id, route);
   }
   // Outer blocks come last in the list, and an inner one needs its place in them.
   for (const box of [...rowsBoxes].reverse()) {
@@ -1659,20 +1650,18 @@ async function layoutOnce(
   const diamonds = new Set(nodes.filter(isDiamond).map((n) => n.id));
   const holderRects = holderNodes.map(getNodeRect);
   const frameRects = frames.map((f) => result.frames[f.id] ?? getFrameRect(f));
-  arcBackEdges(
-    // In rows a line goes up as a matter of course, not because it goes back.
-    edges
-      .filter((e) => levels(e.source).size === 1 || levels(e.target).size === 1)
-      .map((e) => ({
-        id: e.id,
-        source: rectOf.get(e.source)!,
-        target: rectOf.get(e.target)!,
-        corners: { source: diamonds.has(e.source), target: diamonds.has(e.target) },
-      })),
-    result.routes,
-    result.handles,
-    new Map(edges.flatMap((e) => [[e.id, edgeLabelText(e.data) ?? ''] as const])),
-    {
+  // In rows a line goes up as a matter of course, not because it goes back.
+  const turns = edges
+    .filter((e) => levels(e.source).size === 1 || levels(e.target).size === 1)
+    .map((e) => ({
+      id: e.id,
+      source: rectOf.get(e.source)!,
+      target: rectOf.get(e.target)!,
+      corners: { source: diamonds.has(e.source), target: diamonds.has(e.target) },
+    }));
+  const texts = new Map(edges.map((e) => [e.id, edgeLabelText(e.data) ?? '']));
+  const turnLines = (wrapped: boolean) =>
+    arcBackEdges(turns, result.routes, result.handles, texts, {
       flow: AXIS[direction].flow,
       before: sides.before,
       after: sides.after,
@@ -1681,9 +1670,7 @@ async function layoutOnce(
         ...movedNodes.flatMap((n) => {
           const reason = reasonRect(n);
           if (!reason) return [];
-          // Closer to text below a part than this, the layout would start over to make room for it.
-          const tight = fit.wrap && n.data.reasonSide === 'bottom';
-          return [tight ? inflate(reason, REASON_ROOM - CLEAR) : reason];
+          return [wrapped ? inflate(reason, REASON_ROOM - CLEAR) : reason];
         }),
         ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
         ...frameRects.map((r, i) => ({
@@ -1698,18 +1685,20 @@ async function layoutOnce(
         })),
       ],
       holders: [...frameRects, ...holderRects],
-      wrapped: fit.wrap !== undefined,
-    }
-  );
+      wrapped,
+    });
+  turnLines(false);
 
   const spots = (points: Point[]) => points.map((p) => ({ ...p, width: 0, height: 0 }));
-  const drawn = edges.flatMap((e) => {
-    const route = result.routes[e.id];
-    if (!route) return [];
-    const label = labelRect(route, edgeLabelText(e.data) ?? '');
-    const parts = route.points.slice(1).map((p, i) => boundsOf(spots([route.points[i], p])));
-    return label ? [...parts, label] : parts;
-  });
+  const drawnBoxes = () =>
+    edges.flatMap((e) => {
+      const route = result.routes[e.id];
+      if (!route) return [];
+      const label = labelRect(route, edgeLabelText(e.data) ?? '');
+      const parts = route.points.slice(1).map((p, i) => boundsOf(spots([route.points[i], p])));
+      return label ? [...parts, label] : parts;
+    });
+  const drawn = drawnBoxes();
 
   const nodeBoxes = new Set(boxes.filter((b) => b.kind === 'node').map((b) => b.id));
   const crowded = movedNodes.filter((n) => {
@@ -1735,20 +1724,29 @@ async function layoutOnce(
     return layoutOnce(nodes, edges, frames, options, fit, first, new Set(ids));
   }
 
-  const taken = [
-    ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
-    ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
-    ...drawn,
-  ];
-  for (const f of frames) {
-    const rect = result.frames[f.id];
-    if (rect) rect.titleX = frameNameX(rect, f.label, taken);
-  }
+  const placeNames = () => {
+    const taken = [
+      ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
+      ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
+      ...drawnBoxes(),
+    ];
+    for (const f of frames) {
+      const rect = result.frames[f.id];
+      if (rect) rect.titleX = frameNameX(rect, f.label, taken);
+    }
+  };
+  placeNames();
 
   const size = boundsOf([
     ...movedNodes.map(getNodeRect),
     ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
     ...frameRects,
   ]);
-  return { result, zoom: Math.min(SCREEN.width / size.width, SCREEN.height / size.height) };
+  const zoom = Math.min(SCREEN.width / size.width, SCREEN.height / size.height);
+  if (!fit.wrap) return { result, zoom };
+  const shorten = () => {
+    turnLines(true);
+    placeNames();
+  };
+  return { result, zoom, shorten };
 }
