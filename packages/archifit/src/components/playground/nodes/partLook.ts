@@ -1,11 +1,35 @@
 // Icon and color of a part. Shared by the node and the explanation card.
 
-import { AlertTriangle, Box, type LucideIcon } from 'lucide-react';
+import { createElement, type ReactNode } from 'react';
+import { AlertTriangle, Box } from 'lucide-react';
 
+import { cn } from '@/lib/utils';
 import type { Domain, FrameColor, NodeData } from '@/types/playground';
 import { defaultProviderFor, getCatalogItem } from '@/utils/playground/catalog';
 
 import { CATALOG_ICONS } from './catalogIcons';
+import { VENDOR_ICON_IDS } from './vendorIconIds';
+
+/** What a part's icon takes, whether it is a lucide icon or a vendor icon */
+export type PartIcon = (props: {
+  size?: number;
+  className?: string;
+  'aria-hidden'?: boolean;
+}) => ReactNode;
+
+// A vendor icon keeps its own colors. Its image comes from a CSS rule the page loads once.
+const VENDOR_ICONS: Record<string, PartIcon> = Object.fromEntries(
+  [...VENDOR_ICON_IDS].map((id) => [
+    id,
+    ({ size = 24, className }) =>
+      createElement('span', {
+        'data-vendor-icon': id,
+        'aria-hidden': true,
+        className: cn('inline-block bg-contain bg-center bg-no-repeat', className),
+        style: { width: size, height: size },
+      }),
+  ])
+);
 
 export const SELECTED_RING = 'outline outline-2 outline-offset-4 outline-ring';
 
@@ -98,13 +122,14 @@ export function partStyle(domain: Domain, tone?: FrameColor): DomainStyleSpec {
   return tone ? TONE_STYLE[tone] : getDomainStyle(domain);
 }
 
-/** A warning icon when the part is gone from the catalog */
+/** The vendor's own icon when the part has one. A warning icon when the part is gone from the catalog. */
 export function partIcon({
   catalogId,
   variant,
-}: Pick<NodeData, 'catalogId' | 'variant'>): LucideIcon {
+}: Pick<NodeData, 'catalogId' | 'variant'>): PartIcon {
   const item = getCatalogItem(catalogId);
   if (!item) return AlertTriangle;
-  const icon = item.variants?.find((v) => v.value === variant)?.icon ?? item.icon;
-  return CATALOG_ICONS[icon] ?? Box;
+  const icon = item.variants?.find((v) => v.value === variant)?.icon;
+  if (icon) return CATALOG_ICONS[icon] ?? Box;
+  return VENDOR_ICONS[item.id] ?? CATALOG_ICONS[item.icon] ?? Box;
 }
