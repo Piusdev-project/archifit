@@ -10,7 +10,7 @@ import type {
 } from '@/types/playground';
 
 import { barSize } from './activity';
-import { arcBackEdges, CLEAR, crossingCount, labelRect } from './backEdges';
+import { arcBackEdges, CLEAR, crossingCount, labelRect, LINE_ROOM } from './backEdges';
 import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP, textEm } from './edgePath';
 import { c4TypeLine } from './c4';
@@ -503,7 +503,7 @@ function layeredOptions(
     'elk.spacing.nodeNode': String(NODE_SPACING),
     'elk.spacing.labelNode': '0',
     // Room for an arrowhead between a part and a line that passes above or below it.
-    'elk.spacing.edgeNode': '24',
+    'elk.spacing.edgeNode': String(LINE_ROOM),
     'elk.layered.crossingMinimization.semiInteractive': 'true',
     // Backward edges also leave the out side, loop back to the in side, and avoid forward ones.
     'elk.layered.feedbackEdges': 'true',

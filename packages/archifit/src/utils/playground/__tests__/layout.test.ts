@@ -8,7 +8,7 @@ import {
   reasonRect,
   recommendDirection,
 } from '../layout';
-import { arcBackEdges, crossingCount, labelRect, shortcut } from '../backEdges';
+import { arcBackEdges, crossingCount, labelRect, shortcut, LINE_ROOM } from '../backEdges';
 import { edgeLabelSize } from '../edgePath';
 import { buildDrawing } from '../mcp/diagram';
 import {
@@ -162,6 +162,32 @@ const boxesOn = (points: { x: number; y: number }[]) =>
     .map((p, i) => boundsOf([points[i]!, p].map((q) => ({ ...q, width: 0, height: 0 }))));
 const lengthOf = (points: { x: number; y: number }[]) =>
   boxesOn(points).reduce((sum, { width, height }) => sum + width + height, 0);
+
+type Line = { x: number; y: number }[];
+const isAcross = (r: Rect) => r.height < 1;
+
+// Smallest distance between parts of two lines that run beside each other. The first and the last
+// part of a line are left out, because they stay where the line meets its node.
+const gapBetween = (a: Line, b: Line) => {
+  const inner = (points: Line) => boxesOn(points).slice(1, -1);
+  const gaps = inner(a).flatMap((p) =>
+    inner(b).flatMap((q) => {
+      if (isAcross(p) !== isAcross(q)) return [];
+      const [along, size, across] = isAcross(p)
+        ? (['x', 'width', 'y'] as const)
+        : (['y', 'height', 'x'] as const);
+      const isBeside = p[along] < q[along] + q[size] && q[along] < p[along] + p[size];
+      return isBeside ? [Math.abs(p[across] - q[across])] : [];
+    })
+  );
+  return Math.min(...gaps);
+};
+
+// Steps of less than 20 px in the middle of a line
+const smallSteps = (points: Line) =>
+  boxesOn(points)
+    .slice(1, -1)
+    .filter((part) => part.width + part.height < 20);
 
 const lineBoxes = ({ data }: GraphEdge) => boxesOn(data.route!.points);
 const routeLength = ({ data }: GraphEdge) => lengthOf(data.route!.points);
@@ -344,21 +370,24 @@ describe('autoLayout', () => {
     expect(nodes.filter((n) => rectsIntersect(loop, getNodeRect(n)))).toEqual([]);
   });
 
-  it.each([
-    ['RIGHT', 'y', 76],
-    ['DOWN', 'x', 57],
-  ] as const)(
-    'keeps the track that the layout gave a branch in a flow that does not wrap in %s',
-    async (direction, across, room) => {
+  it.each(['RIGHT', 'DOWN'] as const)(
+    'leaves a line as the layout drew it in a flow that does not wrap in %s',
+    async (direction) => {
       const { nodes, edges } = await flowchart(
         'start check? pack ship fix',
         'start>check, check>pack:yes, pack>ship, check>ship:no, ship>fix',
         direction
       );
-      const pack = getNodeRect(nodes[2]!);
-      const end = pack[across] + pack[across === 'x' ? 'width' : 'height'];
-      const track = Math.max(...edges[3]!.data.route!.points.map((p) => p[across]));
-      expect(Math.round(track - end)).toBe(room);
+      const line = edges[3]!;
+      const others = edges.filter((e) => e !== line).map((e) => e.data.route!.points);
+      const short = shortcut(line.data.route!.points, {
+        avoid: nodes.map(getNodeRect),
+        others,
+        borders: [],
+        label: labelRect(line.data.route!, line.data.label!),
+      });
+      // A shorter way is there, and it was not taken.
+      expect(routeLength(line)).toBeGreaterThan(lengthOf(short));
     }
   );
 
@@ -428,6 +457,40 @@ describe('autoLayout', () => {
           );
           expect(hits.map((n) => n.data.label)).toEqual([]);
         }
+      }
+    );
+
+    it.each([
+      ['RIGHT', 4],
+      ['DOWN', 6],
+    ] as const)('gives lines that run side by side room in %s', async (direction, before) => {
+      const { edges } = await review(before, direction);
+      const close = edges.flatMap((a, i) =>
+        edges
+          .slice(i + 1)
+          .filter((b) => gapBetween(a.data.route!.points, b.data.route!.points) < LINE_ROOM)
+          .map((b) => [a.data.label, b.data.label])
+      );
+      expect(close).toEqual([]);
+    });
+
+    it.each([
+      [
+        'RIGHT',
+        'n0 n1 n2 n3! n4 n5! n6 n7 n8 n9 n10 n11 n12 n13! n14',
+        'n0>n1, n1>n2, n2>n3, n3>n4, n4>n5, n5>n6, n6>n7, n7>n8:data is ready, n8>n9, n9>n10, ' +
+          'n10>n11, n11>n12, n12>n13, n13>n14, n5>n0:try again',
+      ],
+      [
+        'DOWN',
+        'n0! n1 n2? n3 n4@f0 n5@f0 n6@f0 n7@f0 n8@f0! n9@f0',
+        'n0>n1, n1>n2, n2>n3:yes, n2>n5:no, n3>n4, n4>n5, n5>n6, n6>n7, n7>n8, n8>n9',
+      ],
+    ] as const)(
+      'draws no small step with nothing beside it in %s',
+      async (direction, steps, links) => {
+        const { edges } = await flowchart(steps, links, direction);
+        expect(edges.flatMap((e) => smallSteps(e.data.route!.points))).toEqual([]);
       }
     );
 
@@ -605,39 +668,129 @@ describe('shortcut', () => {
 });
 
 describe('arcBackEdges', () => {
-  // A line that goes far around although nothing is between its parts
-  const drawn = (wrapped: boolean) => {
-    const source = { x: 0, y: 0, width: 200, height: 56 };
-    const target = { x: 300, y: 0, width: 200, height: 56 };
-    const routes: Record<string, EdgeRoute> = {
-      line: {
-        points: [
-          [200, 28],
-          [240, 28],
-          [240, 400],
-          [260, 400],
-          [260, 28],
-          [300, 28],
-        ].map(([x, y]) => ({ x: x!, y: y! })),
-        source,
-        target,
-      },
-    };
-    arcBackEdges(
-      [{ id: 'line', source, target, corners: { source: false, target: false } }],
-      routes,
-      { line: { sourceHandle: 'right', targetHandle: 'left' } },
-      new Map(),
-      { flow: 'x', before: 'top', after: 'bottom', blocked: [source, target], holders: [], wrapped }
-    );
-    return lengthOf(routes.line!.points);
+  const line = (points: number[][]): Line => points.map(([x, y]) => ({ x: x!, y: y! }));
+
+  // Lines that leave a part to the right and enter another from the left. With `down` the drawing is
+  // turned, so they run from top to bottom.
+  const draw = (
+    lines: Line[],
+    { blocked = [] as Rect[], text = '', label = {}, wrapped = true, down = false } = {}
+  ) => {
+    const flip = <T extends { x: number; y: number }>(p: T): T =>
+      down ? { ...p, x: p.y, y: p.x } : p;
+    const flipRect = (r: Rect): Rect =>
+      down ? { ...flip(r), width: r.height, height: r.width } : r;
+    const routes: Record<string, EdgeRoute> = {};
+    const handles: Parameters<typeof arcBackEdges>[2] = {};
+    const turns = lines.map((points, id) => {
+      const [start, end] = [points[0]!, points.at(-1)!];
+      const source = flipRect({ x: start.x - 100, y: start.y - 20, width: 100, height: 40 });
+      const target = flipRect({ x: end.x, y: end.y - 20, width: 100, height: 40 });
+      routes[id] = { points: points.map(flip), source, target, ...label };
+      handles[id] = { sourceHandle: 'right', targetHandle: 'left' };
+      return { id: `${id}`, source, target, corners: { source: false, target: false } };
+    });
+    arcBackEdges(turns, routes, handles, new Map(lines.map((_, id) => [`${id}`, text])), {
+      flow: down ? 'y' : 'x',
+      before: down ? 'left' : 'top',
+      after: down ? 'right' : 'bottom',
+      blocked: blocked.map(flipRect),
+      holders: [],
+      wrapped,
+    });
+    return lines.map((_, id) => ({ ...routes[id]!, points: routes[id]!.points.map(flip) }));
   };
+
+  // A line that goes far around although nothing is between its parts
+  const detour = line([
+    [200, 28],
+    [240, 28],
+    [240, 400],
+    [260, 400],
+    [260, 28],
+    [300, 28],
+  ]);
+  const stairs = (step: number) =>
+    line([
+      [0, 0],
+      [100, 0],
+      [100, 150],
+      [300, 150],
+      [300, 150 + step],
+      [500, 150 + step],
+      [500, 400],
+      [600, 400],
+    ]);
+
+  describe.each([
+    ['across', false],
+    ['down', true],
+  ])('for lines that run %s', (_, down) => {
+    it.each([15, 90])('leaves out a step of %i px that makes a line no shorter', (step) => {
+      const [{ points }] = draw([stairs(step)], { down }) as [EdgeRoute];
+      expect(lengthOf(points)).toBe(lengthOf(stairs(step)));
+      // One part across the flow and one along it on either side
+      expect(boxesOn(points)).toHaveLength(3);
+    });
+
+    it('keeps a small step that takes a line around a part', () => {
+      const parts = [
+        { x: 130, y: 160, width: 140, height: 300 },
+        { x: 330, y: -100, width: 140, height: 255 },
+      ];
+      const [{ points }] = draw([stairs(15)], { down, blocked: parts }) as [EdgeRoute];
+      expect(boxesOn(points).filter((b) => parts.some((r) => rectsIntersect(b, r)))).toEqual([]);
+    });
+
+    const nested = [
+      line([
+        [0, -6],
+        [54, -6],
+        [54, 200],
+        [400, 200],
+      ]),
+      line([
+        [0, 8],
+        [40, 8],
+        [40, 300],
+        [400, 300],
+      ]),
+    ] as const;
+    const gapOf = (blocked: Rect[]) => {
+      const [a, b] = draw([...nested], { down, blocked }) as [EdgeRoute, EdgeRoute];
+      return gapBetween(a.points, b.points);
+    };
+
+    it('moves lines apart that run close to each other', () => {
+      expect(gapBetween(...nested)).toBeLessThan(LINE_ROOM);
+      expect(gapOf([])).toBeGreaterThanOrEqual(LINE_ROOM);
+    });
+
+    it('leaves close lines as they are when parts on both sides leave no room', () => {
+      const parts = [
+        { x: 65, y: 20, width: 100, height: 160 },
+        { x: -70, y: 20, width: 100, height: 260 },
+      ];
+      expect(gapOf(parts)).toBe(gapBetween(...nested));
+    });
+  });
+
+  it('takes a label along when the part beside it moves to leave out a step', () => {
+    const text = 'no';
+    const label = { label: { x: 200, y: 147, side: 'top' as const } };
+    const [route] = draw([stairs(15).slice(0, 6)], { text, label }) as [EdgeRoute];
+    const rect = labelRect(route, text)!;
+    const parts = boxesOn(route.points);
+    expect(parts).toHaveLength(3);
+    expect(parts.filter((b) => rectsIntersect(b, rect))).toEqual([]);
+    expect(parts.some((b) => rectsIntersect(inflate(b, 8), rect))).toBe(true);
+  });
 
   it('does not draw a straight line through a frame around neither of its parts', () => {
     const source = { x: 0, y: 0, width: 200, height: 56 };
     const target = { x: 0, y: 400, width: 200, height: 56 };
     const frame = { x: -20, y: 150, width: 240, height: 150 };
-    const draw = (holders: Rect[]) => {
+    const drawIn = (holders: Rect[]) => {
       const points = [
         [200, 28],
         [300, 28],
@@ -664,8 +817,8 @@ describe('arcBackEdges', () => {
       return boxesOn(routes.line!.points);
     };
     // Without the frame the straight line is the right one.
-    expect(draw([])).toHaveLength(1);
-    expect(draw([frame]).filter((part) => rectsIntersect(part, frame))).toEqual([]);
+    expect(drawIn([])).toHaveLength(1);
+    expect(drawIn([frame]).filter((part) => rectsIntersect(part, frame))).toEqual([]);
   });
 
   it('never leaves two lines running along each other that did not before', () => {
@@ -728,8 +881,10 @@ describe('arcBackEdges', () => {
   });
 
   it('shortens a line only where the flow is wrapped', () => {
-    expect(drawn(false)).toBe(844);
-    expect(drawn(true)).toBe(100);
+    const lengths = [false, true].map((wrapped) =>
+      lengthOf(draw([detour], { wrapped })[0]!.points)
+    );
+    expect(lengths).toEqual([lengthOf(detour), detour.at(-1)!.x - detour[0]!.x]);
   });
 });
 

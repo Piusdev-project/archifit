@@ -37,6 +37,8 @@ const SIZE = { x: 'width', y: 'height' } as const;
 // Clear space beside a line, and between two lines that run side by side
 export const CLEAR = 8;
 const TRACK_GAP = 14;
+// Room that the layout keeps between a line and a part, and that lines side by side get if they can
+export const LINE_ROOM = 24;
 // From a line to the label beside it
 const LABEL_OFFSET = 3;
 // Keeps ends off node corners
@@ -113,6 +115,12 @@ const tidy = (points: Point[]) =>
     return [...(straight ? kept.slice(0, -1) : kept), p];
   }, []);
 
+const alongOf = (a: Point, b: Point): Axis => (Math.abs(a.y - b.y) < 1 ? 'x' : 'y');
+const acrossOf = (along: Axis): Axis => (along === 'x' ? 'y' : 'x');
+
+const isBeside = (label: Rect, parts: ReadonlyArray<readonly [Point, Point]>) =>
+  parts.some(([a, b]) => rectsIntersect(box(a, b, CLEAR), label));
+
 interface Around {
   // Areas a line must not enter
   avoid: ReadonlyArray<Rect>;
@@ -145,7 +153,6 @@ export function shortcut(points: Point[], { avoid, others, borders, label }: Aro
 
   const joinOnce = (line: Point[]): Point[] => {
     const parts = segments(line);
-    const alongOf = ([a, b]: (typeof parts)[number]): Axis => (Math.abs(a.y - b.y) < 1 ? 'x' : 'y');
     // Where a join may meet a part, from its start. The ends keep room for the arrowhead and the
     // bend.
     const reach = (i: number, along: Axis) => {
@@ -162,12 +169,12 @@ export function shortcut(points: Point[], { avoid, others, borders, label }: Aro
     let best = line;
     let saved = 1;
     for (let i = 0; i < parts.length; i++) {
-      const along = alongOf(parts[i]);
-      const across: Axis = along === 'x' ? 'y' : 'x';
+      const along = alongOf(...parts[i]);
+      const across = acrossOf(along);
       const first = reach(i, along);
       if (!first) continue;
       for (let j = i + 2; j < parts.length; j++) {
-        const last = alongOf(parts[j]) === along ? reach(j, along) : null;
+        const last = alongOf(...parts[j]) === along ? reach(j, along) : null;
         if (!last) continue;
         const [low, high] = [Math.max(first.low, last.low), Math.min(first.high, last.high)];
         if (low > high) continue;
@@ -189,7 +196,7 @@ export function shortcut(points: Point[], { avoid, others, borders, label }: Aro
             [join[1], ...line.slice(j + 1)],
           ];
           const kept = [...segments(head), ...segments(tail)];
-          if (label && !kept.some(([c, d]) => rectsIntersect(box(c, d, CLEAR), label))) continue;
+          if (label && !isBeside(label, kept)) continue;
           const next = [...head, ...tail];
           if (crossings(next, others) > allowed) continue;
           best = next;
@@ -205,6 +212,127 @@ export function shortcut(points: Point[], { avoid, others, borders, label }: Aro
     if (next === points) return points;
     points = tidy(next);
   }
+}
+
+// Moves part `i` of a line sideways to `to`, and the label with it if it would lose its line. null if
+// something is in the way. The first and the last part stay where they meet their node.
+function slide(
+  route: EdgeRoute,
+  text: string,
+  i: number,
+  to: number,
+  { avoid, others, borders }: Omit<Around, 'label'>
+): EdgeRoute | null {
+  const { points } = route;
+  if (i < 1 || i > points.length - 3) return null;
+  const along = alongOf(points[i], points[i + 1]);
+  const across = acrossOf(along);
+  const next = points.map((p, k) => (k === i || k === i + 1 ? { ...p, [across]: to } : p));
+  const isClear = (a: Point, b: Point) => {
+    const thin = SIZE[acrossOf(alongOf(a, b))];
+    const runsBeside = (lines: ReadonlyArray<Point[]>, gap: number) =>
+      lines.some((line) =>
+        boxesOf(line).parts.some((part) => part[thin] < 1 && rectsIntersect(box(a, b, gap), part))
+      );
+    return (
+      !avoid.some((r) => rectsIntersect(box(a, b, CLEAR), r)) &&
+      !runsBeside(others, TRACK_GAP) &&
+      !runsBeside(borders, CLEAR)
+    );
+  };
+  if (!isClear(next[i], next[i + 1])) return null;
+  for (const [end, corner] of [
+    [i - 1, i],
+    [i + 2, i + 1],
+  ]) {
+    const [was, is] = [points, next].map((line) => line[corner][across] - line[end][across]);
+    const isEnd = end === 0 || end === points.length - 1;
+    if (isEnd && is * Math.sign(was) < Math.min(STUB, Math.abs(was))) return null;
+    const isShorter = is * was >= 0 && Math.abs(is) <= Math.abs(was);
+    if (!isShorter && !isClear(points[corner], next[corner])) return null;
+  }
+  if (crossings(next, others) > crossings(points, others)) return null;
+
+  // Two parts that run back over each other become one, which may end before the label.
+  const kept = tidy(next);
+  const { label } = route;
+  if (!label) return { ...route, points: kept };
+  const hits = [...avoid, ...others.flatMap((o) => boxesOf(o).parts)];
+  const spot = [label, { ...label, [across]: label[across] + to - points[i][across] }].find((l) => {
+    const rect = labelRect({ label: l }, text)!;
+    return (
+      isBeside(rect, segments(kept)) &&
+      !touches(kept, rect) &&
+      (l === label || !hits.some((r) => rectsIntersect(r, rect)))
+    );
+  });
+  return spot ? { ...route, points: kept, label: spot } : null;
+}
+
+// Brings a part in line with the one after the next, which leaves out the step between them.
+function straighten(route: EdgeRoute, text: string, around: Omit<Around, 'label'>): EdgeRoute {
+  const { points } = route;
+  for (let i = 1; i < points.length - 2; i++) {
+    const across = acrossOf(alongOf(points[i], points[i + 1]));
+    for (const other of [points[i - 2], points[i + 3]]) {
+      const next = other && slide(route, text, i, other[across], around);
+      if (!next || lengthOf(next.points) > lengthOf(points) + 0.01) continue;
+      return straighten(next, text, around);
+    }
+  }
+  return route;
+}
+
+// Parts of other lines that run beside a part, as a line across it and how much room is missing
+const squeezed = (a: Point, b: Point, others: ReadonlyArray<Point[]>) => {
+  const across = acrossOf(alongOf(a, b));
+  return others.flatMap((line) =>
+    boxesOf(line)
+      .parts.filter(
+        (part) => part[SIZE[across]] < 1 && rectsIntersect(box(a, b, LINE_ROOM - 0.5), part)
+      )
+      .map((part) => ({
+        at: part[across],
+        missing: LINE_ROOM - Math.abs(part[across] - a[across]),
+      }))
+  );
+};
+const missingRoom = (points: Point[], others: ReadonlyArray<Point[]>) =>
+  segments(points)
+    .flatMap(([a, b]) => squeezed(a, b, others))
+    .reduce((sum, { missing }) => sum + missing, 0);
+
+// Moves the part of a line that gains most from it away from lines that run close beside it. The line
+// gets no longer than `limit`.
+function spread(
+  route: EdgeRoute,
+  text: string,
+  around: Omit<Around, 'label'>,
+  limit: number
+): EdgeRoute {
+  const { points } = route;
+  const { others } = around;
+  const steps = (line: Point[]) =>
+    segments(line).filter(([a, b]) => lengthOf([a, b]) < STUB).length;
+  let best = route;
+  let missing = missingRoom(points, others);
+  for (let i = 1; missing > 0 && i < points.length - 2; i++) {
+    const across = acrossOf(alongOf(points[i], points[i + 1]));
+    const tracks = squeezed(points[i], points[i + 1], others).flatMap(({ at }) => [
+      at - LINE_ROOM,
+      at + LINE_ROOM,
+    ]);
+    for (const to of tracks) {
+      if (Math.abs(to - points[i][across]) > LINE_ROOM) continue;
+      const next = slide(route, text, i, to, around);
+      if (!next || lengthOf(next.points) > limit || steps(next.points) > steps(points)) continue;
+      const left = missingRoom(next.points, others);
+      if (left > missing - 1) continue;
+      best = next;
+      missing = left;
+    }
+  }
+  return best;
 }
 
 // Label box beside a line that runs from `a` to `b`, with its middle at `at`. It goes below or to
@@ -284,6 +412,16 @@ export function arcBackEdges(
   // Frames and boundaries that a line between two parts has no reason to enter
   const foreign = ({ source, target }: Turn) =>
     holders.filter((h) => !rectContains(h, source) && !rectContains(h, target));
+
+  const aroundOf = (turn: Turn, area?: Rect) => ({
+    avoid: [...blocked, ...labelsBut(turn.id, area), ...foreign(turn)].filter((r) =>
+      inside(r, area)
+    ),
+    others: linesBut(turn.id, area),
+    borders: holders
+      .filter((h) => rectContains(h, turn.source) || rectContains(h, turn.target))
+      .map(outline),
+  });
 
   // Straight line between two parts that sit side by side across the flow. null if something is in
   // the way or they do not face each other.
@@ -456,19 +594,10 @@ export function arcBackEdges(
         replace(id, straight);
         continue;
       }
-      const others = linesBut(id, area);
-      const taken = [...blocked, ...labelsBut(id, area)];
-      const around: Around = {
-        avoid: [...taken, ...foreign(turn)].filter((r) => rectsIntersect(r, area)),
-        others,
-        borders: holders
-          .filter((h) => rectContains(h, source) || rectContains(h, target))
-          .map(outline),
-        label: labelOf(id),
-      };
-      const points = shortcut(full, around);
+      const around = aroundOf(turn, area);
+      const points = shortcut(full, { ...around, label: labelOf(id) });
       if (lengthOf(points) > lengthOf(route.points) - 1) continue;
-      if (crossings(points, others) > crossings(route.points, others)) continue;
+      if (crossings(points, around.others) > crossings(route.points, around.others)) continue;
       replace(id, { ...route, points });
     }
   }
@@ -483,23 +612,44 @@ export function arcBackEdges(
     handles[turn.id] = ends;
   }
 
-  for (const [id, text] of texts) {
-    const route = routes[id];
-    const rect = labelOf(id);
-    if (!rect || !route.label?.side) continue;
-    const taken = [...blocked, ...labelsBut(id)];
-    const drawn = Object.values(routes);
-    const isClear = (r: Rect) =>
-      !taken.some((t) => rectsIntersect(r, t)) && !drawn.some(({ points }) => touches(points, r));
-    const hangs = hangsOver(rect, route.label.side, route.points);
-    if (isClear(rect) && !hangs) continue;
-    const away = ({ x, y }: Point) => Math.abs(x - route.label!.x) + Math.abs(y - route.label!.y);
-    const label = spotsBeside(route.points, text)
-      .sort((a, b) => away(a) - away(b))
-      .find((spot) => {
-        const next = labelRect({ label: spot }, text)!;
-        return isClear(next) && !(hangs && hangsOver(next, spot.side!, route.points));
-      });
-    if (label) routes[id] = { ...route, label };
+  // Moves each label that a line runs behind, or that sticks out, to the nearest clear spot.
+  const clearLabels = () => {
+    for (const [id, text] of texts) {
+      const route = routes[id];
+      const rect = labelOf(id);
+      if (!rect || !route.label?.side) continue;
+      const taken = [...blocked, ...labelsBut(id)];
+      const drawn = Object.values(routes);
+      const isClear = (r: Rect) =>
+        !taken.some((t) => rectsIntersect(r, t)) && !drawn.some(({ points }) => touches(points, r));
+      const hangs = hangsOver(rect, route.label.side, route.points);
+      if (isClear(rect) && !hangs) continue;
+      const away = ({ x, y }: Point) => Math.abs(x - route.label!.x) + Math.abs(y - route.label!.y);
+      const label = spotsBeside(route.points, text)
+        .sort((a, b) => away(a) - away(b))
+        .find((spot) => {
+          const next = labelRect({ label: spot }, text)!;
+          return isClear(next) && !(hangs && hangsOver(next, spot.side!, route.points));
+        });
+      if (label) routes[id] = { ...route, label };
+    }
+  };
+
+  clearLabels();
+  for (const adjust of [straighten, spread, straighten]) {
+    for (let isDone = false; !isDone; ) {
+      isDone = true;
+      for (const { turn, full } of open) {
+        const route = routes[turn.id];
+        const text = texts.get(turn.id) ?? '';
+        const { width, height } = edgeLabelSize(text);
+        const area = inflate(boxesOf(route.points).bounds, Math.max(width, height) + 2 * LINE_ROOM);
+        const next = adjust(route, text, aroundOf(turn, area), lengthOf(full));
+        if (next === route) continue;
+        routes[turn.id] = next;
+        isDone = false;
+      }
+    }
   }
+  clearLabels();
 }
