@@ -189,14 +189,42 @@ export function labelBeside(
     : { x: a.x + offset, y: at.y, side: flip ? 'left' : 'right' };
 }
 
-// Edits routes and handles in place. An end stays as it was when no clear spot is found.
+// Spots for a label near both ends and at the middle of every part of a line, on either side of it.
+const spotsBeside = (points: Point[], text: string) =>
+  segments(points).flatMap(([a, b]) => {
+    const along: Axis = Math.abs(a.y - b.y) < 1 ? 'x' : 'y';
+    const inset = Math.sign(b[along] - a[along]) * (CLEAR + edgeLabelSize(text)[SIZE[along]] / 2);
+    return [a[along] + inset, (a[along] + b[along]) / 2, b[along] - inset].flatMap((middle) =>
+      [false, true].map((flip) => labelBeside(a, b, { ...a, [along]: middle }, flip))
+    );
+  });
+
+// Whether a label sticks out past the end of a part of the line that is long enough for it.
+function hangsOver(label: Rect, side: NodeSide, points: Point[]): boolean {
+  const along: Axis = side === 'top' || side === 'bottom' ? 'x' : 'y';
+  const size = label[SIZE[along]];
+  const beside = segments(points)
+    .filter(([a, b]) => Math.abs(a[along] - b[along]) >= size + 2 * CLEAR)
+    .map(([a, b]) => box(a, b))
+    .filter((part) => rectsIntersect(inflate(part, LABEL_OFFSET + 1), label));
+  return (
+    beside.length > 0 &&
+    !beside.some(
+      (part) =>
+        part[along] <= label[along] && part[along] + part[SIZE[along]] >= label[along] + size
+    )
+  );
+}
+
+// Edits routes and handles in place. An end stays as it was when no clear spot is found. Returns
+// how many crossings there were before the lines were shortened.
 export function arcBackEdges(
   turns: ReadonlyArray<Turn>,
   routes: Record<string, EdgeRoute>,
   handles: Record<string, { sourceHandle: NodeSide; targetHandle: NodeSide }>,
   texts: ReadonlyMap<string, string>,
   { flow, before, after, blocked, holders }: Scene
-): void {
+): number {
   const cross: Axis = flow === 'x' ? 'y' : 'x';
   const at = (f: number, c: number): Point => (flow === 'x' ? { x: f, y: c } : { x: c, y: f });
 
@@ -325,6 +353,7 @@ export function arcBackEdges(
     ({ id, source, target }) => routes[id] && target[flow] < source[flow] + source[SIZE[flow]]
   );
   notAhead.forEach(arc);
+  const laidCrossings = crossingCount(Object.values(routes).map(({ points }) => points));
 
   // One line that gets shorter can clear the way for another. Each round starts from the full route,
   // so an early shortcut does not hide a better one.
@@ -369,4 +398,24 @@ export function arcBackEdges(
     routes[turn.id] = route;
     handles[turn.id] = ends;
   }
+
+  for (const [id, text] of texts) {
+    const route = routes[id];
+    const rect = route && labelRect(route, text);
+    if (!rect || !route.label?.side) continue;
+    const drawn = Object.values(routes).flatMap(({ points }) => segments(points));
+    const taken = [...blocked, ...labelsBut(id), ...drawn.map(([a, b]) => box(a, b))];
+    const isClear = (r: Rect) => !taken.some((t) => rectsIntersect(r, t));
+    const hangs = hangsOver(rect, route.label.side, route.points);
+    if (isClear(rect) && !hangs) continue;
+    const away = ({ x, y }: Point) => Math.abs(x - route.label!.x) + Math.abs(y - route.label!.y);
+    const label = spotsBeside(route.points, text)
+      .sort((a, b) => away(a) - away(b))
+      .find((spot) => {
+        const next = labelRect({ label: spot }, text)!;
+        return isClear(next) && !(hangs && hangsOver(next, spot.side!, route.points));
+      });
+    if (label) routes[id] = { ...route, label };
+  }
+  return laidCrossings;
 }

@@ -1090,21 +1090,12 @@ function labelSpot(r: Rect, points: Point[]): NonNullable<EdgeRoute['label']> {
   return c;
 }
 
-// Beside the start of the line, where ELK puts an answer, or across from there if the line turns
-// that way and no part is there.
-function answerSpot(
-  { text, width, height }: ElkLabel,
-  [start, bend, next]: Point[],
-  parts: ReadonlyArray<Rect>
-) {
+// Beside the start of the line, where ELK puts an answer.
+function answerSpot({ width, height }: ElkLabel, [start, bend]: Point[]) {
   const after = (from: number, to: number, size: number) =>
     from + Math.sign(to - from) * (2 + size / 2);
   const at = { x: after(start.x, bend.x, width), y: after(start.y, bend.y, height) };
-  const [label, across] = [false, true].map((flip) => labelBeside(start, bend, at, flip));
-  const hits = (spot: typeof label, r: Rect) =>
-    rectsIntersect(labelRect({ label: spot }, text)!, r);
-  const turnsIn = next && hits(label, boundsOf([sized(bend), sized(next)]));
-  return turnsIn && !parts.some((r) => hits(across, r)) ? across : label;
+  return labelBeside(start, bend, at);
 }
 
 // End sides for edges with no route. Along the flow they face each other, in one layer they face
@@ -1234,15 +1225,18 @@ interface Laid {
   result: LayoutResult;
   // Zoom at which the whole drawing fits the screen
   zoom: number;
+  // Before the lines were shortened
+  crossings: number;
   // Wrapped where several lines pass, so all of them run back to the start of the next column
   detours?: boolean;
 }
 
 const lines = ({ result }: Laid) => Object.values(result.routes).map((r) => r.points);
 
-// Loses no line and adds no crossing
+// Loses no line and adds no crossing. A crossing that only the shorter lines of `b` avoid does not
+// count, or they would cost the drawing its larger text.
 const noWorse = (a: Laid, b: Laid) =>
-  lines(a).length >= lines(b).length && crossingCount(lines(a)) <= crossingCount(lines(b));
+  lines(a).length >= lines(b).length && crossingCount(lines(a)) <= b.crossings;
 
 // Which side a diamond uses first decides where a branch goes, so take the one with fewer crossings.
 async function layoutClear(
@@ -1514,13 +1508,12 @@ async function layoutOnce(
   const placed = placeAll(laid);
   const routed = new Map<string, Pick<EdgeRoute, 'points' | 'label'>>();
   const answers = new Set(edges.filter((e) => decisions.has(e.source)).map((e) => e.id));
-  const parts = nodes.filter((n) => !isContainerNode(n)).flatMap((n) => placed.get(n.id) ?? []);
   for (const e of laid.edges ?? []) {
     const route = routeOf(e, placed);
     if (!route) continue;
     // Where the flow is cut, ELK leaves the answer in a corner of the frame, far from its line.
     if (fit.wrap && route.label && answers.has(e.id)) {
-      route.label = answerSpot(e.labels![0], route.points, parts);
+      route.label = answerSpot(e.labels![0], route.points);
     }
     routed.set(e.id, route);
   }
@@ -1669,7 +1662,7 @@ async function layoutOnce(
   const diamonds = new Set(nodes.filter(isDiamond).map((n) => n.id));
   const holderRects = holderNodes.map(getNodeRect);
   const frameRects = frames.map((f) => result.frames[f.id] ?? getFrameRect(f));
-  arcBackEdges(
+  const crossings = arcBackEdges(
     // In rows a line goes up as a matter of course, not because it goes back.
     edges
       .filter((e) => levels(e.source).size === 1 || levels(e.target).size === 1)
@@ -1688,10 +1681,11 @@ async function layoutOnce(
       after: sides.after,
       blocked: [
         ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
-        // Closer than this, the layout would start over to make room for the text.
         ...movedNodes.flatMap((n) => {
           const reason = reasonRect(n);
-          return reason ? [inflate(reason, REASON_ROOM - CLEAR)] : [];
+          if (!reason) return [];
+          // Closer to text below a part than this, the layout would start over to make room for it.
+          return [n.data.reasonSide === 'bottom' ? inflate(reason, REASON_ROOM - CLEAR) : reason];
         }),
         ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
         ...frameRects.map((r, i) => ({
@@ -1757,5 +1751,6 @@ async function layoutOnce(
     ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
     ...frameRects,
   ]);
-  return { result, zoom: Math.min(SCREEN.width / size.width, SCREEN.height / size.height) };
+  const zoom = Math.min(SCREEN.width / size.width, SCREEN.height / size.height);
+  return { result, zoom, crossings };
 }

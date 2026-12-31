@@ -1,6 +1,13 @@
 import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
-import { applyLayoutResult, autoLayout, loopRect, reasonRect, recommendDirection } from '../layout';
+import {
+  applyLayoutResult,
+  autoLayout,
+  loopRect,
+  READABLE_ZOOM,
+  reasonRect,
+  recommendDirection,
+} from '../layout';
 import { crossingCount, labelRect, shortcut } from '../backEdges';
 import { edgeLabelSize } from '../edgePath';
 import { buildDrawing } from '../mcp/diagram';
@@ -72,7 +79,7 @@ const nested = async (length: number, direction: Direction) => {
 
 const WHY = 'Why\nIt opens a trial run, because later steps read its result.';
 
-const task = (id: string, parent: string, reason?: string) => ({
+const task = (id: string, parent?: string, reason?: string) => ({
   id,
   part: 'flowchart:process',
   label: id,
@@ -121,6 +128,28 @@ const review = async (before: number, direction: Direction) => {
         { from: 'fix', to: 'passed', label: 'ready to check again' },
       ],
       frames: ['packing', 'shipping', 'repair'].map((id) => ({ id, label: id })),
+    },
+    direction
+  );
+  return snapshot;
+};
+
+// Steps such as `ask?@f1!`: a decision in frame f1 with a reason. Lines such as `ask>pack:no`.
+const flowchart = async (steps: string, links: string, direction: Direction) => {
+  const parts = steps.split(' ').map((step) => /^(\w+)(\?)?(?:@(\w+))?(!)?$/.exec(step)!);
+  const frames = [...new Set(parts.flatMap(([, , , frame]) => frame ?? []))];
+  const { snapshot } = await buildDrawing(
+    {
+      nodes: parts.map(([, id, asks, parent, explained]) =>
+        asks
+          ? { id, part: 'flowchart:decision', label: id, parent }
+          : task(id!, parent, explained && WHY)
+      ),
+      edges: links.split(', ').map((link) => {
+        const [, from, to, label] = /^(\w+)>(\w+)(?::(.+))?$/.exec(link)!;
+        return { from, to, label };
+      }),
+      frames: frames.map((id) => ({ id, label: 'Stage 1' })),
     },
     direction
   );
@@ -384,6 +413,44 @@ describe('autoLayout', () => {
       }
     );
 
+    it('still wraps when a shorter line removes a crossing from the unwrapped flow', async () => {
+      const { nodes, frames } = await flowchart(
+        'n6@f0 n7@f0 n8@f1 n9 n10@f1 n11?@f1 n12@f1 n13@f1 n14@f1',
+        'n6>n7, n7>n8, n8>n9:retry later, n9>n10:every step is done, n10>n11:retry later, ' +
+          'n11>n12, n12>n13, n13>n14, n11>n6',
+        'RIGHT'
+      );
+      const { width, height } = boundsOf([
+        ...nodes.map(getNodeRect),
+        ...(frames ?? []).map(getFrameRect),
+      ]);
+      expect(Math.min(1200 / width, 700 / height)).toBeGreaterThan(READABLE_ZOOM);
+    });
+
+    it.each([
+      [
+        'n2? n3? n4? n5 n6 n7 n8 n9 n10',
+        'n2>n3, n3>n4, n4>n5, n5>n6, n6>n7, n7>n8, n8>n9, n9>n10, n3>n10:not yet ready',
+      ],
+      [
+        'n6 n7 n8? n9 n10 n11 n12 n13 n14 n15',
+        'n6>n7, n7>n8, n8>n9, n9>n10, n10>n11, n11>n12, n12>n13, n13>n14, n14>n15, n8>n14:send back',
+      ],
+      [
+        'n3? n4 n5 n8 n9 n10 n11? n12 n13 n14 n15!',
+        'n3>n4, n4>n5, n5>n8, n8>n9, n9>n10, n9>n11, n11>n12:no, n12>n13:retry later, n13>n14, ' +
+          'n14>n15:no, n3>n9:not yet ready',
+      ],
+    ])('puts an answer where no line runs behind it, case %#', async (steps, links) => {
+      const { nodes, edges } = await flowchart(steps, links, 'DOWN');
+      for (const edge of edges.filter((e) => e.data.label)) {
+        const rect = labelRect(edge.data.route!, edge.data.label!)!;
+        const behind = [...edges.flatMap(lineBoxes), ...nodes.map(getNodeRect)];
+        expect(behind.filter((b) => rectsIntersect(b, rect))).toEqual([]);
+        expect(lineBoxes(edge).some((b) => rectsIntersect(inflate(b, 8), rect))).toBe(true);
+      }
+    });
+
     it.each([
       ['RIGHT', 4],
       ['DOWN', 6],
@@ -404,6 +471,15 @@ describe('autoLayout', () => {
           expect(covered.map((o) => o.edge.data.label)).toEqual([]);
           const through = edges.filter((e) => lineBoxes(e).some((p) => rectsIntersect(p, rect)));
           expect(through.map((e) => [edge.data.label, e.data.label])).toEqual([]);
+          if (['yes', 'no'].includes(edge.data.label!)) continue;
+          const [along, size] = ['top', 'bottom'].includes(edge.data.route!.label!.side!)
+            ? (['x', 'width'] as const)
+            : (['y', 'height'] as const);
+          const holds = lineBoxes(edge).filter(
+            (part) =>
+              part[along] <= rect[along] && part[along] + part[size] >= rect[along] + rect[size]
+          );
+          expect([edge.data.label, holds.length > 0]).toEqual([edge.data.label, true]);
         }
       }
     );
