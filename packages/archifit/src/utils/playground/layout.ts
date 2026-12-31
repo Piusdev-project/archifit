@@ -10,7 +10,7 @@ import type {
 } from '@/types/playground';
 
 import { barSize } from './activity';
-import { arcBackEdges, crossingCount, labelRect } from './backEdges';
+import { arcBackEdges, CLEAR, crossingCount, labelRect, LINE_ROOM } from './backEdges';
 import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP, textEm } from './edgePath';
 import { c4TypeLine } from './c4';
@@ -214,7 +214,8 @@ const LOOP_PLACEMENT: Record<NodeSide, string> = {
   right: 'OUTSIDE V_CENTER H_RIGHT',
 };
 
-const isSelfLoop = (e: GraphEdge) => e.source === e.target && !EDGE_META[e.data.kind].sequence;
+export const isSelfLoop = (e: GraphEdge) =>
+  e.source === e.target && !EDGE_META[e.data.kind].sequence;
 const loopSide = (e: GraphEdge) => (e.sourceHandle ?? 'bottom') as NodeSide;
 
 // Moves self-loops to the sides across the flow, where no line leaves or enters. Reason text sits
@@ -376,6 +377,8 @@ const NODE_SPACING = 60;
 // Room for an arrowhead between a label and the part below it, and between a label and a line
 const ARROW_ROOM = 16;
 const LABEL_GAP = 6;
+// Clear space around reason text
+const REASON_ROOM = LABEL_GAP * 2;
 // Size that still fits the name when shrinking to content
 const HOLDER_MIN = { width: 200, height: 120 };
 
@@ -501,7 +504,7 @@ function layeredOptions(
     'elk.spacing.nodeNode': String(NODE_SPACING),
     'elk.spacing.labelNode': '0',
     // Room for an arrowhead between a part and a line that passes above or below it.
-    'elk.spacing.edgeNode': '24',
+    'elk.spacing.edgeNode': String(LINE_ROOM),
     'elk.layered.crossingMinimization.semiInteractive': 'true',
     // Backward edges also leave the out side, loop back to the in side, and avoid forward ones.
     'elk.layered.feedbackEdges': 'true',
@@ -1141,7 +1144,9 @@ export async function autoLayout(
   frames: ReadonlyArray<FrameNode>,
   options: LayoutOptions
 ): Promise<LayoutResult> {
-  return (await layoutReadable(nodes, edges, frames, options)).result;
+  const { result, shorten } = await layoutReadable(nodes, edges, frames, options);
+  shorten?.();
+  return result;
 }
 
 // The other direction when it makes the drawing clearly easier to read, otherwise null.
@@ -1215,6 +1220,9 @@ interface Laid {
   result: LayoutResult;
   // Zoom at which the whole drawing fits the screen
   zoom: number;
+  // Takes lines the short way where the flow is wrapped. It runs only on the drawing that is picked,
+  // because fewer crossings in one candidate would change the pick.
+  shorten?: () => void;
   // Wrapped where several lines pass, so all of them run back to the start of the next column
   detours?: boolean;
 }
@@ -1417,7 +1425,8 @@ async function layoutOnce(
           labels: [...(reasonLabels(box, SIDES[flow].reason) ?? []), ...loopLabels(box.id)],
           // Holders only grow to fit, never below the size the user set.
           layoutOptions: {
-            // Only the outermost flow wraps. Folding the inside of a part too makes it hard to follow.
+            // The whole drawing and the holders at its top level wrap. Folding a holder inside another
+            // one too makes the flow hard to follow.
             ...(parentOf.get(box.id) === null
               ? layered
               : {
@@ -1642,26 +1651,28 @@ async function layoutOnce(
   const diamonds = new Set(nodes.filter(isDiamond).map((n) => n.id));
   const holderRects = holderNodes.map(getNodeRect);
   const frameRects = frames.map((f) => result.frames[f.id] ?? getFrameRect(f));
-  arcBackEdges(
-    // In rows a line goes up as a matter of course, not because it goes back.
-    edges
-      .filter((e) => levels(e.source).size === 1 || levels(e.target).size === 1)
-      .map((e) => ({
-        id: e.id,
-        source: rectOf.get(e.source)!,
-        target: rectOf.get(e.target)!,
-        corners: { source: diamonds.has(e.source), target: diamonds.has(e.target) },
-      })),
-    result.routes,
-    result.handles,
-    new Map(edges.flatMap((e) => [[e.id, edgeLabelText(e.data) ?? ''] as const])),
-    {
+  // In rows a line goes up as a matter of course, not because it goes back.
+  const turns = edges
+    .filter((e) => levels(e.source).size === 1 || levels(e.target).size === 1)
+    .map((e) => ({
+      id: e.id,
+      source: rectOf.get(e.source)!,
+      target: rectOf.get(e.target)!,
+      corners: { source: diamonds.has(e.source), target: diamonds.has(e.target) },
+    }));
+  const texts = new Map(edges.map((e) => [e.id, edgeLabelText(e.data) ?? '']));
+  const turnLines = (wrapped: boolean) =>
+    arcBackEdges(turns, result.routes, result.handles, texts, {
       flow: AXIS[direction].flow,
       before: sides.before,
       after: sides.after,
       blocked: [
         ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
-        ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
+        ...movedNodes.flatMap((n) => {
+          const reason = reasonRect(n);
+          if (!reason) return [];
+          return [wrapped ? inflate(reason, REASON_ROOM - CLEAR) : reason];
+        }),
         ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
         ...frameRects.map((r, i) => ({
           ...r,
@@ -1675,17 +1686,20 @@ async function layoutOnce(
         })),
       ],
       holders: [...frameRects, ...holderRects],
-    }
-  );
+      wrapped,
+    });
+  turnLines(false);
 
   const spots = (points: Point[]) => points.map((p) => ({ ...p, width: 0, height: 0 }));
-  const drawn = edges.flatMap((e) => {
-    const route = result.routes[e.id];
-    if (!route) return [];
-    const label = labelRect(route, edgeLabelText(e.data) ?? '');
-    const parts = route.points.slice(1).map((p, i) => boundsOf(spots([route.points[i], p])));
-    return label ? [...parts, label] : parts;
-  });
+  const drawnBoxes = () =>
+    edges.flatMap((e) => {
+      const route = result.routes[e.id];
+      if (!route) return [];
+      const label = labelRect(route, edgeLabelText(e.data) ?? '');
+      const parts = route.points.slice(1).map((p, i) => boundsOf(spots([route.points[i], p])));
+      return label ? [...parts, label] : parts;
+    });
+  const drawn = drawnBoxes();
 
   const nodeBoxes = new Set(boxes.filter((b) => b.kind === 'node').map((b) => b.id));
   const crowded = movedNodes.filter((n) => {
@@ -1693,7 +1707,7 @@ async function layoutOnce(
     const reason = below && !roomy.has(n.id) ? reasonRect(n) : null;
     if (!reason) return false;
     const node = getNodeRect(n);
-    const room = inflate(reason, LABEL_GAP * 2);
+    const room = inflate(reason, REASON_ROOM);
     const others = movedNodes.filter((o) => o.id !== n.id);
     return (
       [
@@ -1711,20 +1725,29 @@ async function layoutOnce(
     return layoutOnce(nodes, edges, frames, options, fit, first, new Set(ids));
   }
 
-  const taken = [
-    ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
-    ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
-    ...drawn,
-  ];
-  for (const f of frames) {
-    const rect = result.frames[f.id];
-    if (rect) rect.titleX = frameNameX(rect, f.label, taken);
-  }
+  const placeNames = () => {
+    const taken = [
+      ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
+      ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
+      ...drawnBoxes(),
+    ];
+    for (const f of frames) {
+      const rect = result.frames[f.id];
+      if (rect) rect.titleX = frameNameX(rect, f.label, taken);
+    }
+  };
+  placeNames();
 
   const size = boundsOf([
     ...movedNodes.map(getNodeRect),
     ...movedNodes.flatMap((n) => reasonRect(n) ?? []),
     ...frameRects,
   ]);
-  return { result, zoom: Math.min(SCREEN.width / size.width, SCREEN.height / size.height) };
+  const zoom = Math.min(SCREEN.width / size.width, SCREEN.height / size.height);
+  if (!fit.wrap) return { result, zoom };
+  const shorten = () => {
+    turnLines(true);
+    placeNames();
+  };
+  return { result, zoom, shorten };
 }

@@ -1,8 +1,19 @@
 import { deflateRawSync } from 'node:zlib';
 
+import type { EdgeRoute, GraphEdge, GraphNode, NodeSide } from '@/types/playground';
+
+import { labelRect } from '../backEdges';
 import { listByDomain, VISIBLE_DOMAINS } from '../catalog';
+import { getNodeRect, rectContains } from '../geometry';
+import { loopRect } from '../layout';
 import { buildDrawing } from '../mcp/diagram';
-import { MAX_DATA_LENGTH, decodeDiagram, encodeDiagram, shareUrl } from '../shareLink';
+import {
+  MAX_DATA_LENGTH,
+  decodeDiagram,
+  diagramBounds,
+  encodeDiagram,
+  shareUrl,
+} from '../shareLink';
 
 const node = (over: object = {}) => ({
   id: 'a',
@@ -138,4 +149,50 @@ describe('shareLink', () => {
       encodeDiagram({ nodes: nodes as never, edges: [], frames: [] })
     ).rejects.toMatchObject({ problem: 'too-large' });
   });
+});
+
+describe('diagramBounds', () => {
+  const label = 'sent back for one more review';
+  const nodes = [node(), node({ id: 'b', position: { x: 0, y: 400 } })] as GraphNode[];
+  // A line down the left of both parts
+  const points = [
+    { x: 0, y: 20 },
+    { x: -40, y: 20 },
+    { x: -40, y: 420 },
+    { x: 0, y: 420 },
+  ];
+  const middle = { x: -40, y: 220 };
+  const edge = (over: object): GraphEdge => ({
+    id: 'e',
+    type: 'semantic',
+    source: 'a',
+    target: 'b',
+    data: { kind: 'lg-data', label },
+    ...over,
+  });
+  const routed = (over: Partial<EdgeRoute>) => {
+    const route = { points, source: nodes[0]!.position, target: nodes[1]!.position, ...over };
+    return edge({ data: { kind: 'lg-data', label, route } });
+  };
+
+  it.each([
+    ['on the line', { label: middle }],
+    ['left of the line', { label: { ...middle, side: 'left' as const } }],
+    ['with no spot of its own', {}],
+    ['on a line bent by hand', { bent: true }],
+  ])('holds the whole label %s', (_, over: Partial<EdgeRoute>) => {
+    const rect = labelRect({ label: over.label ?? middle }, label)!;
+    expect(rectContains(diagramBounds({ nodes, frames: [] }), rect)).toBe(false);
+    const bounds = diagramBounds({ nodes, frames: [], edges: [routed(over)] });
+    expect(rectContains(bounds, rect)).toBe(true);
+  });
+
+  it.each<NodeSide>(['top', 'right', 'bottom', 'left'])(
+    'holds a line back to its own part and the label: %s',
+    (side) => {
+      const loop = edge({ target: 'a', sourceHandle: side, targetHandle: side });
+      const bounds = diagramBounds({ nodes: nodes.slice(0, 1), frames: [], edges: [loop] });
+      expect(rectContains(bounds, loopRect(loop, getNodeRect(nodes[0]!)))).toBe(true);
+    }
+  );
 });
