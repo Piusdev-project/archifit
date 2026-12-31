@@ -8,6 +8,7 @@ import {
   COMPONENT_WIDTH,
   INTERFACE_SIZE,
   PORT_SIZE,
+  attachedSide,
 } from '@/utils/playground/component';
 import type { ComponentNodeData, GraphEdge, InterfaceNodeData, NodeSide } from '@/types/playground';
 
@@ -91,25 +92,13 @@ export function ComponentNode({
   );
 }
 
-// Reads the handle side of this node's interface edge, so the socket opens away from the Component.
-function useAttachedSide(id: string): NodeSide {
-  const handle = useStore((s) => {
-    const edge = (s.edges as GraphEdge[]).find(
-      (e) => e.data.kind === 'cmp-interface' && (e.source === id || e.target === id)
-    );
-    if (!edge) return undefined;
-    return edge.source === id ? edge.sourceHandle : edge.targetHandle;
-  });
-  return handle === 'top' || handle === 'right' || handle === 'bottom' ? handle : 'left';
-}
-
 // Provided is a ball (lollipop), required a half circle (socket). Edge is the stick; name below.
 export function InterfaceNode({
   id,
   data,
   selected,
 }: NodeProps<Node<InterfaceNodeData, 'cmp-interface'>>) {
-  const attached = useAttachedSide(id);
+  const attached = useStore((s) => attachedSide(id, s.edges as GraphEdge[]));
   const provided = data.interfaceKind === 'provided-interface';
   return (
     <div

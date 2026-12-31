@@ -87,6 +87,30 @@ export function dimmingCss({ nodeIds, edgeIds }: Highlighted): string {
   return dimmed + (bold.length > 0 ? `${bold.join(',')}{stroke-width:3px!important}` : '');
 }
 
+// ---- Badge of the box around picked parts ----
+
+const BADGE_GAP = 5;
+const BADGE_MARGIN = 8;
+// Keeps the badge off the zoom buttons in the bottom left corner.
+const ZOOM_BUTTONS = 56;
+
+// Below the box, or above when there is no room below. When neither has room it moves over the box,
+// so all of the badge stays in the free part of the canvas.
+export function badgeSpot(badge: Size, box: Rect, free: Size): { x: number; y: number } {
+  const within = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+  const lowest = free.height - BADGE_MARGIN - badge.height;
+  const below = box.y + box.height + BADGE_GAP;
+  const above = box.y - BADGE_GAP - badge.height;
+  return {
+    x: within(
+      box.x + (box.width - badge.width) / 2,
+      ZOOM_BUTTONS,
+      free.width - BADGE_MARGIN - badge.width
+    ),
+    y: within(below > lowest && above >= BADGE_MARGIN ? above : below, BADGE_MARGIN, lowest),
+  };
+}
+
 // ---- Explanation card ----
 
 export type Corner = ['top' | 'bottom', 'right' | 'left'];

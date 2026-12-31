@@ -5,6 +5,10 @@
 
 import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
+import { INTERFACE_NAME_HEIGHT, attachedSide } from './component';
+import { NODE_DEPTH } from './deployment';
+import { textEm } from './edgePath';
+import { DATA_SLANT } from './flowchart';
 import {
   FRAME_TITLE_HEIGHT,
   boundsOf,
@@ -16,13 +20,14 @@ import {
   rectsIntersect,
   type Rect,
 } from './geometry';
+import { reasonRect } from './layout';
 import { carriedActivations } from './sequence';
 
 export interface RectItem {
   id: string;
   rect: Rect;
-  // Its name sits in a row above the rect.
-  titled?: boolean;
+  // Set when the part draws outside its rect, such as a name or a reason. Covers all of it.
+  drawn?: Rect;
 }
 
 export interface MarqueeEdge {
@@ -87,15 +92,52 @@ export interface PickParts {
   brings: Record<string, string[]>;
 }
 
+// What a part draws outside its rect. Sizes match the node components.
+function outsideRects(node: GraphNode, edges: ReadonlyArray<GraphEdge>): Rect[] {
+  const { x, y, width, height } = getNodeRect(node);
+  const rects: Rect[] = [];
+  const reason = reasonRect(node);
+  if (reason) rects.push(reason);
+  if (node.type === 'cmp-interface') {
+    const name = 12 * textEm(node.data.label);
+    const above = attachedSide(node.id, edges) === 'bottom';
+    rects.push({
+      x: x + (width - name) / 2,
+      y: above ? y - INTERFACE_NAME_HEIGHT : y + height,
+      width: name,
+      height: INTERFACE_NAME_HEIGHT,
+    });
+  }
+  if (node.type === 'fc-step' && node.data.step === 'flow-data') {
+    rects.push({ x: x - DATA_SLANT, y, width: width + DATA_SLANT * 2, height });
+  }
+  if (node.type === 'dep-node') {
+    rects.push({ x, y: y - NODE_DEPTH, width: width + NODE_DEPTH, height });
+  }
+  return rects;
+}
+
 export function pickParts(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
   frames: ReadonlyArray<FrameNode>
 ): PickParts {
   const holds = (n: GraphNode) => isContainerNode(n) || n.type === 'seq-fragment';
-  const item = (n: GraphNode): RectItem => ({ id: n.id, rect: getNodeRect(n) });
-  const holders = [
-    ...frames.map((f) => ({ id: f.id, rect: getFrameRect(f), titled: true })),
+  const item = (n: GraphNode): RectItem => {
+    const rect = getNodeRect(n);
+    const outside = outsideRects(n, edges);
+    return { id: n.id, rect, ...(outside.length > 0 && { drawn: boundsOf([rect, ...outside]) }) };
+  };
+  const holders: RectItem[] = [
+    ...frames.map((f) => {
+      const rect = getFrameRect(f);
+      const drawn = {
+        ...rect,
+        y: rect.y - FRAME_TITLE_HEIGHT,
+        height: rect.height + FRAME_TITLE_HEIGHT,
+      };
+      return { id: f.id, rect, drawn };
+    }),
     ...nodes.filter(holds).map(item),
   ];
   const all = [...holders, ...nodes.filter((n) => !holds(n)).map(item)];
@@ -132,17 +174,14 @@ export function copiedParts(
   };
 }
 
-// The box around the picked parts in diagram units, and how many there are. null for fewer than two.
+// The box around all that the picked parts draw, in diagram units, and how many there are. null for
+// fewer than two.
 export function selectionBounds(
   picked: Iterable<string>,
   { nodes, holders }: Pick<PickParts, 'nodes' | 'holders'>
 ): { rect: Rect; count: number } | null {
   const ids = new Set(picked);
-  const rects = [...holders, ...nodes]
-    .filter((n) => ids.has(n.id))
-    .map(({ rect, titled }) => {
-      const above = titled ? FRAME_TITLE_HEIGHT : 0;
-      return { ...rect, y: rect.y - above, height: rect.height + above };
-    });
-  return rects.length < 2 ? null : { rect: boundsOf(rects), count: rects.length };
+  const found = [...holders, ...nodes].filter((n) => ids.has(n.id));
+  if (found.length < 2) return null;
+  return { rect: boundsOf(found.map((n) => n.drawn ?? n.rect)), count: found.length };
 }

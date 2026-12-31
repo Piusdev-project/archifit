@@ -1,6 +1,8 @@
 import { READABLE_ZOOM } from '@/utils/playground/layout';
 
-import { openingView, roomiestCorner } from '../view';
+import { rectContains } from '@/utils/playground/geometry';
+
+import { badgeSpot, openingView, roomiestCorner } from '../view';
 
 const SCREEN = { width: 1400, height: 800 };
 
@@ -42,5 +44,33 @@ describe('roomiestCorner', () => {
       'bottom',
       'left',
     ]);
+  });
+});
+
+describe('badgeSpot', () => {
+  const badge = { width: 120, height: 22 };
+  const free = { width: 1000, height: 600 };
+  const spot = (x: number, y: number, width: number, height: number) =>
+    badgeSpot(badge, { x, y, width, height }, free);
+
+  it('sits below the middle of the box', () => {
+    const { x, y } = spot(300, 100, 400, 200);
+    expect(x + badge.width / 2).toBe(500);
+    expect(y).toBeGreaterThan(300);
+  });
+
+  it('sits above the box when there is no room below', () => {
+    expect(spot(300, 100, 400, 490).y + badge.height).toBeLessThan(100);
+  });
+
+  it.each([
+    ['reaches past the top and the bottom', [300, -50, 400, 900]],
+    ['is past the left side', [-600, 100, 300, 200]],
+    ['is past the right side', [1200, 100, 300, 200]],
+    ['is below the canvas', [300, 900, 400, 200]],
+    ['is above the canvas', [300, -500, 400, 200]],
+  ] as const)('is all in view when the box %s', (_, [x, y, width, height]) => {
+    const at = spot(x, y, width, height);
+    expect(rectContains({ x: 0, y: 0, ...free }, { ...at, ...badge })).toBe(true);
   });
 });

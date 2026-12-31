@@ -2,6 +2,7 @@
 // diagram page both use it, so it works on the DOM that React Flow leaves and not on React.
 
 import { translator, type Locale, type Localized } from '@/i18n/localized';
+import { inflate } from '@/utils/playground/geometry';
 import {
   copiedParts,
   partitionMarqueeSelection,
@@ -10,12 +11,11 @@ import {
 } from '@/utils/playground/selection';
 
 import { copyOrSave, drawPng, viewOf } from './drawImage';
+import { badgeSpot } from './view';
 
 // A press that moves less than this is a click.
 const DRAG_START = 4;
 const NOTE_TIME = 2500;
-// Room between the picked parts and the box around them. Clears the outlines of the parts (theme.css).
-const GROUP_GAP = 'max(8px * var(--diagram-zoom), 5px)';
 
 const KEYS = () => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⇧C' : 'Ctrl+Shift+C');
 
@@ -81,12 +81,11 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
   layer.setAttribute('aria-hidden', 'true');
   layer.style.cssText = 'position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none';
   const group = layer.appendChild(document.createElement('div'));
-  group.style.cssText = `position:absolute;outline:1px solid var(--ring);outline-offset:${GROUP_GAP}`;
-  const badge = group.appendChild(document.createElement('div'));
+  group.style.cssText = 'position:absolute;outline:1px solid var(--ring)';
+  const badge = layer.appendChild(document.createElement('div'));
   badge.style.cssText =
-    `position:absolute;top:calc(100% + ${GROUP_GAP} + 5px);left:50%;transform:translateX(-50%);` +
-    'padding:2px 6px;border-radius:3px;background:var(--ring);color:var(--background);' +
-    'font-size:12px;white-space:nowrap';
+    'position:absolute;padding:2px 6px;border-radius:3px;background:var(--ring);' +
+    'color:var(--background);font-size:12px;white-space:nowrap';
   let bounds: ReturnType<typeof selectionBounds> = null;
   layer.hidden = true;
   canvas.append(layer);
@@ -95,22 +94,39 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
   function followView() {
     if (!canvas.querySelector('.react-flow__viewport')) return;
     const view = viewOf(canvas);
-    const { left, top } = canvas.getBoundingClientRect();
-    canvas.style.setProperty('--diagram-zoom', String(view.zoom));
     if (bounds) {
+      const { left, top } = canvas.getBoundingClientRect();
       const { x, y, width, height } = bounds.rect;
-      Object.assign(group.style, {
-        transform: `translate(${view.x - left + x * view.zoom}px,${view.y - top + y * view.zoom}px)`,
-        width: `${width * view.zoom}px`,
-        height: `${height * view.zoom}px`,
+      const box = {
+        x: view.x - left + x * view.zoom,
+        y: view.y - top + y * view.zoom,
+        width: width * view.zoom,
+        height: height * view.zoom,
+      };
+      // Clears the outlines of the parts (theme.css).
+      const gap = Math.max(8 * view.zoom, 5);
+      const size = { width: badge.offsetWidth, height: badge.offsetHeight };
+      const spot = badgeSpot(size, inflate(box, gap), {
+        width: canvas.clientWidth,
+        height: note.hidden ? canvas.clientHeight : note.offsetTop,
       });
+      Object.assign(group.style, {
+        transform: `translate(${box.x}px,${box.y}px)`,
+        width: `${box.width}px`,
+        height: `${box.height}px`,
+        outlineOffset: `${gap}px`,
+      });
+      badge.style.transform = `translate(${spot.x}px,${spot.y}px)`;
     }
+    canvas.style.setProperty('--diagram-zoom', String(view.zoom));
     // These writes would call it again.
     viewWatch.takeRecords();
   }
   const viewWatch = new MutationObserver(followView);
   viewWatch.observe(canvas, { subtree: true, childList: true, attributeFilter: ['style'] });
-  followView();
+  // Calls it once at the start too.
+  const sizeWatch = new ResizeObserver(followView);
+  sizeWatch.observe(canvas);
 
   let noteTimer = 0;
   function say(text: Localized, stay = false) {
@@ -143,9 +159,9 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
       const { count, rect } = bounds;
       const size = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
       badge.textContent = t({ en: `${count} selected · ${size}`, ko: `${count}개 선택 · ${size}` });
-      followView();
     }
     hint();
+    if (bounds) followView();
   }
   function pick(next: Iterable<string>) {
     show(next, true);
@@ -296,6 +312,7 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     detach() {
       listening.abort();
       viewWatch.disconnect();
+      sizeWatch.disconnect();
       canvas.style.removeProperty('--diagram-zoom');
       clearTimeout(noteTimer);
       for (const el of [outline, box, layer, note]) el.remove();
