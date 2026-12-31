@@ -14,6 +14,7 @@ import {
   LABEL_OFFSET,
   labelRect,
   lengthOf,
+  LINE_ROOM,
   outline,
   SIZE,
   spotsBeside,
@@ -39,8 +40,9 @@ interface Drawing {
 }
 
 // Which ends a new way may use: the ones the line has, any free spot, also a spot between two lines
-// that have to move apart for it, or two spots right across from each other
-type Ends = 'same' | 'free' | 'crowded' | 'facing';
+// that have to move apart for it, or two spots right across from each other. `roomy` takes any free
+// spot, and keeps the room beside other lines that the layout keeps beside parts.
+type Ends = 'same' | 'roomy' | 'free' | 'crowded' | 'facing';
 
 // Closest that two lines run beside each other. The layout uses the same gap.
 const LINE_GAP = 10;
@@ -182,11 +184,11 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
     ...linesBut(routes, new Set([id])).flatMap((line) => {
       const { parts } = boxesOf(line);
       return parts.map((part, i) => {
-        const movable =
-          crowded &&
-          parts.length > 1 &&
-          ((i === 0 && meetsNode(line[0])) || (i === parts.length - 1 && meetsNode(line[i + 1])));
-        return grow(part, crowded ? TIGHT_GAP : LINE_GAP, movable ? TIGHT_GAP : LINE_GAP);
+        const isEnd =
+          (i === 0 && meetsNode(line[0])) || (i === parts.length - 1 && meetsNode(line[i + 1]));
+        const isMovable = crowded && parts.length > 1 && isEnd;
+        const beside = ends === 'roomy' && !isEnd ? LINE_ROOM : LINE_GAP;
+        return grow(part, crowded ? TIGHT_GAP : LINE_GAP, isMovable ? TIGHT_GAP : beside);
       });
     }),
   ].filter((r) => rectsIntersect(r, area));
@@ -354,7 +356,7 @@ export function rerouteLines(turns: ReadonlyArray<Turn>, drawing: Drawing): void
       routes[id] && !rectContains(source, target) && !rectContains(target, source)
   );
   for (const turn of open) {
-    for (const ends of ['free', 'crowded'] as const) {
+    for (const ends of ['roomy', 'free', 'crowded'] as const) {
       const { points } = routes[turn.id];
       if (!goesAround(points)) break;
       reroute(turn, drawing, ends, (next) => lengthOf(next) < lengthOf(points) - 1);

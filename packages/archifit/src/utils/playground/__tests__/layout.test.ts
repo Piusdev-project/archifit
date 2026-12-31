@@ -455,6 +455,17 @@ describe('autoLayout', () => {
     expect(edges.flatMap((e) => smallSteps(e.data.route!.points))).toEqual([]);
   });
 
+  it('gives a line that takes a new way room beside the others', async () => {
+    const { edges } = await flowchart(
+      'n0@f0 n1@f0 n2@f0 n3@f1 n4?@f1 n6?',
+      'n0>n1, n1>n2:every step is done, n1>n3, n1>n4:no, n4>n6:send back, n6>n2:not yet ready',
+      'RIGHT'
+    );
+    const lines = edges.map((e) => e.data.route!.points);
+    const gaps = lines.flatMap((a, i) => lines.slice(i + 1).map((b) => gapBetween(a, b)));
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(LINE_ROOM);
+  });
+
   it.each([
     ['RIGHT', 'n1 n2 n3@f1 n4 n5@f1', 'n2>n3, n3>n4, n4>n5, n1>n4'],
     [
