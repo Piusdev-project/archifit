@@ -8,6 +8,7 @@ import { LAYER_NAME_WIDTH } from '@/utils/playground/layerStack';
 
 import { HolderFill, NAME_HALO } from './HolderFill';
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 
 // Only the name is hit; parts and lines inside pass through (useFlowGraph pointerEvents).
 // The order says which layer rests on which, so there are no handles.
@@ -17,7 +18,7 @@ export function LayerNode({ data, selected, ...node }: NodeProps<Node<LayerNodeD
       style={{ width: data.width, height: data.height }}
       className={cn(
         'relative flex items-center border border-rule dark:border-field-class',
-        selected && 'outline outline-2 outline-dashed outline-offset-4 outline-ring'
+        selected && SELECTED_RING
       )}
     >
       <HolderFill

@@ -204,6 +204,36 @@
   --xy-background-color: var(--background);
 }
 
+/* The selected outline. The box around several picked parts reads the same lengths. */
+.react-flow__node,
+.picked-box {
+  --selected-width: 2px;
+  --selected-gap: 4px;
+  --selected-offset: var(--selected-gap);
+}
+
+/* The flowchart data shape reaches DATA_SLANT (8px) past its box. */
+.react-flow__node:has([data-slanted]) {
+  --selected-offset: calc(8px + var(--selected-gap));
+}
+
+/* Keeps the outline at least 1px wide and 2px out on screen in a view that sets --diagram-zoom.
+   Chrome drops the fraction of an outline width, so the length is rounded up. */
+@supports (width: round(up, 1px, 1px)) {
+  .react-flow__node,
+  .picked-box {
+    --selected-width: max(2px, round(up, calc(1px / var(--diagram-zoom, 1)), 1px));
+    --selected-gap: max(4px, round(up, calc(2px / var(--diagram-zoom, 1)), 1px));
+  }
+}
+
+/* Leaves 6px or more on screen between the selected outlines and the box, after rounding. */
+.picked-box {
+  --picked-box-offset: calc(
+    (var(--selected-gap) + var(--selected-width)) * var(--diagram-zoom, 1) + 7px
+  );
+}
+
 /* A read-only drawing hides the spots where lines connect, and takes back the pointer that React Flow
    blocks on lines when selecting is off. */
 .diagram-preview .react-flow__handle {

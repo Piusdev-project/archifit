@@ -2,13 +2,16 @@
 // diagram page both use it, so it works on the DOM that React Flow leaves and not on React.
 
 import { translator, type Locale, type Localized } from '@/i18n/localized';
+import { inflate, rectsIntersect, type Rect } from '@/utils/playground/geometry';
 import {
   copiedParts,
   partitionMarqueeSelection,
+  selectionBounds,
   type PickParts,
 } from '@/utils/playground/selection';
 
 import { copyOrSave, drawPng, viewOf } from './drawImage';
+import { badgeSpot } from './view';
 
 // A press that moves less than this is a click.
 const DRAG_START = 4;
@@ -72,10 +75,87 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
   note.hidden = true;
   canvas.append(note);
 
+  // The box around the picked parts. Outside the viewport, so a copied image leaves it out and its
+  // text keeps one size. The layer cuts it off at the edge of the canvas.
+  const layer = document.createElement('div');
+  layer.className = 'picked-box';
+  layer.style.cssText = 'position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none';
+  const group = layer.appendChild(document.createElement('div'));
+  group.style.cssText =
+    'position:absolute;outline:1px solid var(--ring);outline-offset:var(--picked-box-offset)';
+  const badge = layer.appendChild(document.createElement('div'));
+  badge.setAttribute('role', 'status');
+  badge.style.cssText =
+    'position:absolute;padding:2px 6px;border-radius:3px;background:var(--ring);' +
+    'color:var(--background);font-size:12px;white-space:nowrap';
+  let bounds: ReturnType<typeof selectionBounds> = null;
+  let spot: number | undefined;
+  // What the badge should not cover: the parts, and the names above frames.
+  const taken = [
+    ...parts.nodes.map((n) => n.drawn ?? n.rect),
+    ...parts.holders.flatMap(({ rect, drawn }) =>
+      drawn && drawn.y < rect.y ? [{ ...rect, y: drawn.y, height: rect.y - drawn.y }] : []
+    ),
+  ];
+  layer.hidden = true;
+  canvas.append(layer);
+
+  // Places the box, and sets the zoom that sizes the selected outline (theme.css).
+  function followView() {
+    if (!canvas.querySelector('.react-flow__viewport')) return;
+    const view = viewOf(canvas);
+    canvas.style.setProperty('--diagram-zoom', String(view.zoom));
+    if (bounds) {
+      const { left, top } = canvas.getBoundingClientRect();
+      const toCanvas = ({ x, y, width, height }: Rect): Rect => ({
+        x: view.x - left + x * view.zoom,
+        y: view.y - top + y * view.zoom,
+        width: width * view.zoom,
+        height: height * view.zoom,
+      });
+      const box = toCanvas(bounds.outlined);
+      const around = inflate(box, parseFloat(getComputedStyle(group).outlineOffset));
+      const { clientWidth: width, clientHeight: height } = canvas;
+      const away = !rectsIntersect(around, { x: 0, y: 0, width, height });
+      if (badge.hidden !== away) {
+        badge.hidden = away;
+        hint();
+      }
+      if (!away) {
+        const at = badgeSpot(
+          { width: badge.offsetWidth, height: badge.offsetHeight },
+          around,
+          { width, height: note.hidden ? height : note.offsetTop },
+          taken.map(toCanvas),
+          spot
+        );
+        spot = at.spot;
+        badge.style.transform = `translate(${at.x}px,${at.y}px)`;
+      }
+      Object.assign(group.style, {
+        transform: `translate(${box.x}px,${box.y}px)`,
+        width: `${box.width}px`,
+        height: `${box.height}px`,
+      });
+    }
+    // These writes would call it again.
+    viewWatch.takeRecords();
+  }
+  const viewWatch = new MutationObserver(followView);
+  viewWatch.observe(canvas, { subtree: true, childList: true, attributeFilter: ['style'] });
+  // Calls it once at the start too.
+  const sizeWatch = new ResizeObserver(followView);
+  sizeWatch.observe(canvas);
+
+  // Screen readers announce every write.
+  function write(el: HTMLElement, text: Localized) {
+    if (el.textContent !== t(text)) el.textContent = t(text);
+  }
+
   let noteTimer = 0;
   function say(text: Localized, stay = false) {
     clearTimeout(noteTimer);
-    note.textContent = t(text);
+    write(note, text);
     note.hidden = false;
     if (!stay) noteTimer = window.setTimeout(hint, NOTE_TIME);
   }
@@ -83,21 +163,36 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     clearTimeout(noteTimer);
     const count = picked.size;
     note.hidden = !pickedHere || count === 0;
-    note.textContent = t({
-      en: `${count} selected · ${KEYS()} to copy as PNG`,
-      ko: `${count}개 선택 · ${KEYS()} 로 PNG 복사`,
-    });
+    const copyKeys = { en: `${KEYS()} to copy as PNG`, ko: `${KEYS()} 로 PNG 복사` };
+    // The badge already shows the count.
+    write(
+      note,
+      bounds && !badge.hidden
+        ? copyKeys
+        : { en: `${count} selected · ${copyKeys.en}`, ko: `${count}개 선택 · ${copyKeys.ko}` }
+    );
   }
 
   function show(next: Iterable<string>, here: boolean) {
-    picked = new Set(next);
+    const wanted = new Set(next);
+    if (here === pickedHere && String([...wanted]) === String([...picked])) return;
+    picked = wanted;
+    spot = undefined;
     pickedHere = here;
     outline.textContent =
       picked.size > 0
         ? [...picked].map((id) => `.react-flow__node[data-id="${CSS.escape(id)}"]`).join(',') +
-          '{outline:2px solid var(--ring);outline-offset:2px}'
+          '{outline:var(--selected-width) solid var(--ring);outline-offset:var(--selected-offset)}'
         : '';
+    bounds = selectionBounds(picked, parts);
+    layer.hidden = !bounds;
+    if (bounds) {
+      const { count, rect } = bounds;
+      const size = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
+      write(badge, { en: `${count} selected · ${size}`, ko: `${count}개 선택 · ${size}` });
+    }
     hint();
+    if (bounds) followView();
   }
   function pick(next: Iterable<string>) {
     show(next, true);
@@ -247,8 +342,11 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     },
     detach() {
       listening.abort();
+      viewWatch.disconnect();
+      sizeWatch.disconnect();
+      canvas.style.removeProperty('--diagram-zoom');
       clearTimeout(noteTimer);
-      for (const el of [outline, box, note]) el.remove();
+      for (const el of [outline, box, layer, note]) el.remove();
     },
   };
 }

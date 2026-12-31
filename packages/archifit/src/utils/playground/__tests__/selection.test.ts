@@ -1,10 +1,12 @@
 import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
-import type { Rect } from '../geometry';
+import { rectContains, type Rect } from '../geometry';
+import { reasonRect } from '../layout';
 import {
   copiedParts,
   partitionMarqueeSelection,
   pickParts,
+  selectionBounds,
   type MarqueeEdge,
   type RectItem,
 } from '../selection';
@@ -119,5 +121,92 @@ describe('what a copy holds', () => {
     const { holders, brings } = pickParts([...nodes, holder], edges, [frame]);
     expect(holders.map((h) => h.id)).toEqual(['F', 'H']);
     expect(brings.H).toEqual(['c']);
+  });
+});
+
+describe('the box around the picked parts', () => {
+  const A = item('A', 50, 50);
+  const B = item('B', 900, 160);
+  const parts = { nodes: [A, B], holders: [item('F', 0, 0, 400, 300)] };
+
+  it('is there only for two or more parts', () => {
+    expect(selectionBounds([], parts)).toBeNull();
+    expect(selectionBounds(['A'], parts)).toBeNull();
+    expect(selectionBounds(['F'], parts)).toBeNull();
+  });
+
+  it('spans every picked part and counts them', () => {
+    expect(selectionBounds(['A', 'B'], parts)).toMatchObject({
+      rect: rect(50, 50, 1050, 190),
+      count: 2,
+    });
+  });
+
+  it('leaves out ids that are not in the diagram', () => {
+    expect(selectionBounds(['A', 'gone'], parts)).toBeNull();
+    expect(selectionBounds(['A', 'B', 'gone'], parts)?.count).toBe(2);
+  });
+
+  describe('includes what a part draws outside its rect', () => {
+    const part = (type: string, x: number, y: number, data: object) =>
+      ({ id: type, type, position: { x, y }, data }) as unknown as GraphNode;
+    // The box around the part and a second one at its top left corner
+    const around = (node: GraphNode, edges: GraphEdge[] = []) => {
+      const corner = { ...node, id: 'corner', type: 'fc-step', data: { step: 'flow-decision' } };
+      const picked = pickParts([node, corner as unknown as GraphNode], edges, []);
+      return selectionBounds([node.id, 'corner'], picked)!.rect;
+    };
+
+    it('the name above a frame', () => {
+      const frame = { id: 'F', position: { x: 0, y: 0 }, width: 400, height: 300 };
+      const picked = pickParts([part('fc-step', 50, 50, { step: 'flow-process' })], [], [
+        frame,
+      ] as unknown as FrameNode[]);
+      expect(selectionBounds(['F', 'fc-step'], picked)?.rect).toEqual(rect(0, -28, 400, 328));
+    });
+
+    it('the name of an interface, below it or above when its line comes from below', () => {
+      const ball = (y: number) => part('cmp-interface', 0, y, { label: 'OrderApi' });
+      const other = part('fc-step', 0, 0, { step: 'flow-process' });
+      const box = (y: number, targetHandle: string) => {
+        const line = {
+          id: 'e',
+          source: 'fc-step',
+          target: 'cmp-interface',
+          targetHandle,
+          data: { kind: 'cmp-interface' },
+        } as unknown as GraphEdge;
+        return selectionBounds(
+          ['cmp-interface', 'fc-step'],
+          pickParts([ball(y), other], [line], [])
+        )!.rect;
+      };
+      const below = box(200, 'top');
+      expect(below.y + below.height).toBe(200 + 24 + 20);
+      expect(below.x).toBeLessThan(-10);
+      expect(box(-200, 'bottom').y).toBe(-200 - 20);
+    });
+
+    it('its reason', () => {
+      const node = part('fc-step', 0, 0, { step: 'flow-process', reason: 'Why\nBecause' });
+      expect(rectContains(around(node), reasonRect(node)!)).toBe(true);
+    });
+
+    it('has room for the outline of a flowchart input, which sits further out on every side', () => {
+      const node = part('fc-step', 0, 0, { step: 'flow-data' });
+      const process = { ...node, id: 'other', data: { step: 'flow-process' } };
+      const picked = pickParts([node, process as unknown as GraphNode], [], []);
+      expect(selectionBounds(['fc-step', 'other'], picked)).toMatchObject({
+        rect: rect(-8, 0, 216, 56),
+        outlined: rect(-8, -8, 216, 72),
+      });
+    });
+
+    it('the slanted sides of a flowchart input and the depth of a deployment node', () => {
+      const slanted = around(part('fc-step', 0, 0, { step: 'flow-data' }));
+      expect([slanted.x, slanted.width]).toEqual([-8, 216]);
+      const box = around(part('dep-node', 0, 0, { width: 300, height: 200 }));
+      expect(box).toEqual(rect(0, -14, 314, 214));
+    });
   });
 });

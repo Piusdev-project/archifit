@@ -12,8 +12,8 @@ import { DATA_FLOW_HEIGHT, DATA_FLOW_TYPE, DATA_FLOW_WIDTH } from '@/utils/playg
 
 import { NAME_HALO } from './HolderFill';
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 
-const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
 const rule = 'border-rule dark:border-field-class';
 
 // Common data flow notation: a box for what is outside, round for a process, open sides for a store.
@@ -32,7 +32,7 @@ export function DataFlowElementNode({
   return (
     <div
       style={{ width: DATA_FLOW_WIDTH, height: DATA_FLOW_HEIGHT }}
-      className={cn('relative', selected && selectedRing)}
+      className={cn('relative', selected && SELECTED_RING)}
     >
       <Handle id="top" type="source" position={Position.Top} />
       <Handle id="right" type="source" position={Position.Right} />
@@ -72,7 +72,7 @@ export function TrustBoundaryNode({
   return (
     <div
       style={{ width: data.width, height: data.height }}
-      className={cn('relative rounded-md border-2 border-dashed', rule, selected && selectedRing)}
+      className={cn('relative rounded-md border-2 border-dashed', rule, selected && SELECTED_RING)}
     >
       <div className={cn('pointer-events-auto flex items-baseline gap-2 px-3 pt-2', NAME_HALO)}>
         <span data-node-label className="truncate text-sm font-semibold text-foreground">

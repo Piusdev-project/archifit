@@ -8,6 +8,7 @@ import { DATA_SLANT, STEP_HEIGHT, STEP_WIDTH } from '@/utils/playground/flowchar
 import { REASON_LEFT, REASON_TITLE_MID } from '@/utils/playground/layout';
 
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 
 // The middle of each slanted side meets the node box, where the lines attach.
 function outline(step: FlowStepKind): string {
@@ -38,11 +39,9 @@ export function FlowStepNode({ data, selected }: NodeProps<Node<FlowStepNodeData
   const height = STEP_HEIGHT[data.step];
   return (
     <div
+      data-slanted={data.step === 'flow-data' || undefined}
       style={{ width: STEP_WIDTH, height }}
-      className={cn(
-        'relative flex items-center justify-center',
-        selected && 'outline outline-2 outline-dashed outline-offset-8 outline-ring'
-      )}
+      className={cn('relative flex items-center justify-center', selected && SELECTED_RING)}
     >
       <svg
         aria-hidden

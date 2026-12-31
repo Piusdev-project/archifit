@@ -29,8 +29,8 @@ import type {
 } from '@/types/playground';
 
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 
-const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
 const DESTROY_X = 22;
 
 const spanOf = ({ edges }: ReactFlowState, id: string) =>
@@ -60,7 +60,7 @@ export function LifelineNode({
         className={cn(
           'pointer-events-auto relative flex flex-col items-center justify-center rounded-[3px] border border-rule bg-card px-3 dark:border-field-class',
           data.emphasis && 'bg-mark text-background dark:bg-field-class',
-          selected && selectedRing
+          selected && SELECTED_RING
         )}
       >
         <Handle id="top" type="source" position={Position.Top} />
@@ -120,7 +120,7 @@ export function ActivationNode({
       style={{ width: ACTIVATION_WIDTH, height: data.rows * ROW_HEIGHT }}
       className={cn(
         'border border-rule bg-muted dark:border-field-class',
-        selected && selectedRing
+        selected && SELECTED_RING
       )}
     />
   );
@@ -133,7 +133,7 @@ export function FragmentNode({
 }: NodeProps<Node<FragmentNodeData, 'seq-fragment'>>) {
   return (
     <div
-      className={cn('relative border border-mark-quiet', selected && selectedRing)}
+      className={cn('relative border border-mark-quiet', selected && SELECTED_RING)}
       style={{ width: data.width, height: fragmentHeight(data.operands) }}
     >
       <div className="absolute top-0 left-0 flex items-start gap-1.5">

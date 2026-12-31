@@ -8,13 +8,14 @@ import {
   COMPONENT_WIDTH,
   INTERFACE_SIZE,
   PORT_SIZE,
+  attachedSide,
 } from '@/utils/playground/component';
 import type { ComponentNodeData, GraphEdge, InterfaceNodeData, NodeSide } from '@/types/playground';
 
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 import { COMPONENT_SYMBOL, SOCKET_ROTATION } from './umlSymbols';
 
-const selectedRing = 'outline outline-2 outline-dashed outline-offset-4 outline-ring';
 const rule = 'border-rule dark:border-field-class';
 
 function SideHandles() {
@@ -58,7 +59,7 @@ export function ComponentNode({
       className={cn(
         'relative flex flex-col items-center justify-center border bg-card px-8 text-foreground',
         rule,
-        selected && selectedRing
+        selected && SELECTED_RING
       )}
     >
       <SideHandles />
@@ -91,32 +92,20 @@ export function ComponentNode({
   );
 }
 
-// Reads the handle side of this node's interface edge, so the socket opens away from the Component.
-function useAttachedSide(id: string): NodeSide {
-  const handle = useStore((s) => {
-    const edge = (s.edges as GraphEdge[]).find(
-      (e) => e.data.kind === 'cmp-interface' && (e.source === id || e.target === id)
-    );
-    if (!edge) return undefined;
-    return edge.source === id ? edge.sourceHandle : edge.targetHandle;
-  });
-  return handle === 'top' || handle === 'right' || handle === 'bottom' ? handle : 'left';
-}
-
 // Provided is a ball (lollipop), required a half circle (socket). Edge is the stick; name below.
 export function InterfaceNode({
   id,
   data,
   selected,
 }: NodeProps<Node<InterfaceNodeData, 'cmp-interface'>>) {
-  const attached = useAttachedSide(id);
+  const attached = useStore((s) => attachedSide(id, s.edges as GraphEdge[]));
   const provided = data.interfaceKind === 'provided-interface';
   return (
     <div
       role="img"
       aria-label={`${provided ? 'provided' : 'required'} interface ${data.label}`}
       style={{ width: INTERFACE_SIZE, height: INTERFACE_SIZE }}
-      className={cn('relative', selected && selectedRing)}
+      className={cn('relative', selected && SELECTED_RING)}
     >
       <SideHandles />
       <svg viewBox="0 0 24 24" className="block size-full overflow-visible">

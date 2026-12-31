@@ -25,6 +25,7 @@ import { formatAttribute, formatOperation } from '@/utils/playground/uml';
 import type { UmlClassNodeData } from '@/types/playground';
 
 import { NodeReason } from './NodeReason';
+import { SELECTED_RING } from './partLook';
 
 type UmlClassNodeType = Node<UmlClassNodeData, 'uml-class'>;
 
@@ -55,8 +56,7 @@ export function UmlClassNode({ data, selected }: NodeProps<UmlClassNodeType>) {
       className={cn(
         'relative flex w-[200px] flex-col rounded-[3px] border bg-card',
         isMissing ? 'border-destructive/50' : 'border-rule dark:border-field-class',
-        // Figma-style dashed marquee.
-        selected && 'outline outline-2 outline-dashed outline-offset-4 outline-ring'
+        selected && SELECTED_RING
       )}
     >
       {/* 4 handles, one per side, all type='source'. connectionMode='loose' allows both ways. */}

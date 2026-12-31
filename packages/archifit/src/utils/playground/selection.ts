@@ -5,20 +5,32 @@
 
 import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
+import { INTERFACE_NAME_HEIGHT, attachedSide } from './component';
+import { NODE_DEPTH } from './deployment';
+import { textEm } from './edgePath';
+import { DATA_SLANT } from './flowchart';
 import {
+  FRAME_TITLE_HEIGHT,
+  boundsOf,
   getFrameRect,
   getNodeRect,
+  inflate,
   isContainerNode,
   rectContainedByAny,
   rectContains,
   rectsIntersect,
   type Rect,
 } from './geometry';
+import { reasonRect } from './layout';
 import { carriedActivations } from './sequence';
 
 export interface RectItem {
   id: string;
   rect: Rect;
+  // Set when the part draws outside its rect, such as a name or a reason. Covers all of it.
+  drawn?: Rect;
+  // How much further out than on other parts its selected outline sits (theme.css).
+  outlineRoom?: number;
 }
 
 export interface MarqueeEdge {
@@ -83,15 +95,59 @@ export interface PickParts {
   brings: Record<string, string[]>;
 }
 
+const isSlanted = (node: GraphNode) => node.type === 'fc-step' && node.data.step === 'flow-data';
+
+// What a part draws outside its rect. Sizes match the node components.
+function outsideRects(node: GraphNode, edges: ReadonlyArray<GraphEdge>): Rect[] {
+  const { x, y, width, height } = getNodeRect(node);
+  const rects: Rect[] = [];
+  const reason = reasonRect(node);
+  if (reason) rects.push(reason);
+  if (node.type === 'cmp-interface') {
+    const name = 12 * textEm(node.data.label);
+    const above = attachedSide(node.id, edges) === 'bottom';
+    rects.push({
+      x: x + (width - name) / 2,
+      y: above ? y - INTERFACE_NAME_HEIGHT : y + height,
+      width: name,
+      height: INTERFACE_NAME_HEIGHT,
+    });
+  }
+  if (isSlanted(node)) {
+    rects.push({ x: x - DATA_SLANT, y, width: width + DATA_SLANT * 2, height });
+  }
+  if (node.type === 'dep-node') {
+    rects.push({ x, y: y - NODE_DEPTH, width: width + NODE_DEPTH, height });
+  }
+  return rects;
+}
+
 export function pickParts(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
   frames: ReadonlyArray<FrameNode>
 ): PickParts {
   const holds = (n: GraphNode) => isContainerNode(n) || n.type === 'seq-fragment';
-  const item = (n: GraphNode): RectItem => ({ id: n.id, rect: getNodeRect(n) });
-  const holders = [
-    ...frames.map((f) => ({ id: f.id, rect: getFrameRect(f) })),
+  const item = (n: GraphNode): RectItem => {
+    const rect = getNodeRect(n);
+    const outside = outsideRects(n, edges);
+    return {
+      id: n.id,
+      rect,
+      ...(outside.length > 0 && { drawn: boundsOf([rect, ...outside]) }),
+      ...(isSlanted(n) && { outlineRoom: DATA_SLANT }),
+    };
+  };
+  const holders: RectItem[] = [
+    ...frames.map((f) => {
+      const rect = getFrameRect(f);
+      const drawn = {
+        ...rect,
+        y: rect.y - FRAME_TITLE_HEIGHT,
+        height: rect.height + FRAME_TITLE_HEIGHT,
+      };
+      return { id: f.id, rect, drawn };
+    }),
     ...nodes.filter(holds).map(item),
   ];
   const all = [...holders, ...nodes.filter((n) => !holds(n)).map(item)];
@@ -125,5 +181,22 @@ export function copiedParts(
     edgeIds: new Set(
       edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target)).map((e) => e.id)
     ),
+  };
+}
+
+// The box around all that the picked parts draw, in diagram units, and how many there are. A line
+// around them starts from `outlined`, which has room for their outlines. null for fewer than two.
+export function selectionBounds(
+  picked: Iterable<string>,
+  { nodes, holders }: Pick<PickParts, 'nodes' | 'holders'>
+): { rect: Rect; outlined: Rect; count: number } | null {
+  const ids = new Set(picked);
+  const found = [...holders, ...nodes].filter((n) => ids.has(n.id));
+  if (found.length < 2) return null;
+  const rect = boundsOf(found.map((n) => n.drawn ?? n.rect));
+  return {
+    rect,
+    outlined: boundsOf([rect, ...found.map((n) => inflate(n.rect, n.outlineRoom ?? 0))]),
+    count: found.length,
   };
 }
