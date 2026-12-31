@@ -41,12 +41,14 @@ interface Drawing {
 
 // Which ends a new way may use: the ones the line has, any free spot, also a spot between two lines
 // that have to move apart for it, or two spots right across from each other. `roomy` takes any free
-// spot, and keeps the room beside other lines that the layout keeps beside parts.
+// spot, and keeps more room beside parts and lines.
 type Ends = 'same' | 'roomy' | 'free' | 'crowded' | 'facing';
 
 // Closest that two lines run beside each other. The layout uses the same gap.
 const LINE_GAP = 10;
-// Closer than that, beside lines that move apart afterwards
+// Room that a new way keeps beside a part where it can
+const PART_GAP = 14;
+// Closer than the line gap, beside lines that move apart afterwards
 const TIGHT_GAP = 4;
 
 const isForward = (side: NodeSide) => side === 'right' || side === 'bottom';
@@ -162,6 +164,7 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
   const { points } = routes[id];
   const length = lengthOf(points);
   const crowded = ends === 'crowded';
+  const apart = ends === 'roomy' ? PART_GAP : CLEAR;
 
   // No point of a shorter way lies outside.
   const slack = (length - lengthOf([points[0], points[points.length - 1]])) / 2;
@@ -177,17 +180,18 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
   const around = holders.filter((h) => rectContains(h, source) || rectContains(h, target));
   const foreign = holders.filter((h) => !around.includes(h));
   const nodes = [source, target];
+  const isEnd = (r: Rect) => nodes.some((n) => rectContains(n, r) && rectContains(r, n));
   const meetsNode = (p: Point) => nodes.some((r) => rectsIntersect(r, box(p, p, 1)));
   const solid = [
-    ...[...blocked, ...foreign].filter((r) => !nodes.includes(r)).map((r) => inflate(r, CLEAR)),
+    ...[...blocked, ...foreign].filter((r) => !isEnd(r)).map((r) => inflate(r, apart)),
     ...labelsBut(drawing, id).map((r) => inflate(r, crowded ? TIGHT_GAP : CLEAR)),
     ...linesBut(routes, new Set([id])).flatMap((line) => {
       const { parts } = boxesOf(line);
       return parts.map((part, i) => {
-        const isEnd =
+        const isLast =
           (i === 0 && meetsNode(line[0])) || (i === parts.length - 1 && meetsNode(line[i + 1]));
-        const isMovable = crowded && parts.length > 1 && isEnd;
-        const beside = ends === 'roomy' && !isEnd ? LINE_ROOM : LINE_GAP;
+        const isMovable = crowded && parts.length > 1 && isLast;
+        const beside = ends === 'roomy' && !isLast ? LINE_ROOM : LINE_GAP;
         return grow(part, crowded ? TIGHT_GAP : LINE_GAP, isMovable ? TIGHT_GAP : beside);
       });
     }),

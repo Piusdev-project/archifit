@@ -202,13 +202,13 @@ const detours = (edges: GraphEdge[]) =>
   });
 
 // Parts that a line passes through, other than the ones it joins
-const partsHit = (nodes: GraphNode[], edges: GraphEdge[]) =>
+const partsHit = (nodes: GraphNode[], edges: GraphEdge[], room = 0) =>
   edges.flatMap((e) =>
     nodes.filter(
       (n) =>
         n.id !== e.source &&
         n.id !== e.target &&
-        lineBoxes(e).some((part) => rectsIntersect(part, getNodeRect(n)))
+        lineBoxes(e).some((part) => rectsIntersect(part, inflate(getNodeRect(n), room)))
     )
   );
 
@@ -465,6 +465,17 @@ describe('autoLayout', () => {
     const gaps = lines.flatMap((a, i) => lines.slice(i + 1).map((b) => gapBetween(a, b)));
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(LINE_ROOM);
   });
+
+  it.each([
+    ['RIGHT', 'n2@f0 n3@f0 n4 n12?@f1 n14@f1', 'n2>n3, n4>n14, n12>n3:no, n2>n4'],
+    ['DOWN', 'n0@f0 n1@f0! n2 n5?', 'n0>n1, n0>n2, n5>n2:send back'],
+  ] as const)(
+    'gives a line that takes a new way room beside the parts, %s',
+    async (direction, steps, links) => {
+      const { nodes, edges } = await flowchart(steps, links, direction);
+      expect(partsHit(nodes, edges, 13.9)).toEqual([]);
+    }
+  );
 
   it.each([
     ['RIGHT', 'n1 n2 n3@f1 n4 n5@f1', 'n2>n3, n3>n4, n4>n5, n1>n4'],
