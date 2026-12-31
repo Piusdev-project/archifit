@@ -402,6 +402,8 @@ describe('autoLayout', () => {
           expect([edge.data.label, near]).toEqual([edge.data.label, true]);
           const covered = labels.filter((o) => o.edge !== edge && rectsIntersect(o.rect, rect));
           expect(covered.map((o) => o.edge.data.label)).toEqual([]);
+          const through = edges.filter((e) => lineBoxes(e).some((p) => rectsIntersect(p, rect)));
+          expect(through.map((e) => [edge.data.label, e.data.label])).toEqual([]);
         }
       }
     );

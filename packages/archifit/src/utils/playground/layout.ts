@@ -10,7 +10,7 @@ import type {
 } from '@/types/playground';
 
 import { barSize } from './activity';
-import { arcBackEdges, CLEAR, crossingCount, labelRect } from './backEdges';
+import { arcBackEdges, CLEAR, crossingCount, labelBeside, labelRect } from './backEdges';
 import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP, textEm } from './edgePath';
 import { c4TypeLine } from './c4';
@@ -1090,6 +1090,23 @@ function labelSpot(r: Rect, points: Point[]): NonNullable<EdgeRoute['label']> {
   return c;
 }
 
+// Beside the start of the line, where ELK puts an answer, or across from there if the line turns
+// that way and no part is there.
+function answerSpot(
+  { text, width, height }: ElkLabel,
+  [start, bend, next]: Point[],
+  parts: ReadonlyArray<Rect>
+) {
+  const after = (from: number, to: number, size: number) =>
+    from + Math.sign(to - from) * (2 + size / 2);
+  const at = { x: after(start.x, bend.x, width), y: after(start.y, bend.y, height) };
+  const [label, across] = [false, true].map((flip) => labelBeside(start, bend, at, flip));
+  const hits = (spot: typeof label, r: Rect) =>
+    rectsIntersect(labelRect({ label: spot }, text)!, r);
+  const turnsIn = next && hits(label, boundsOf([sized(bend), sized(next)]));
+  return turnsIn && !parts.some((r) => hits(across, r)) ? across : label;
+}
+
 // End sides for edges with no route. Along the flow they face each other, in one layer they face
 // on the cross axis, and backward edges use the before side on both ends.
 // If one node holds the other, no side applies, so leave it.
@@ -1419,7 +1436,8 @@ async function layoutOnce(
           labels: [...(reasonLabels(box, SIDES[flow].reason) ?? []), ...loopLabels(box.id)],
           // Holders only grow to fit, never below the size the user set.
           layoutOptions: {
-            // Only the outermost flow wraps. Folding the inside of a part too makes it hard to follow.
+            // The whole drawing and the holders at its top level wrap. Folding a holder inside another
+            // one too makes the flow hard to follow.
             ...(parentOf.get(box.id) === null
               ? layered
               : {
@@ -1495,9 +1513,16 @@ async function layoutOnce(
 
   const placed = placeAll(laid);
   const routed = new Map<string, Pick<EdgeRoute, 'points' | 'label'>>();
+  const answers = new Set(edges.filter((e) => decisions.has(e.source)).map((e) => e.id));
+  const parts = nodes.filter((n) => !isContainerNode(n)).flatMap((n) => placed.get(n.id) ?? []);
   for (const e of laid.edges ?? []) {
     const route = routeOf(e, placed);
-    if (route) routed.set(e.id, route);
+    if (!route) continue;
+    // Where the flow is cut, ELK leaves the answer in a corner of the frame, far from its line.
+    if (fit.wrap && route.label && answers.has(e.id)) {
+      route.label = answerSpot(e.labels![0], route.points, parts);
+    }
+    routed.set(e.id, route);
   }
   // Outer blocks come last in the list, and an inner one needs its place in them.
   for (const box of [...rowsBoxes].reverse()) {
