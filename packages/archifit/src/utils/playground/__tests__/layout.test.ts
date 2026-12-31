@@ -488,7 +488,7 @@ describe('autoLayout', () => {
     expect(edges.flatMap((e) => smallSteps(e.data.route!.points))).toEqual([]);
   });
 
-  // Without the rules for it, a line in each of these comes within 14 px of a part.
+  // Without the rules for it, a line in each of these comes within 14 px of a part or a frame.
   it.each([
     [
       'DOWN',
@@ -506,11 +506,19 @@ describe('autoLayout', () => {
       'n3>n4:retry later, n2>n3, n1>n0:not yet ready, n4>n2, n1>n4:retry later, n4>n0, ' +
         'n2>n0, n0>n4:retry later',
     ],
+    ['RIGHT', 'n0 n1@f0 n2@f2 n3@f1', 'n3>n2, n0>n1, n3>n1:send the parcel, n2>n0:retry later'],
   ] as const)(
-    'brings no line close to a part when it shortens it in %s, %s',
+    'brings no line close to a part or a frame when it shortens it in %s, %s',
     async (direction, steps, links) => {
-      const { nodes, edges } = await flowchart(steps, links, direction);
+      const { nodes, edges, frames } = await flowchart(steps, links, direction);
       expect(partsHit(nodes, edges, 13).map((n) => n.data.label)).toEqual([]);
+      const passed = (e: GraphEdge) => {
+        const ends = nodes.filter((n) => n.id === e.source || n.id === e.target).map(getNodeRect);
+        return frames!.map(getFrameRect).filter((f) => !ends.some((r) => rectContains(f, r)));
+      };
+      const isClose = (e: GraphEdge) =>
+        passed(e).some((f) => lineBoxes(e).some((part) => rectsIntersect(part, inflate(f, 13))));
+      expect(edges.filter(isClose)).toEqual([]);
     }
   );
 

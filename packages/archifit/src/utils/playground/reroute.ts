@@ -377,7 +377,7 @@ export const drawStraight = (turn: Turn, drawing: Drawing): boolean =>
   reroute(turn, drawing, 'facing', (points) => points.length === 2);
 
 export function rerouteLines(turns: ReadonlyArray<Turn>, drawing: Drawing): void {
-  const { routes, blocked } = drawing;
+  const { routes, blocked, holders } = drawing;
   const open = turns.filter(
     ({ id, source, target }) =>
       routes[id] && !rectContains(source, target) && !rectContains(target, source)
@@ -386,7 +386,14 @@ export function rerouteLines(turns: ReadonlyArray<Turn>, drawing: Drawing): void
     for (const ends of ['roomy', 'free', 'crowded'] as const) {
       const { points } = routes[turn.id];
       if (!goesAround(points)) break;
-      reroute(turn, drawing, ends, (next) => lengthOf(next) < lengthOf(points) - 1);
+      // Closer to a frame is worth it only to end the way around, as for parts.
+      const isWorth = (next: Point[]) => !goesAround(next) || !comesClose(next, points, holders);
+      reroute(
+        turn,
+        drawing,
+        ends,
+        (next) => lengthOf(next) < lengthOf(points) - 1 && isWorth(next)
+      );
     }
   }
   // A line may run through a frame name although another way is no longer.
