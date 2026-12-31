@@ -147,6 +147,7 @@ function pageData(
     );
   return {
     bounds: viewBounds({ nodes, edges, frames }),
+    diagram: { nodes, edges, frames },
     parts: pickParts(nodes, edges, frames),
     locale,
     lit: {

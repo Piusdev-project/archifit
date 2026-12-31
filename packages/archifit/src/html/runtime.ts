@@ -38,6 +38,7 @@ const dimming = document.head.appendChild(document.createElement('style'));
 
 const picker = attachPicker({
   canvas,
+  diagram: data.diagram,
   parts: data.parts,
   locale: data.locale,
   onPick: (busy) => {

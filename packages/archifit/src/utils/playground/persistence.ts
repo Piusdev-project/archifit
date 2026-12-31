@@ -151,24 +151,7 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === 'string');
 }
 
-// Builds a serialized snapshot from nodes/edges/frames/stateSchema/toolLibrary. A mutable copy.
-export function exportSnapshot(
-  nodes: ReadonlyArray<GraphNode>,
-  edges: ReadonlyArray<GraphEdge>,
-  stateSchema: ReadonlyArray<StateSchemaField> = [],
-  toolLibrary: ReadonlyArray<ToolDefinition> = [],
-  frames: ReadonlyArray<FrameNode> = []
-): PlaygroundSnapshot {
-  return {
-    version: SNAPSHOT_VERSION,
-    // Deep copy by JSON round trip to block outside mutation.
-    nodes: JSON.parse(JSON.stringify(nodes)) as GraphNode[],
-    edges: JSON.parse(JSON.stringify(edges)) as GraphEdge[],
-    stateSchema: JSON.parse(JSON.stringify(stateSchema)) as StateSchemaField[],
-    toolLibrary: JSON.parse(JSON.stringify(toolLibrary)) as ToolDefinition[],
-    frames: JSON.parse(JSON.stringify(frames)) as FrameNode[],
-  };
-}
+export { exportSnapshot } from './snapshot';
 
 // Validates raw JSON from outside into a PlaygroundSnapshot. Throws a readable error on failure.
 export function parseSnapshot(raw: unknown): PlaygroundSnapshot {

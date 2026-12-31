@@ -2,10 +2,12 @@ import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
 
 import { rectContains, type Rect } from '../geometry';
 import { reasonRect } from '../layout';
+import { parseSnapshot } from '../persistence';
 import {
   copiedParts,
   partitionMarqueeSelection,
   pickParts,
+  pickedSnapshot,
   selectionBounds,
   type MarqueeEdge,
   type RectItem,
@@ -84,15 +86,21 @@ describe('what a copy holds', () => {
   const node = (id: string, x: number, y: number, more: object = {}) =>
     ({
       id,
-      type: 'flowchart',
       position: { x, y },
-      data: { catalogId: 'flowchart:process', label: id },
+      data: { catalogId: 'backend:service', domain: 'backend', label: id, tags: [] },
       ...more,
     }) as unknown as GraphNode;
   const edge = (source: string, target: string) =>
-    ({ id: `${source}-${target}`, source, target }) as unknown as GraphEdge;
+    ({
+      id: `${source}-${target}`,
+      source,
+      target,
+      data: { kind: 'be-calls' },
+    }) as unknown as GraphEdge;
   const frame = {
     id: 'F',
+    label: 'F',
+    color: 'blue',
     position: { x: 0, y: 0 },
     width: 400,
     height: 400,
@@ -121,6 +129,34 @@ describe('what a copy holds', () => {
     const { holders, brings } = pickParts([...nodes, holder], edges, [frame]);
     expect(holders.map((h) => h.id)).toEqual(['F', 'H']);
     expect(brings.H).toEqual(['c']);
+  });
+
+  describe('as a diagram the edit canvas can read', () => {
+    const paste = (picked: string[]) => {
+      const text = JSON.stringify(
+        pickedSnapshot(new Set(picked), { nodes, edges, frames: [frame] }, parts)
+      );
+      const { nodes: n, edges: e, frames: f = [] } = parseSnapshot(JSON.parse(text));
+      return [n, e, f].map((items) => items.map(({ id }) => id));
+    };
+
+    it('has the picked parts and the lines between them, where they were', () => {
+      expect(paste(['a', 'b', 'c'])).toEqual([['a', 'b', 'c'], ['a-b', 'b-c'], []]);
+      const { nodes: copied } = pickedSnapshot(new Set(['c']), { nodes, edges, frames: [] }, parts);
+      expect(copied).toEqual([nodes[2]]);
+    });
+
+    it('leaves out a line with only one end picked', () => {
+      expect(paste(['a', 'c'])).toEqual([['a', 'c'], [], []]);
+    });
+
+    it('has the parts and lines inside a picked frame', () => {
+      expect(paste(['F'])).toEqual([['a', 'b'], ['a-b'], ['F']]);
+    });
+
+    it('has the whole diagram when nothing is picked', () => {
+      expect(paste([])).toEqual([['a', 'b', 'c'], ['a-b', 'b-c'], ['F']]);
+    });
   });
 });
 

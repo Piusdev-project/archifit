@@ -1,14 +1,16 @@
-// Selecting parts in a read-only diagram and copying them as a PNG. The HTML file and the shared
-// diagram page both use it, so it works on the DOM that React Flow leaves and not on React.
+// Selecting parts in a read-only diagram and copying them, to edit or as a PNG. The HTML file and the
+// shared diagram page both use it, so it works on the DOM that React Flow leaves and not on React.
 
 import { translator, type Locale, type Localized } from '@/i18n/localized';
 import { inflate, rectsIntersect, type Rect } from '@/utils/playground/geometry';
 import {
   copiedParts,
   partitionMarqueeSelection,
+  pickedSnapshot,
   selectionBounds,
   type PickParts,
 } from '@/utils/playground/selection';
+import type { Diagram } from '@/utils/playground/shareLink';
 
 import { copyOrSave, drawPng, viewOf } from './drawImage';
 import { badgeSpot } from './view';
@@ -17,9 +19,16 @@ import { badgeSpot } from './view';
 const DRAG_START = 4;
 const NOTE_TIME = 2500;
 
-const KEYS = () => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⇧C' : 'Ctrl+Shift+C');
+const KEYS = () =>
+  /Mac|iPhone|iPad/.test(navigator.platform)
+    ? { copy: '⌘C', png: '⌘⇧C' }
+    : { copy: 'Ctrl+C', png: 'Ctrl+Shift+C' };
 
 const NOTE = {
+  copiedParts: {
+    en: 'Copied. Paste it on the ArchiFit canvas.',
+    ko: '복사했습니다. ArchiFit 캔버스에 붙여넣을 수 있습니다.',
+  },
   copying: { en: 'Copying…', ko: '복사하는 중…' },
   copied: { en: 'Copied as PNG', ko: 'PNG로 복사했습니다' },
   copiedAll: { en: 'Copied the whole diagram as PNG', ko: '그림 전체를 PNG로 복사했습니다' },
@@ -27,12 +36,13 @@ const NOTE = {
     en: 'This browser blocked the copy, so the PNG was saved as a file',
     ko: '브라우저가 복사를 막아 PNG 파일로 저장했습니다',
   },
-  failed: { en: "Couldn't create the PNG", ko: 'PNG를 만들지 못했습니다' },
+  failed: { en: "Couldn't copy", ko: '복사하지 못했습니다' },
 } satisfies Record<string, Localized>;
 
 export interface PickerOptions {
   // The element around React Flow. Must be positioned.
   canvas: HTMLElement;
+  diagram: Diagram;
   parts: PickParts;
   locale: Locale;
   // The user is selecting parts here. A pinned highlight no longer applies, and while busy is true,
@@ -48,7 +58,7 @@ export interface Picker {
   detach: () => void;
 }
 
-export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): Picker {
+export function attachPicker({ canvas, diagram, parts, locale, onPick }: PickerOptions): Picker {
   const t = translator(locale);
   const listening = new AbortController();
   const { signal } = listening;
@@ -163,7 +173,8 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     clearTimeout(noteTimer);
     const count = picked.size;
     note.hidden = !pickedHere || count === 0;
-    const copyKeys = { en: `${KEYS()} to copy as PNG`, ko: `${KEYS()} 로 PNG 복사` };
+    const { copy, png } = KEYS();
+    const copyKeys = { en: `${copy} copy · ${png} PNG`, ko: `${copy} 복사 · ${png} PNG` };
     // The badge already shows the count.
     write(
       note,
@@ -264,13 +275,15 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
   canvas.addEventListener('pointercancel', release, { signal });
   // The right button moves the view.
   canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
-  // Keeps a press from selecting text and from focusing a part, where Space would open its card.
+  // Keeps a press from selecting text and from focusing a part, where Space would open its card. Text
+  // selected before is let go, as on any other press, so that a copy takes the parts.
   canvas.addEventListener(
     'mousedown',
     (e) => {
       if ((e.target as Element).closest('button,a')) return;
       e.preventDefault();
       (document.activeElement as HTMLElement | null)?.blur();
+      getSelection()?.removeAllRanges();
     },
     { signal }
   );
@@ -301,7 +314,16 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
     { capture: true, signal }
   );
 
-  async function copy() {
+  async function copyParts() {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(pickedSnapshot(picked, diagram, parts)));
+      say(NOTE.copiedParts);
+    } catch {
+      say(NOTE.failed);
+    }
+  }
+
+  async function copyPng() {
     const kept = picked.size > 0 ? copiedParts(picked, parts) : null;
     say(NOTE.copying, true);
     try {
@@ -324,9 +346,15 @@ export function attachPicker({ canvas, parts, locale, onPick }: PickerOptions): 
       // The physical key, since a Korean keyboard sends another letter.
       if (e.code === 'KeyC' && e.shiftKey) {
         e.preventDefault();
-        void copy();
+        void copyPng();
+      } else if (e.code === 'KeyC') {
+        // Text selected on the page is what the user wants to copy.
+        if (String(getSelection())) return;
+        e.preventDefault();
+        void copyParts();
       } else if (e.code === 'KeyA' && !e.shiftKey) {
         e.preventDefault();
+        getSelection()?.removeAllRanges();
         pick(ids);
       }
     },

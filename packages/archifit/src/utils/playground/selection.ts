@@ -3,7 +3,7 @@
 // A drag that covers a whole frame selects the frame as one unit. A drag that covers part of it, or
 // that starts inside it, selects the parts inside.
 
-import type { FrameNode, GraphEdge, GraphNode } from '@/types/playground';
+import type { FrameNode, GraphEdge, GraphNode, PlaygroundSnapshot } from '@/types/playground';
 
 import { INTERFACE_NAME_HEIGHT, attachedSide } from './component';
 import { NODE_DEPTH } from './deployment';
@@ -23,6 +23,8 @@ import {
 } from './geometry';
 import { reasonRect } from './layout';
 import { carriedActivations } from './sequence';
+import type { Diagram } from './shareLink';
+import { exportSnapshot } from './snapshot';
 
 export interface RectItem {
   id: string;
@@ -182,6 +184,24 @@ export function copiedParts(
       edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target)).map((e) => e.id)
     ),
   };
+}
+
+// What a copy of the picked parts holds, as a diagram the edit canvas can paste. The whole diagram
+// when nothing is picked.
+export function pickedSnapshot(
+  picked: ReadonlySet<string>,
+  { nodes, edges, frames }: Diagram,
+  parts: PickParts
+): PlaygroundSnapshot {
+  if (picked.size === 0) return exportSnapshot(nodes, edges, [], [], frames);
+  const { nodeIds, edgeIds } = copiedParts(picked, parts);
+  return exportSnapshot(
+    nodes.filter((n) => nodeIds.has(n.id)),
+    edges.filter((e) => edgeIds.has(e.id)),
+    [],
+    [],
+    frames.filter((f) => nodeIds.has(f.id))
+  );
 }
 
 // The box around all that the picked parts draw, in diagram units, and how many there are. A line
