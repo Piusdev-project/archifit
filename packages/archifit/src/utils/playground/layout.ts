@@ -17,7 +17,7 @@ import { c4TypeLine } from './c4';
 import { EDGE_META, edgeLabelText } from './edges';
 import { eventModelIds, eventModelRow } from './eventModel';
 import { isDiamond } from './flowchart';
-import { rerouteLines } from './reroute';
+import { drawStraight, rerouteLines } from './reroute';
 import {
   boundsOf,
   getFrameRect,
@@ -1247,6 +1247,21 @@ async function layoutClear(
   return crossingCount(lines(other)) < crossingCount(lines(laid)) ? other : laid;
 }
 
+// The area between two parts that sit side by side across the flow. null if they do not.
+function gapBetween(a: Rect, b: Rect, flow: 'x' | 'y'): Rect | null {
+  const [left, right] = [Math.max(a.x, b.x), Math.min(a.x + a.width, b.x + b.width)];
+  const [top, bottom] = [Math.max(a.y, b.y), Math.min(a.y + a.height, b.y + b.height)];
+  const isBeside = flow === 'x' ? right > left && top > bottom : bottom > top && left > right;
+  return isBeside
+    ? {
+        x: Math.min(left, right),
+        y: Math.min(top, bottom),
+        width: Math.abs(right - left),
+        height: Math.abs(bottom - top),
+      }
+    : null;
+}
+
 async function layoutOnce(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
@@ -1693,21 +1708,16 @@ async function layoutOnce(
   turnLines(false);
 
   const spots = (points: Point[]) => points.map((p) => ({ ...p, width: 0, height: 0 }));
-  const drawnBoxes = () =>
+  const drawnBoxes = (except?: string) =>
     edges.flatMap((e) => {
       const route = result.routes[e.id];
-      if (!route) return [];
+      if (!route || e.id === except) return [];
       const label = labelRect(route, edgeLabelText(e.data) ?? '');
       const parts = route.points.slice(1).map((p, i) => boundsOf(spots([route.points[i], p])));
       return label ? [...parts, label] : parts;
     });
-  const drawn = drawnBoxes();
-
-  const nodeBoxes = new Set(boxes.filter((b) => b.kind === 'node').map((b) => b.id));
-  const crowded = movedNodes.filter((n) => {
-    const below = nodeBoxes.has(n.id) && n.data.reasonSide === 'bottom';
-    const reason = below && !roomy.has(n.id) ? reasonRect(n) : null;
-    if (!reason) return false;
+  // Whether reason text of a node would run into something
+  const isCrowded = (n: GraphNode, reason: Rect, drawn: ReadonlyArray<Rect>) => {
     const node = getNodeRect(n);
     const room = inflate(reason, REASON_ROOM);
     const others = movedNodes.filter((o) => o.id !== n.id);
@@ -1721,6 +1731,14 @@ async function layoutOnce(
         rectContains(h, node) ? !rectContains(h, room) : rectsIntersect(room, h)
       )
     );
+  };
+  const drawn = drawnBoxes();
+
+  const nodeBoxes = new Set(boxes.filter((b) => b.kind === 'node').map((b) => b.id));
+  const crowded = movedNodes.filter((n) => {
+    const below = nodeBoxes.has(n.id) && n.data.reasonSide === 'bottom';
+    const reason = below && !roomy.has(n.id) ? reasonRect(n) : null;
+    return !!reason && isCrowded(n, reason, drawn);
   });
   if (crowded.length > 0) {
     const ids = [...roomy, ...crowded.map((n) => n.id)];
@@ -1746,16 +1764,39 @@ async function layoutOnce(
     ...frameRects,
   ]);
   const zoom = Math.min(SCREEN.width / size.width, SCREEN.height / size.height);
+  const drawingNow = () => ({
+    routes: result.routes,
+    handles: result.handles,
+    texts,
+    blocked: blockedBy(REASON_ROOM - CLEAR),
+    holders,
+  });
+  // Reason text between two parts that sit side by side across the flow sends the line around it. It
+  // moves to the other side of its part where that lets the line run straight.
+  const clearReasons = () => {
+    const { flow } = AXIS[direction];
+    for (const turn of turns) {
+      const { id, source, target } = turn;
+      const between = gapBetween(source, target, flow);
+      if (!between || !result.routes[id] || result.routes[id].points.length <= 3) continue;
+      const e = edges.find((edge) => edge.id === id)!;
+      for (const [i, n] of movedNodes.entries()) {
+        const reason = n.id === e.source || n.id === e.target ? reasonRect(n) : null;
+        if (!reason || !rectsIntersect(reason, between)) continue;
+        const reasonSide: ReasonSide = n.data.reasonSide === 'right' ? 'bottom' : 'right';
+        const moved = { ...n, data: { ...n.data, reasonSide } } as GraphNode;
+        const beside = reasonRect(moved)!;
+        if (!rectContains(size, beside) || isCrowded(n, beside, drawnBoxes(id))) continue;
+        movedNodes[i] = moved;
+        if (drawStraight(turn, drawingNow())) result.nodeData[n.id].reasonSide = reasonSide;
+        else movedNodes[i] = n;
+      }
+    }
+  };
   const shorten = () => {
     turnLines(true);
-    const { routes, handles } = result;
-    rerouteLines(turns, {
-      routes,
-      handles,
-      texts,
-      blocked: blockedBy(REASON_ROOM - CLEAR),
-      holders,
-    });
+    rerouteLines(turns, drawingNow());
+    clearReasons();
     placeNames();
   };
   return { result, zoom, shorten };

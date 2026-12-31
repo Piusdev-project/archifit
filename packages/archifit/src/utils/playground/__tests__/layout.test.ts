@@ -10,6 +10,7 @@ import {
 } from '../layout';
 import { arcBackEdges, crossingCount, labelRect, shortcut } from '../backEdges';
 import { edgeLabelSize } from '../edgePath';
+import { drawStraight } from '../reroute';
 import { buildDrawing } from '../mcp/diagram';
 import {
   boundsOf,
@@ -497,6 +498,30 @@ describe('autoLayout', () => {
       }
     );
 
+    it.each([
+      [
+        'n0@f0! n1?@f0 n2@f0 n3 n4@f0 n5@f0 n6@f0 n7@f0',
+        'n0>n1, n1>n2:every step is done, n2>n4, n4>n5, n5>n6, n6>n7, n1>n3:no',
+      ],
+      [
+        'n0@f0 n1@f0 n2@f0! n3?@f1 n4@f1 n6 n7@f2 n8@f2',
+        'n0>n1, n1>n2, n2>n3, n3>n4:every step is done, n6>n7, n7>n8, n3>n8:no',
+      ],
+    ])('moves a reason aside that is in the way to the step below, %s', async (steps, links) => {
+      const { nodes, edges } = await flowchart(steps, links, 'RIGHT');
+      const noted = nodes.find((n) => n.data.reason)!;
+      const rects = new Map(nodes.map((n) => [n.id, getNodeRect(n)]));
+      const isBelow = (e: GraphEdge) => {
+        const [a, b] = [rects.get(e.source)!, rects.get(e.target)!];
+        return b.y > a.y + a.height && b.x < a.x + a.width && a.x < b.x + b.width;
+      };
+      const down = edges.filter((e) => e.source === noted.id && isBelow(e));
+      expect(down.map((e) => e.data.route!.points.length)).toEqual([2]);
+      const reason = reasonRect(noted)!;
+      expect(edges.flatMap(lineBoxes).filter((part) => rectsIntersect(part, reason))).toEqual([]);
+      expect([...rects.values()].filter((r) => rectsIntersect(r, reason))).toEqual([]);
+    });
+
     it('still wraps when a shorter line removes a crossing from the unwrapped flow', async () => {
       const { nodes, frames } = await flowchart(
         'n6@f0 n7@f0 n8@f1 n9 n10@f1 n11?@f1 n12@f1 n13@f1 n14@f1',
@@ -820,6 +845,56 @@ describe('arcBackEdges', () => {
     expect(drawn(false)).toBe(844);
     expect(drawn(true)).toBe(100);
   });
+});
+
+describe('drawStraight', () => {
+  const upper = { x: 0, y: 0, width: 200, height: 56 };
+  const lower = { x: 40, y: 200, width: 200, height: 56 };
+  const corners = { source: false, target: false };
+
+  // Draws the line between two parts, one below the other, or side by side with `turned`.
+  const draw = (turned: boolean, blocked: Rect[] = []) => {
+    const turn = (r: Rect): Rect =>
+      turned ? { x: r.y, y: r.x, width: r.height, height: r.width } : r;
+    const [source, target] = [turn(upper), turn(lower)];
+    const around = [
+      [200, 28],
+      [300, 28],
+      [300, 150],
+      [140, 150],
+      [140, 200],
+    ].map(([x, y]) => (turned ? { x: y!, y: x! } : { x: x!, y: y! }));
+    const routes: Record<string, EdgeRoute> = { line: { points: around, source, target } };
+    const isDrawn = drawStraight(
+      { id: 'line', source, target, corners },
+      {
+        routes,
+        handles: { line: { sourceHandle: 'right', targetHandle: 'top' } },
+        texts: new Map(),
+        blocked: [source, target, ...blocked.map(turn)],
+        holders: [],
+      }
+    );
+    return { isDrawn, parts: boxesOn(routes.line!.points) };
+  };
+
+  it.each([
+    ['below', false],
+    ['beside', true],
+  ])('joins a part to one %s it, although their middles are not in line', (_, turned) => {
+    const { isDrawn, parts } = draw(turned);
+    expect(isDrawn).toBe(true);
+    expect(parts).toHaveLength(1);
+  });
+
+  it.each([false, true])(
+    'leaves the line as it is when something is between, turned %s',
+    (turned) => {
+      const { isDrawn, parts } = draw(turned, [{ x: 0, y: 100, width: 300, height: 20 }]);
+      expect(isDrawn).toBe(false);
+      expect(parts).toHaveLength(4);
+    }
+  );
 });
 
 describe('recommendDirection', () => {

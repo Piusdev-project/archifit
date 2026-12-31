@@ -38,9 +38,9 @@ interface Drawing {
   holders: ReadonlyArray<Rect>;
 }
 
-// Which ends a new way may use: the ones the line has, any free spot, or also a spot between two lines
-// that have to move apart for it
-type Ends = 'same' | 'free' | 'crowded';
+// Which ends a new way may use: the ones the line has, any free spot, also a spot between two lines
+// that have to move apart for it, or two spots right across from each other
+type Ends = 'same' | 'free' | 'crowded' | 'facing';
 
 // Closest that two lines run beside each other. The layout uses the same gap.
 const LINE_GAP = 10;
@@ -124,6 +124,31 @@ const portsOf = ({ points }: EdgeRoute, { sourceHandle, targetHandle }: Handles)
     return [portAt(node, side, at[OTHER[axisOf(side)]], Math.min(STUB, lengthOf([at, bend])))];
   });
 
+// The two spots in the widest gap between line ends where the nodes face each other
+function facingPorts(
+  { id, source, target, corners }: Turn,
+  routes: Drawing['routes']
+): [Port[], Port[]] {
+  const isBeside = (axis: Axis) =>
+    source[axis] < target[axis] + target[SIZE[axis]] &&
+    target[axis] < source[axis] + source[SIZE[axis]];
+  const along = isBeside('x') ? 'x' : 'y';
+  const across = OTHER[along];
+  const sides = along === 'x' ? (['bottom', 'top'] as const) : (['right', 'left'] as const);
+  const [out, into] = source[across] < target[across] ? sides : [sides[1], sides[0]];
+  const low = Math.max(source[along], target[along]);
+  const high = Math.min(source[along] + source[SIZE[along]], target[along] + target[SIZE[along]]);
+  const ends = [...endsOn(routes, source, out, id), ...endsOn(routes, target, into, id)];
+  const stops = [low, ...ends.map((e) => e.spot).filter((v) => v > low && v < high), high].sort(
+    (a, b) => a - b
+  );
+  const gaps = stops.slice(1).map((to, i) => ({ size: to - stops[i], spot: (to + stops[i]) / 2 }));
+  const { spot } = gaps.reduce((best, gap) => (gap.size > best.size ? gap : best));
+  const corner = corners.source ? source : corners.target ? target : null;
+  const at = corner ? corner[along] + corner[SIZE[along]] / 2 : spot;
+  return [[portAt(source, out, at)], [portAt(target, into, at)]];
+}
+
 function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
   const { id, source, target, corners } = turn;
   const { routes, handles, blocked, holders } = drawing;
@@ -173,13 +198,17 @@ function search(turn: Turn, drawing: Drawing, extent: Rect, ends: Ends) {
     return !solid.some((r) => rectsIntersect(r, box(start, out)));
   };
   const room = crowded ? TIGHT_GAP : LINE_GAP;
+  const free = () =>
+    ends === 'facing'
+      ? facingPorts(turn, routes)
+      : [
+          portsOn(routes, source, id, corners.source, room),
+          portsOn(routes, target, id, corners.target, room),
+        ];
   const [from, to] =
     ends === 'same'
       ? portsOf(routes[id], handles[id])
-      : [
-          portsOn(routes, source, id, corners.source, room).filter(isClear),
-          portsOn(routes, target, id, corners.target, room).filter(isClear),
-        ];
+      : free().map((ports) => ports.filter(isClear));
   const walls = { x: wallsAlong('x'), y: wallsAlong('y') };
   return findRoute(from, to, walls, area);
 }
@@ -252,13 +281,16 @@ function labelFor(
     });
 }
 
-// Edits routes and handles in place. A line stays as it was when no better way is found.
-export function rerouteLines(turns: ReadonlyArray<Turn>, drawing: Drawing): void {
+// Draws a line a new way if there is one that `isBetter`, and that crosses no more and leaves a clear
+// spot for the label. Edits routes and handles in place.
+function reroute(
+  turn: Turn,
+  drawing: Drawing,
+  ends: Ends,
+  isBetter: (points: Point[]) => boolean
+): boolean {
   const { routes, handles, texts, blocked, holders } = drawing;
-  const open = turns.filter(
-    ({ id, source, target }) =>
-      routes[id] && !rectContains(source, target) && !rectContains(target, source)
-  );
+  const { id, corners } = turn;
   // A new way may leave room for one line around everything that is drawn. More would make the text
   // smaller on the screen.
   const drawn = boundsOf([
@@ -268,51 +300,59 @@ export function rerouteLines(turns: ReadonlyArray<Turn>, drawing: Drawing): void
     ...Object.values(routes).map(({ points }) => boxesOf(points).bounds),
   ]);
   const extent = inflate(drawn, STUB);
+  const found = search(turn, drawing, extent, ends);
+  if (!found || !isBetter(found.points)) return false;
+  const next =
+    ends === 'crowded'
+      ? makeRoom(turn, found, drawing)
+      : new Map([[id, { ...routes[id], points: found.points }]]);
+  if (!next) return false;
 
-  const reroute = (turn: Turn, ends: Ends, isBetter: (points: Point[]) => boolean) => {
-    const found = search(turn, drawing, extent, ends);
-    if (!found || !isBetter(found.points)) return;
-    const { id, corners } = turn;
-    const next =
-      ends === 'crowded'
-        ? makeRoom(turn, found, drawing)
-        : new Map([[id, { ...routes[id], points: found.points }]]);
-    if (!next) return;
+  const still = linesBut(routes, next);
+  const crossed = (moving: Point[][]) =>
+    moving.reduce((sum, line, i) => sum + crossings(line, [...still, ...moving.slice(i + 1)]), 0);
+  const moved = [...next.values()].map((r) => r.points);
+  if (crossed(moved) > crossed([...next.keys()].map((key) => routes[key].points))) return false;
 
-    const still = linesBut(routes, next);
-    const crossed = (moving: Point[][]) =>
-      moving.reduce((sum, line, i) => sum + crossings(line, [...still, ...moving.slice(i + 1)]), 0);
-    const moved = [...next.values()].map((r) => r.points);
-    if (crossed(moved) > crossed([...next.keys()].map((key) => routes[key].points))) return;
+  const labels = labelsBut({ routes: { ...routes, ...Object.fromEntries(next) }, texts }, id);
+  const lines = [...still, ...moved];
+  if (ends === 'crowded') {
+    const tooClose = moved.some((line) =>
+      lines.some(
+        (other) =>
+          other !== line &&
+          boxesOf(line).parts.some((part) => touches(other, grow(part, 0, LINE_GAP - 1)))
+      )
+    );
+    if (tooClose || moved.some((line) => labels.some((r) => touches(line, r)))) return false;
+  }
+  const route = next.get(id)!;
+  const text = texts.get(id);
+  if (route.label && text) {
+    const label = labelFor(route, text, corners.source, drawing, lines, labels, extent);
+    if (!label) return false;
+    next.set(id, { ...route, label });
+  }
+  for (const [key, value] of next) routes[key] = value;
+  handles[id] = { sourceHandle: found.from.side, targetHandle: found.to.side };
+  return true;
+}
 
-    const labels = labelsBut({ routes: { ...routes, ...Object.fromEntries(next) }, texts }, id);
-    const lines = [...still, ...moved];
-    if (ends === 'crowded') {
-      const tooClose = moved.some((line) =>
-        lines.some(
-          (other) =>
-            other !== line &&
-            boxesOf(line).parts.some((part) => touches(other, grow(part, 0, LINE_GAP - 1)))
-        )
-      );
-      if (tooClose || moved.some((line) => labels.some((r) => touches(line, r)))) return;
-    }
-    const route = next.get(id)!;
-    const text = texts.get(id);
-    if (route.label && text) {
-      const label = labelFor(route, text, corners.source, drawing, lines, labels, extent);
-      if (!label) return;
-      next.set(id, { ...route, label });
-    }
-    for (const [key, value] of next) routes[key] = value;
-    handles[id] = { sourceHandle: found.from.side, targetHandle: found.to.side };
-  };
+// Draws a line straight between two nodes side by side, if nothing is in the way.
+export const drawStraight = (turn: Turn, drawing: Drawing): boolean =>
+  reroute(turn, drawing, 'facing', (points) => points.length === 2);
 
+export function rerouteLines(turns: ReadonlyArray<Turn>, drawing: Drawing): void {
+  const { routes, blocked } = drawing;
+  const open = turns.filter(
+    ({ id, source, target }) =>
+      routes[id] && !rectContains(source, target) && !rectContains(target, source)
+  );
   for (const turn of open) {
     for (const ends of ['free', 'crowded'] as const) {
       const { points } = routes[turn.id];
       if (!goesAround(points)) break;
-      reroute(turn, ends, (next) => lengthOf(next) < lengthOf(points) - 1);
+      reroute(turn, drawing, ends, (next) => lengthOf(next) < lengthOf(points) - 1);
     }
   }
   // A line may run through a frame name although another way is no longer.
@@ -322,6 +362,7 @@ export function rerouteLines(turns: ReadonlyArray<Turn>, drawing: Drawing): void
     if (entered(points) === 0) continue;
     reroute(
       turn,
+      drawing,
       'same',
       (next) => lengthOf(next) < lengthOf(points) + 1 && entered(next) < entered(points)
     );
