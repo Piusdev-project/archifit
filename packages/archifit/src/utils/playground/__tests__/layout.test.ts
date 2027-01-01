@@ -10,9 +10,12 @@ import {
 } from '../layout';
 import { arcBackEdges, crossingCount, labelRect, shortcut, LINE_ROOM } from '../backEdges';
 import { edgeLabelSize } from '../edgePath';
+import { findRoute } from '../findRoute';
+import { drawStraight, rerouteLines } from '../reroute';
 import { buildDrawing } from '../mcp/diagram';
 import {
   boundsOf,
+  FRAME_TITLE_HEIGHT,
   getFrameRect,
   getNodeRect,
   inflate,
@@ -191,6 +194,32 @@ const smallSteps = (points: Line) =>
 
 const lineBoxes = ({ data }: GraphEdge) => boxesOn(data.route!.points);
 const routeLength = ({ data }: GraphEdge) => lengthOf(data.route!.points);
+
+// Lines that run far around instead of straight to their end
+const detours = (edges: GraphEdge[]) =>
+  edges.filter((e) => {
+    const points = e.data.route!.points;
+    return routeLength(e) > lengthOf([points[0]!, points.at(-1)!]) * 1.5 + 200;
+  });
+
+// Parts that a line passes through, other than the ones it joins
+const partsHit = (nodes: GraphNode[], edges: GraphEdge[], room = 0) =>
+  edges.flatMap((e) =>
+    nodes.filter(
+      (n) =>
+        n.id !== e.source &&
+        n.id !== e.target &&
+        lineBoxes(e).some((part) => rectsIntersect(part, inflate(getNodeRect(n), room)))
+    )
+  );
+
+// Line ends less than 10 px apart. Lines may share a corner of a decision.
+const tightEnds = (edges: GraphEdge[]) => {
+  const ends = edges.flatMap((e) => [e.data.route!.points[0]!, e.data.route!.points.at(-1)!]);
+  return ends.flatMap((a, i) =>
+    ends.slice(i + 1).filter((b) => lengthOf([a, b]) > 0.01 && lengthOf([a, b]) < 9.99)
+  );
+};
 
 describe('autoLayout', () => {
   it.each(['RIGHT', 'DOWN'] as const)(
@@ -391,6 +420,196 @@ describe('autoLayout', () => {
     }
   );
 
+  it.each([
+    ['RIGHT', 'n2 n3?@f1 n4?@f1', 'n2>n3, n4>n3:not yet ready, n4>n2'],
+    ['DOWN', 'n2 n3?@f1 n4?@f1', 'n2>n3, n4>n3:not yet ready, n4>n2'],
+    ['RIGHT', 'n1? n3@f1 n5@f1', 'n3>n5, n1>n3:not yet ready, n3>n1'],
+    ['DOWN', 'n1? n2? n5', 'n1>n2:yes, n2>n1:no'],
+    // The lines beside it leave no room for a way out of the usual sides.
+    ['RIGHT', 'n0 n1@f0 n3@f0 n4@f0 n5@f0', 'n0>n1, n3>n4, n4>n5:no, n4>n0, n4>n3'],
+    ['DOWN', 'n4 n5!', 'n4>n5, n5>n4'],
+    ['DOWN', 'n0 n1@f0 n3 n4@f0', 'n0>n1, n3>n4, n4>n0, n4>n3'],
+    // The only short way runs closer than 14 px to a part.
+    [
+      'RIGHT',
+      'n0@f0 n1 n2@f0 n3@f1 n4@f1',
+      'n0>n4:retry later, n0>n3, n4>n2, n4>n3, n2>n3:not yet ready, n3>n0:send the parcel',
+    ],
+    // The only short way runs between two lines that have to move apart.
+    [
+      'RIGHT',
+      'n0@f0 n1@f0 n2@f1 n3@f1',
+      'n2>n1:not yet ready, n3>n1:send the parcel, n2>n0, n1>n0, n1>n2, ' +
+        'n3>n2:send the parcel, n2>n3:not yet ready',
+    ],
+    [
+      'DOWN',
+      'n0@f0 n1@f0 n2@f1 n3@f1 n4@f1',
+      'n4>n2:not yet ready, n2>n3:send the parcel, n3>n4:not yet ready, ' +
+        'n3>n1:send the parcel, n3>n2:retry later',
+    ],
+  ] as const)(
+    'sends no line around a flow that does not wrap in %s, %s',
+    async (direction, steps, links) => {
+      const { nodes, edges } = await flowchart(steps, links, direction);
+      expect(detours(edges).map((e) => e.data.label)).toEqual([]);
+      expect(partsHit(nodes, edges).map((n) => n.data.label)).toEqual([]);
+      expect(tightEnds(edges)).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['n0! n1@f0 n2@f1 n3@f1', 'n0>n1, n1>n2, n2>n3, n2>n0'],
+    [
+      'n1?@f0 n2?@f0 n3@f1 n4? n5@f1 n6 n8',
+      'n2>n3:retry later, n3>n4, n4>n5:every step is done, n1>n8:no',
+    ],
+  ])('leaves a part in line with the way past its neighbor, %s', async (steps, links) => {
+    const { edges } = await flowchart(steps, links, 'DOWN');
+    expect(edges.flatMap((e) => smallSteps(e.data.route!.points))).toEqual([]);
+  });
+
+  // Without the rule for it, each of these gets a step under 20 px in the middle of a line.
+  it.each([
+    [
+      'n0 n1@f0 n2@f0 n3 n4@f0 n5@f1',
+      'n4>n2, n3>n5:send the parcel, n1>n4, n5>n1:not yet ready, n4>n5, n4>n0:retry later',
+    ],
+    [
+      'n0 n1 n2 n3@f0 n4@f1',
+      'n1>n4:retry later, n0>n3, n4>n2, n2>n1:retry later, n3>n0, n4>n0, n2>n0',
+    ],
+    [
+      'n0 n1 n2@f1 n3@f1 n4@f1',
+      'n0>n4:send the parcel, n2>n0:retry later, n1>n2:send the parcel, n1>n0:retry later, ' +
+        'n0>n2:not yet ready, n2>n1:send the parcel, n4>n3:send the parcel',
+    ],
+    ['n0@f0 n1@f0 n2@f1 n3@f1', 'n1>n2:send the parcel, n3>n2, n2>n3, n3>n0:every step is done'],
+    // Another line was in the way of the step before that one took a new way.
+    ['n0@f0 n1@f0 n2@f1 n3@f1!', 'n1>n2, n2>n3, n0>n1, n1>n0, n0>n3'],
+  ])('leaves no small step when it shortens a line, %s', async (steps, links) => {
+    const { edges } = await flowchart(steps, links, 'RIGHT');
+    expect(edges.flatMap((e) => smallSteps(e.data.route!.points))).toEqual([]);
+  });
+
+  // Without the rules for it, a line in each of these comes within 14 px of a part.
+  it.each([
+    [
+      'RIGHT',
+      'n0@f0 n1 n2@f0 n3@f1 n4@f1',
+      'n3>n4:retry later, n2>n3, n1>n0:not yet ready, n4>n2, n1>n4:retry later, n4>n0, ' +
+        'n2>n0, n0>n4:retry later',
+    ],
+    ['RIGHT', 'n2@f0 n3@f0 n4 n12?@f1 n14@f1', 'n2>n3, n4>n14, n12>n3:no, n2>n4'],
+    ['DOWN', 'n0@f0 n1@f0! n2 n5?', 'n0>n1, n0>n2, n5>n2:send back'],
+    ['DOWN', 'n0@f0 n1?@f0 n2@f1 n3@f1', 'n2>n3, n1>n2, n0>n1, n2>n1:no, n1>n0'],
+    ['DOWN', 'n0? n1 n2? n3?', 'n1>n2, n2>n3:no, n2>n0:send the parcel, n0>n2, n0>n1:retry later'],
+    ['DOWN', 'n0 n1 n2! n3? n4?', 'n2>n3, n1>n2, n4>n1:send the parcel, n1>n4:no, n2>n4, n0>n3'],
+    [
+      'RIGHT',
+      'n0 n1@f0 n2 n3@f0',
+      'n1>n3:no, n0>n2:every step is done, n0>n1, n2>n0, n0>n3:retry later, n2>n3',
+    ],
+    [
+      'RIGHT',
+      'n0?@f0 n1@f0! n2@f0 n3 n4@f0 n5@f0',
+      'n3>n4, n5>n0:every step is done, n2>n3, n3>n0:no, n0>n1:every step is done, n1>n2, ' +
+        'n1>n3, n3>n1',
+    ],
+    ['DOWN', 'n0@f0 n1@f0 n2@f0 n3@f1! n4@f1', 'n3>n4, n0>n1, n3>n1, n2>n0, n2>n4:no, n4>n0'],
+  ] as const)(
+    'brings no line close to a part when it shortens it in %s, %s',
+    async (direction, steps, links) => {
+      const { nodes, edges } = await flowchart(steps, links, direction);
+      expect(partsHit(nodes, edges, 13.9).map((n) => n.data.label)).toEqual([]);
+    }
+  );
+
+  it.each([
+    [
+      'n0@f0 n1@f0 n2?@f0 n3@f1 n4@f1 n5@f1',
+      'n4>n5:send the parcel, n2>n5, n2>n4:every step is done, n5>n0:send the parcel, n1>n2, ' +
+        'n3>n4',
+    ],
+    [
+      'n0 n1?@f0 n2?@f0 n3@f0 n4@f0!',
+      'n4>n2, n0>n4:every step is done, n0>n1, n2>n0:no, n2>n3:no, n1>n2:no, n3>n4, n1>n0',
+    ],
+  ])('leaves room for the arrowhead when it shortens a line, %s', async (steps, links) => {
+    const { edges } = await flowchart(steps, links, 'DOWN');
+    const ends = edges.flatMap((e) => [lineBoxes(e)[0]!, lineBoxes(e).at(-1)!]);
+    expect(Math.min(...ends.map((r) => r.width + r.height))).toBeGreaterThanOrEqual(14);
+  });
+
+  it.each([
+    // The shorter way has no clear spot for the label.
+    ['n0@f0 n1?@f0 n2@f1! n3@f1', 'n0>n1:no, n1>n2:retry later, n2>n3, n2>n0'],
+    // The nearest spot on the shorter way is outside of the drawing.
+    ['n0? n1? n2? n3', 'n2>n1, n0>n1, n2>n0:send the parcel, n1>n2:no'],
+  ])('keeps a label at its line and in the drawing, %s', async (steps, links) => {
+    const { nodes, edges } = await flowchart(steps, links, 'DOWN');
+    const drawn = boundsOf([...nodes.map(getNodeRect), ...edges.flatMap(lineBoxes)]);
+    for (const e of edges.filter((edge) => edge.data.label)) {
+      const label = labelRect(e.data.route!, e.data.label!)!;
+      const isBeside = lineBoxes(e).some((part) => rectsIntersect(inflate(part, 8), label));
+      expect([e.data.label, isBeside, rectContains(drawn, label)]).toEqual([
+        e.data.label,
+        true,
+        true,
+      ]);
+    }
+  });
+
+  it('gives a line that takes a new way room beside the others', async () => {
+    const { edges } = await flowchart(
+      'n0@f0 n1@f0 n2@f0 n3@f1 n4?@f1 n6?',
+      'n0>n1, n1>n2:every step is done, n1>n3, n1>n4:no, n4>n6:send back, n6>n2:not yet ready',
+      'RIGHT'
+    );
+    const lines = edges.map((e) => e.data.route!.points);
+    const gaps = lines.flatMap((a, i) => lines.slice(i + 1).map((b) => gapBetween(a, b)));
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(LINE_ROOM);
+  });
+
+  it('moves two lines apart that run too close, even if one comes closer to a part', async () => {
+    const { edges } = await flowchart(
+      'n0?@f0 n1 n2?@f0 n3?@f0 n4?@f0',
+      'n3>n4, n4>n2, n1>n2:every step is done, n0>n1, n2>n3:every step is done, n2>n1, ' +
+        'n1>n3:every step is done',
+      'RIGHT'
+    );
+    const lines = edges.map((e) => e.data.route!.points);
+    const gaps = lines.flatMap((a, i) => lines.slice(i + 1).map((b) => gapBetween(a, b)));
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(14);
+  });
+
+  it.each([
+    ['RIGHT', 'n1 n2 n3@f1 n4 n5@f1', 'n2>n3, n3>n4, n4>n5, n1>n4'],
+    [
+      'DOWN',
+      'n0@f0 n1@f0 n2@f0 n3@f0 n4?@f1 n5?@f1 n6@f1 n7@f1',
+      'n0>n1, n1>n2, n2>n3, n3>n4, n4>n5:yes, n5>n6:approved, n6>n7, n4>n3:medium, ' +
+        'n5>n2:large, n5>n1:no',
+    ],
+    ['RIGHT', 'n0 n1 n2 n3@f3 n4', 'n0>n1, n1>n2, n2>n3, n3>n4, n0>n4'],
+    ['RIGHT', 'n2? n3@f1 n5?@f1 n6 n7', 'n2>n3:no, n5>n6:no, n2>n6:not yet ready, n5>n7:no'],
+  ] as const)(
+    'takes a line beside a frame name instead of through it in %s',
+    async (direction, steps, links) => {
+      const { edges, frames } = await flowchart(steps, links, direction);
+      const names = frames!.map(getFrameRect).map((r) => ({
+        x: r.x,
+        y: r.y - FRAME_TITLE_HEIGHT,
+        width: 60,
+        height: FRAME_TITLE_HEIGHT,
+      }));
+      const hits = edges.filter((e) =>
+        lineBoxes(e).some((part) => names.some((name) => rectsIntersect(part, name)))
+      );
+      expect(hits.map((e) => [e.source, e.target])).toEqual([]);
+    }
+  );
+
   describe('a wrapped flow', () => {
     it.each([
       ['RIGHT', [2, 3, 3], 0, ['bottom', 'top']],
@@ -444,21 +663,44 @@ describe('autoLayout', () => {
       'draws every line of a branch without a detour in %s',
       async (direction, before) => {
         const { nodes, edges } = await review(before, direction);
-        const detours = edges.filter((e) => {
-          const [start, end] = [e.data.route!.points[0]!, e.data.route!.points.at(-1)!];
-          const straight = Math.abs(start.x - end.x) + Math.abs(start.y - end.y);
-          return routeLength(e) > straight * 1.5 + 200;
-        });
-        expect(detours.map((e) => e.data.label)).toEqual([]);
-        for (const edge of edges) {
-          const others = nodes.filter((n) => n.id !== edge.source && n.id !== edge.target);
-          const hits = others.filter((n) =>
-            lineBoxes(edge).some((part) => rectsIntersect(part, getNodeRect(n)))
-          );
-          expect(hits.map((n) => n.data.label)).toEqual([]);
-        }
+        expect(detours(edges).map((e) => e.data.label)).toEqual([]);
+        expect(partsHit(nodes, edges).map((n) => n.data.label)).toEqual([]);
       }
     );
+
+    it.each([
+      [
+        'n0@f0! n1?@f0 n2@f0 n3 n4@f0 n5@f0 n6@f0 n7@f0',
+        'n0>n1, n1>n2:every step is done, n2>n4, n4>n5, n5>n6, n6>n7, n1>n3:no',
+      ],
+      [
+        'n0@f0 n1@f0 n2@f0! n3?@f1 n4@f1 n6 n7@f2 n8@f2',
+        'n0>n1, n1>n2, n2>n3, n3>n4:every step is done, n6>n7, n7>n8, n3>n8:no',
+      ],
+    ])('moves a reason aside that is in the way to the step below, %s', async (steps, links) => {
+      const { nodes, edges } = await flowchart(steps, links, 'RIGHT');
+      const noted = nodes.find((n) => n.data.reason)!;
+      const rects = new Map(nodes.map((n) => [n.id, getNodeRect(n)]));
+      const isBelow = (e: GraphEdge) => {
+        const [a, b] = [rects.get(e.source)!, rects.get(e.target)!];
+        return b.y > a.y + a.height && b.x < a.x + a.width && a.x < b.x + b.width;
+      };
+      const down = edges.filter((e) => e.source === noted.id && isBelow(e));
+      expect(down.map((e) => e.data.route!.points.length)).toEqual([2]);
+      const reason = reasonRect(noted)!;
+      expect(edges.flatMap(lineBoxes).filter((part) => rectsIntersect(part, reason))).toEqual([]);
+      expect([...rects.values()].filter((r) => rectsIntersect(r, reason))).toEqual([]);
+    });
+
+    it('leaves a reason where it is when a line runs on its other side', async () => {
+      const { nodes, edges } = await flowchart(
+        'n0 n5 n7 n8 n9! n10? n11 n12 n14 n15',
+        'n0>n7, n7>n8, n8>n9, n9>n10:no, n10>n11:retry later, n11>n12, n9>n14, n12>n15, n10>n5',
+        'RIGHT'
+      );
+      const reason = reasonRect(nodes.find((n) => n.data.reason)!)!;
+      expect(edges.flatMap(lineBoxes).filter((part) => rectsIntersect(part, reason))).toEqual([]);
+    });
 
     it.each([
       ['RIGHT', 4],
@@ -657,6 +899,19 @@ describe('shortcut', () => {
       expect(crossingCount([cut(transposed, { others: [other] }), other])).toBe(0);
     });
 
+    it('does not cross a line twice that it crossed once before', () => {
+      const other = [
+        { x: -30, y: 50 },
+        { x: 200, y: 50 },
+        { x: 200, y: 150 },
+        { x: -30, y: 150 },
+      ];
+      const meets = boxesOn(cut(transposed, { others: [other] })).flatMap((part) =>
+        boxesOn(other).filter((o) => rectsIntersect(part, o))
+      );
+      expect(meets.length).toBeLessThanOrEqual(1);
+    });
+
     it('keeps the part of the line that its label sits beside', () => {
       const label = { x: 503, y: 40, width: 60, height: 18 };
       const near = boxesOn(cut(transposed, { label })).filter((b) =>
@@ -674,7 +929,14 @@ describe('arcBackEdges', () => {
   // turned, so they run from top to bottom.
   const draw = (
     lines: Line[],
-    { blocked = [] as Rect[], text = '', label = {}, wrapped = true, down = false } = {}
+    {
+      blocked = [] as Rect[],
+      text = '',
+      label = {},
+      shorten = true,
+      wrapped = true,
+      down = false,
+    } = {}
   ) => {
     const flip = <T extends { x: number; y: number }>(p: T): T =>
       down ? { ...p, x: p.y, y: p.x } : p;
@@ -696,6 +958,7 @@ describe('arcBackEdges', () => {
       after: down ? 'right' : 'bottom',
       blocked: blocked.map(flipRect),
       holders: [],
+      shorten,
       wrapped,
     });
     return lines.map((_, id) => ({ ...routes[id]!, points: routes[id]!.points.map(flip) }));
@@ -811,6 +1074,7 @@ describe('arcBackEdges', () => {
           after: 'bottom',
           blocked: [source, target],
           holders,
+          shorten: true,
           wrapped: true,
         }
       );
@@ -873,6 +1137,7 @@ describe('arcBackEdges', () => {
         after: 'bottom',
         blocked: [],
         holders: [],
+        shorten: true,
         wrapped: true,
       });
       expect(along(Object.values(routes).map(({ points }) => points))).toBe(0);
@@ -880,12 +1145,62 @@ describe('arcBackEdges', () => {
     expect(checked).toBeGreaterThan(0);
   });
 
-  it('shortens a line only where the flow is wrapped', () => {
-    const lengths = [false, true].map((wrapped) =>
-      lengthOf(draw([detour], { wrapped })[0]!.points)
+  it('shortens a line only when asked to', () => {
+    const lengths = [false, true].map((shorten) =>
+      lengthOf(draw([detour], { shorten, wrapped: false })[0]!.points)
     );
     expect(lengths).toEqual([lengthOf(detour), detour.at(-1)!.x - detour[0]!.x]);
   });
+});
+
+describe('drawStraight', () => {
+  const upper = { x: 0, y: 0, width: 200, height: 56 };
+  const lower = { x: 40, y: 200, width: 200, height: 56 };
+  const corners = { source: false, target: false };
+
+  // Draws the line between two parts, one below the other, or side by side with `turned`.
+  const draw = (turned: boolean, blocked: Rect[] = []) => {
+    const turn = (r: Rect): Rect =>
+      turned ? { x: r.y, y: r.x, width: r.height, height: r.width } : r;
+    const [source, target] = [turn(upper), turn(lower)];
+    const around = [
+      [200, 28],
+      [300, 28],
+      [300, 150],
+      [140, 150],
+      [140, 200],
+    ].map(([x, y]) => (turned ? { x: y!, y: x! } : { x: x!, y: y! }));
+    const routes: Record<string, EdgeRoute> = { line: { points: around, source, target } };
+    const isDrawn = drawStraight(
+      { id: 'line', source, target, corners },
+      {
+        routes,
+        handles: { line: { sourceHandle: 'right', targetHandle: 'top' } },
+        texts: new Map(),
+        blocked: [source, target, ...blocked.map(turn)],
+        holders: [],
+      }
+    );
+    return { isDrawn, parts: boxesOn(routes.line!.points) };
+  };
+
+  it.each([
+    ['below', false],
+    ['beside', true],
+  ])('joins a part to one %s it, although their middles are not in line', (_, turned) => {
+    const { isDrawn, parts } = draw(turned);
+    expect(isDrawn).toBe(true);
+    expect(parts).toHaveLength(1);
+  });
+
+  it.each([false, true])(
+    'leaves the line as it is when something is between, turned %s',
+    (turned) => {
+      const { isDrawn, parts } = draw(turned, [{ x: 0, y: 100, width: 300, height: 20 }]);
+      expect(isDrawn).toBe(false);
+      expect(parts).toHaveLength(4);
+    }
+  );
 });
 
 describe('recommendDirection', () => {
@@ -912,5 +1227,199 @@ describe('recommendDirection', () => {
     const { nodes, edges } = await fan(2);
     expect(await recommendDirection(nodes, edges, [], 'DOWN')).toBeNull();
     expect(await recommendDirection(nodes, edges, [], 'RIGHT')).toBeNull();
+  });
+});
+
+describe('rerouteLines', () => {
+  const node = { x: 0, y: 0, width: 200, height: 56 };
+  const far = { x: 600, y: 100, width: 200, height: 56 };
+  const corners = { source: false, target: false };
+  // Walls above and below, with a gap for the lines that leave the node on its right
+  const walls = [-60, 66].flatMap((y) => [
+    { x: -400, y, width: 640, height: 50 },
+    { x: 280, y, width: 280, height: 50 },
+  ]);
+
+  // A line back to the node goes around, because two others leave where it could enter.
+  const draw = (blocked: Rect[] = [], other?: Pick<EdgeRoute, 'points' | 'label'>) => {
+    const line = (...points: number[][]): EdgeRoute => ({
+      points: points.map(([x, y]) => ({ x: x!, y: y! })),
+      source: node,
+      target: node,
+    });
+    const routes: Record<string, EdgeRoute> = {
+      back: line([800, 128], [830, 128], [830, 300], [-430, 300], [-430, 28], [0, 28]),
+      up: line([200, 19], [250, 19], [250, -200]),
+      down: line([200, 37], [270, 37], [270, 260]),
+    };
+    if (other) routes.other = { ...routes.up!, ...other };
+    // Its label is 5 px below the line.
+    routes.down!.label = { x: 230, y: 42, side: 'bottom' };
+    const before = lengthOf(routes.back!.points);
+    rerouteLines([{ id: 'back', source: far, target: node, corners }], {
+      routes,
+      handles: {},
+      texts: new Map([
+        ['down', 'ok'],
+        ['other', 'ok'],
+      ]),
+      blocked: [node, far, ...walls, ...blocked],
+      holders: [],
+    });
+    return { routes, isShorter: lengthOf(routes.back!.points) < before };
+  };
+
+  it('moves the lines beside a new way apart, with their labels', () => {
+    const { routes, isShorter } = draw();
+    expect(isShorter).toBe(true);
+    const spots = Object.values(routes)
+      .flatMap(({ points }) => [points[0]!, points.at(-1)!])
+      .filter((p) => p.x === node.x + node.width)
+      .map((p) => p.y)
+      .sort((a, b) => a - b);
+    expect(spots).toHaveLength(3);
+    expect(Math.min(...spots.slice(1).map((y, i) => y - spots[i]!))).toBeGreaterThanOrEqual(14);
+    const { label, points } = routes.down!;
+    expect(label!.y - points[0]!.y).toBeCloseTo(5);
+  });
+
+  it('keeps the way around when a line beside it would move into a part', () => {
+    expect(draw([{ x: 215, y: -5, width: 30, height: 17 }]).isShorter).toBe(false);
+  });
+
+  // The line above the new way moves up by 10 px, from 19 to 9.
+  const aside = [
+    { x: 900, y: 0 },
+    { x: 900, y: 50 },
+  ];
+  it.each([
+    ['cross another', { points: [230, 230].map((x, i) => ({ x, y: i ? 14 : -40 })) }],
+    ['run close to another', { points: [205, 225].map((x) => ({ x, y: -3 })) }],
+    ['run under a label', { points: aside, label: { x: 230, y: 14, side: 'top' as const } }],
+  ])('keeps the way around when a line beside it would %s', (_, other) => {
+    expect(draw([], { points: aside }).isShorter).toBe(true);
+    expect(draw([], other).isShorter).toBe(false);
+  });
+
+  it('leaves a node close to its corner to run straight past a part', () => {
+    const target = { x: 600, y: -20, width: 200, height: 56 };
+    const routes: Record<string, EdgeRoute> = {
+      line: {
+        points: [
+          { x: 100, y: 56 },
+          { x: 100, y: 400 },
+          { x: 700, y: 400 },
+          { x: 700, y: 36 },
+        ],
+        source: node,
+        target,
+      },
+    };
+    rerouteLines([{ id: 'line', source: node, target, corners }], {
+      routes,
+      handles: {},
+      texts: new Map(),
+      blocked: [node, target, { x: 240, y: 24, width: 300, height: 300 }],
+      holders: [],
+    });
+    expect(routes.line!.points).toEqual([
+      { x: 200, y: 10 },
+      { x: 600, y: 10 },
+    ]);
+  });
+
+  it('leaves a node where it can turn into a small one without a step', () => {
+    const target = { x: 82, y: 300, width: 36, height: 36 };
+    const line = (...points: number[][]): EdgeRoute => ({
+      points: points.map(([x, y]) => ({ x: x!, y: y! })),
+      source: node,
+      target,
+    });
+    const routes: Record<string, EdgeRoute> = {
+      line: line([100, 56], [100, 100], [600, 100], [600, 280], [100, 280], [100, 300]),
+      other: { ...line([500, 250], [100, 250], [100, 300]), source: far },
+    };
+    rerouteLines([{ id: 'line', source: node, target, corners }], {
+      routes,
+      handles: {},
+      texts: new Map(),
+      blocked: [node, target],
+      holders: [],
+    });
+    const { points } = routes.line!;
+    expect(points).toHaveLength(3);
+    expect(points[0]).toEqual({ x: 62, y: 56 });
+  });
+});
+
+describe('findRoute', () => {
+  it('finds its way back when two walls are a rounding error apart', () => {
+    const third = 1 / 3;
+    const walls = [
+      { x: 288, y: 47 + 2 * third, width: 34, height: 114 + 2 * third },
+      { x: 65, y: 162.33333333333337, width: 45, height: 32 },
+    ];
+    const route = findRoute(
+      [{ side: 'right', at: { x: 0, y: 44 + 2 * third }, out: { x: 20, y: 44 + 2 * third } }],
+      [{ side: 'left', at: { x: 533, y: 174 + third }, out: { x: 513, y: 174 + third } }],
+      { x: walls, y: walls },
+      { x: -500, y: -500, width: 1500, height: 1500 },
+      5000
+    );
+    expect(lengthOf(route!.points)).toBeCloseTo(533 + 129 + 2 * third);
+  });
+
+  type XY = { x: number; y: number };
+  // A plain Dijkstra over the same stops. A bend costs 40.
+  const leastCost = (start: XY, end: XY, wall: Rect) => {
+    const stops = (a: number, b: number, low: number, size: number) =>
+      [...new Set([a, b, low, low + size])].sort((m, n) => m - n);
+    const xs = stops(start.x, end.x, wall.x, wall.width);
+    const ys = stops(start.y, end.y, wall.y, wall.height);
+    const open = [{ i: xs.indexOf(start.x), j: ys.indexOf(start.y), axis: 'x', cost: 0 }];
+    const done = new Set<string>();
+    while (open.length > 0) {
+      const { i, j, axis, cost } = open.sort((m, n) => m.cost - n.cost).shift()!;
+      if (axis === 'x' && xs[i] === end.x && ys[j] === end.y) return cost;
+      if (done.has(`${i} ${j} ${axis}`)) continue;
+      done.add(`${i} ${j} ${axis}`);
+      open.push({ i, j, axis: axis === 'x' ? 'y' : 'x', cost: cost + 40 });
+      for (const step of [-1, 1]) {
+        const [k, l] = axis === 'x' ? [i + step, j] : [i, j + step];
+        const [x, y] = [xs[k], ys[l]];
+        if (x === undefined || y === undefined) continue;
+        const [left, right] = [Math.min(x, xs[i]!), Math.max(x, xs[i]!)];
+        const [top, bottom] = [Math.min(y, ys[j]!), Math.max(y, ys[j]!)];
+        const isFree =
+          right <= wall.x ||
+          left >= wall.x + wall.width ||
+          bottom <= wall.y ||
+          top >= wall.y + wall.height;
+        if (isFree) open.push({ i: k, j: l, axis, cost: cost + right - left + bottom - top });
+      }
+    }
+    return Infinity;
+  };
+
+  it.each([
+    ['a way that is there', 115, { x: 506, y: 30 }, [1028, 315, 257, 63]],
+    ['the cheapest way', 75, { x: 511, y: 255 }, [287, 593, 66, 249]],
+  ])('finds %s although lengths add up with rounding errors', (_, y, at, thirds) => {
+    const [x, top, width, height] = thirds.map((v) => v / 3);
+    const wall = { x: x!, y: top!, width: width!, height: height! };
+    const [start, end] = [
+      { x: 20, y },
+      { x: at.x - 20, y: at.y },
+    ];
+    const route = findRoute(
+      [{ side: 'right', at: { x: 0, y }, out: start }],
+      [{ side: 'left', at, out: end }],
+      { x: [wall], y: [wall] },
+      { x: -100, y: -100, width: 800, height: 600 },
+      5000
+    );
+    const { points } = route ?? { points: [] };
+    const cost = lengthOf(points) + 40 * (points.length - 2);
+    expect(cost).toBeCloseTo(leastCost(start, end, wall) + 40);
   });
 });
