@@ -12,7 +12,11 @@ import { supportAgent } from '@/examples';
 import { LOCALES } from '@/i18n/localized';
 import { VISIBLE_DOMAINS, listByDomain } from '@/utils/playground/catalog';
 import { KEEP_IT_READABLE } from '@/utils/playground/mcp/guide';
+import { parseSnapshot } from '@/utils/playground/persistence';
+import { pickedSnapshot } from '@/utils/playground/selection';
 import { decodeDiagram } from '@/utils/playground/shareLink';
+
+import { DATA_ID, type PageData } from '../pageData';
 
 const CLI = resolve(
   import.meta.dirname,
@@ -304,6 +308,15 @@ describe('archifit command', () => {
     const { html } = draw('escape', SMALL);
     expect(html).not.toContain('<img src=x');
     expect(html).not.toContain('<b>title');
+  });
+
+  it('carries the diagram, so parts copied from the page can be edited', () => {
+    const { html } = draw('copy', SMALL);
+    const json = html.split(`id="${DATA_ID}">`)[1].split('</script>')[0];
+    const { diagram, parts } = JSON.parse(json) as PageData;
+    const { nodes, edges } = parseSnapshot(pickedSnapshot(new Set(), diagram, parts));
+    expect(nodes.map((n) => n.data.label)).toContain(SMALL.nodes[1].label);
+    expect(edges.map((e) => e.data?.label)).toEqual(['go']);
   });
 
   it('uses English for fixed text in an unsupported language', () => {
