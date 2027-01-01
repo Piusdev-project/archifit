@@ -244,6 +244,20 @@ describe('autoLayout', () => {
     }
   );
 
+  it.each(['RIGHT', 'DOWN'] as const)(
+    'draws the step that a loop is entered at before the step that leads back in %s',
+    async (direction) => {
+      const { nodes } = await flowchart(
+        'long notes draft show',
+        'long>notes, long>draft, draft>show, show>draft:again, show>notes',
+        direction
+      );
+      const along = direction === 'RIGHT' ? 'x' : 'y';
+      const at = (label: string) => nodes.find((n) => n.data.label === label)!.position[along];
+      expect(at('draft')).toBeLessThan(at('show'));
+    }
+  );
+
   it('wraps where one line passes instead of sending the lines of a branch around', async () => {
     const step = (id: string, kind: string) => ({ id, part: `flowchart:${kind}`, label: id });
     const { snapshot } = await buildDrawing(

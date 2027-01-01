@@ -1273,6 +1273,36 @@ function gapBetween(a: Rect, b: Rect, flow: 'x' | 'y'): Rect | null {
     : null;
 }
 
+// Edges that reach a part still being walked, in a walk that starts at parts nothing leads to and
+// follows edges in their order.
+function loopClosers(
+  nodes: ReadonlyArray<GraphNode>,
+  edges: ReadonlyArray<GraphEdge>
+): Set<string> {
+  const out = new Map<string, GraphEdge[]>();
+  const entered = new Set<string>();
+  for (const e of edges) {
+    if (isSelfLoop(e)) continue;
+    out.set(e.source, [...(out.get(e.source) ?? []), e]);
+    entered.add(e.target);
+  }
+  const closers = new Set<string>();
+  const state = new Map<string, 'open' | 'done'>();
+  const walk = (id: string) => {
+    state.set(id, 'open');
+    for (const e of out.get(id) ?? []) {
+      const at = state.get(e.target);
+      if (at === 'open') closers.add(e.id);
+      else if (!at) walk(e.target);
+    }
+    state.set(id, 'done');
+  };
+  for (const n of [...nodes.filter((n) => !entered.has(n.id)), ...nodes]) {
+    if (!state.has(n.id)) walk(n.id);
+  }
+  return closers;
+}
+
 async function layoutOnce(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
@@ -1319,6 +1349,9 @@ async function layoutOnce(
   // leaves the decision, which takes no layer of its own.
   // ELK turns the lighter line of a cycle around, so a line out of a data source weighs double.
   const dataSources = new Set(nodes.filter(isDataSource).map((n) => n.id));
+  // A line that leads back to a part already on the way from an entry part closes a loop. It weighs
+  // nothing, so ELK turns that one around and not the line that goes forward.
+  const closesLoop = loopClosers(nodes, edges);
   const decisions = new Set(nodes.filter(isDiamond).map((n) => n.id));
   const takesLayer = (e: GraphEdge) =>
     !!edgeLabelText(e.data) &&
@@ -1347,7 +1380,9 @@ async function layoutOnce(
         : undefined,
       layoutOptions: {
         'elk.layered.priority.direction': String(
-          EDGE_META[edge.data.kind].weight * (dataSources.has(edge.source) ? 2 : 1)
+          closesLoop.has(edge.id)
+            ? 0
+            : EDGE_META[edge.data.kind].weight * (dataSources.has(edge.source) ? 2 : 1)
         ),
       },
     };
