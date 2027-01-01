@@ -1273,34 +1273,55 @@ function gapBetween(a: Rect, b: Rect, flow: 'x' | 'y'): Rect | null {
     : null;
 }
 
-// Edges that reach a part still being walked, in a walk that starts at parts nothing leads to and
-// follows edges in their order.
+// Edges that lead back to the one part where a loop is entered from outside. A loop that is entered
+// at several parts, or at none, has no such edge.
 function loopClosers(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>
 ): Set<string> {
-  const out = new Map<string, GraphEdge[]>();
-  const entered = new Set<string>();
-  for (const e of edges) {
-    if (isSelfLoop(e)) continue;
-    out.set(e.source, [...(out.get(e.source) ?? []), e]);
-    entered.add(e.target);
-  }
-  const closers = new Set<string>();
-  const state = new Map<string, 'open' | 'done'>();
-  const walk = (id: string) => {
-    state.set(id, 'open');
-    for (const e of out.get(id) ?? []) {
-      const at = state.get(e.target);
-      if (at === 'open') closers.add(e.id);
-      else if (!at) walk(e.target);
+  const links = edges.filter((e) => !isSelfLoop(e));
+  const out = new Map<string, string[]>();
+  for (const e of links) out.set(e.source, [...(out.get(e.source) ?? []), e.target]);
+
+  // Tarjan: parts that reach each other share a loop.
+  const loopOf = new Map<string, number>();
+  const seen = new Map<string, { index: number; low: number }>();
+  const stack: string[] = [];
+  const visit = (id: string) => {
+    const at = { index: seen.size, low: seen.size };
+    seen.set(id, at);
+    stack.push(id);
+    for (const next of out.get(id) ?? []) {
+      if (!seen.has(next)) {
+        visit(next);
+        at.low = Math.min(at.low, seen.get(next)!.low);
+      } else if (stack.includes(next)) {
+        at.low = Math.min(at.low, seen.get(next)!.index);
+      }
     }
-    state.set(id, 'done');
+    if (at.low !== at.index) return;
+    for (let member = stack.pop()!; ; member = stack.pop()!) {
+      loopOf.set(member, at.index);
+      if (member === id) break;
+    }
   };
-  for (const n of [...nodes.filter((n) => !entered.has(n.id)), ...nodes]) {
-    if (!state.has(n.id)) walk(n.id);
+  for (const n of nodes) if (!seen.has(n.id)) visit(n.id);
+
+  const entries = new Map<number, Set<string>>();
+  for (const e of links) {
+    const loop = loopOf.get(e.target)!;
+    if (loopOf.get(e.source) === loop) continue;
+    entries.set(loop, (entries.get(loop) ?? new Set()).add(e.target));
   }
-  return closers;
+  return new Set(
+    links
+      .filter((e) => {
+        const loop = loopOf.get(e.target)!;
+        const into = entries.get(loop);
+        return loopOf.get(e.source) === loop && into?.size === 1 && into.has(e.target);
+      })
+      .map((e) => e.id)
+  );
 }
 
 async function layoutOnce(
@@ -1349,8 +1370,8 @@ async function layoutOnce(
   // leaves the decision, which takes no layer of its own.
   // ELK turns the lighter line of a cycle around, so a line out of a data source weighs double.
   const dataSources = new Set(nodes.filter(isDataSource).map((n) => n.id));
-  // A line that leads back to a part already on the way from an entry part closes a loop. It weighs
-  // nothing, so ELK turns that one around and not the line that goes forward.
+  // A line back to the part where its loop is entered weighs nothing, so ELK turns that one around and
+  // not the line that goes forward.
   const closesLoop = loopClosers(nodes, edges);
   const decisions = new Set(nodes.filter(isDiamond).map((n) => n.id));
   const takesLayer = (e: GraphEdge) =>
