@@ -80,6 +80,7 @@ export function findRoute(
   const cost = new Float64Array(2 * cells).fill(Infinity);
   const before = new Int32Array(2 * cells);
   const open: number[][] = [];
+  let least = 0;
   const visit = (state: number, total: number, last: number) => {
     // Two cells a rounding error apart must not each become the way to the other.
     if (total > cost[state] - 0.001) return;
@@ -90,7 +91,8 @@ export function findRoute(
     if (total + left > limit) return;
     cost[state] = total;
     before[state] = last;
-    (open[Math.floor(total + left)] ??= []).push(state);
+    // A rounding error must not put a state where the search has already been.
+    (open[Math.max(least, Math.floor(total + left))] ??= []).push(state);
   };
   const starts = new Map(from.map((port) => [stateOf(port), port]));
   const ends = new Map(to.map((port) => [stateOf(port), port]));
@@ -98,7 +100,7 @@ export function findRoute(
 
   let end = -1;
   let best = limit;
-  for (let least = 0; least <= best && least < open.length; least++) {
+  for (; least <= best && least < open.length; least++) {
     const states = open[least] ?? [];
     // More states can come in while these are visited.
     for (let k = 0; k < states.length; k++) {

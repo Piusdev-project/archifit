@@ -1368,4 +1368,58 @@ describe('findRoute', () => {
     );
     expect(lengthOf(route!.points)).toBeCloseTo(533 + 129 + 2 * third);
   });
+
+  type XY = { x: number; y: number };
+  // A plain Dijkstra over the same stops. A bend costs 40.
+  const leastCost = (start: XY, end: XY, wall: Rect) => {
+    const stops = (a: number, b: number, low: number, size: number) =>
+      [...new Set([a, b, low, low + size])].sort((m, n) => m - n);
+    const xs = stops(start.x, end.x, wall.x, wall.width);
+    const ys = stops(start.y, end.y, wall.y, wall.height);
+    const open = [{ i: xs.indexOf(start.x), j: ys.indexOf(start.y), axis: 'x', cost: 0 }];
+    const done = new Set<string>();
+    while (open.length > 0) {
+      const { i, j, axis, cost } = open.sort((m, n) => m.cost - n.cost).shift()!;
+      if (axis === 'x' && xs[i] === end.x && ys[j] === end.y) return cost;
+      if (done.has(`${i} ${j} ${axis}`)) continue;
+      done.add(`${i} ${j} ${axis}`);
+      open.push({ i, j, axis: axis === 'x' ? 'y' : 'x', cost: cost + 40 });
+      for (const step of [-1, 1]) {
+        const [k, l] = axis === 'x' ? [i + step, j] : [i, j + step];
+        const [x, y] = [xs[k], ys[l]];
+        if (x === undefined || y === undefined) continue;
+        const [left, right] = [Math.min(x, xs[i]!), Math.max(x, xs[i]!)];
+        const [top, bottom] = [Math.min(y, ys[j]!), Math.max(y, ys[j]!)];
+        const isFree =
+          right <= wall.x ||
+          left >= wall.x + wall.width ||
+          bottom <= wall.y ||
+          top >= wall.y + wall.height;
+        if (isFree) open.push({ i: k, j: l, axis, cost: cost + right - left + bottom - top });
+      }
+    }
+    return Infinity;
+  };
+
+  it.each([
+    ['a way that is there', 115, { x: 506, y: 30 }, [1028, 315, 257, 63]],
+    ['the cheapest way', 75, { x: 511, y: 255 }, [287, 593, 66, 249]],
+  ])('finds %s although lengths add up with rounding errors', (_, y, at, thirds) => {
+    const [x, top, width, height] = thirds.map((v) => v / 3);
+    const wall = { x: x!, y: top!, width: width!, height: height! };
+    const [start, end] = [
+      { x: 20, y },
+      { x: at.x - 20, y: at.y },
+    ];
+    const route = findRoute(
+      [{ side: 'right', at: { x: 0, y }, out: start }],
+      [{ side: 'left', at, out: end }],
+      { x: [wall], y: [wall] },
+      { x: -100, y: -100, width: 800, height: 600 },
+      5000
+    );
+    const { points } = route ?? { points: [] };
+    const cost = lengthOf(points) + 40 * (points.length - 2);
+    expect(cost).toBeCloseTo(leastCost(start, end, wall) + 40);
+  });
 });
