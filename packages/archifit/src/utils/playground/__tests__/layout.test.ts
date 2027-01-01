@@ -8,7 +8,14 @@ import {
   reasonRect,
   recommendDirection,
 } from '../layout';
-import { arcBackEdges, crossingCount, labelRect, shortcut, LINE_ROOM } from '../backEdges';
+import {
+  arcBackEdges,
+  crossingCount,
+  goesAround,
+  labelRect,
+  shortcut,
+  LINE_ROOM,
+} from '../backEdges';
 import { edgeLabelSize } from '../edgePath';
 import { findRoute } from '../findRoute';
 import { drawStraight, rerouteLines } from '../reroute';
@@ -749,6 +756,28 @@ describe('autoLayout', () => {
         expect(edges.flatMap((e) => smallSteps(e.data.route!.points))).toEqual([]);
       }
     );
+
+    it('keeps the flow in one row when wrapping would send a line far around', async () => {
+      const { edges } = await flowchart(
+        'a0@a a1@a! a2?@a b0@b! b1@b b2@b c0@c c1@c! c2@c d0@d! d1@d',
+        'a0>a1, a1>a2:go on, a2>b0:long, a2>b2:short, b0>b1, b0>c0, b2>c0, c0>c1, ' +
+          'c1>c0:again, c1>b1:card, c1>c2:as is, c2>d0, d0>d1',
+        'RIGHT'
+      );
+      expect(edges.filter((e) => goesAround(e.data.route!.points)).map((e) => e.id)).toEqual([]);
+    });
+
+    it('keeps the flow in one row when wrapping would leave the text too small', async () => {
+      const { nodes } = await flowchart(
+        'a0@a a1@a! a2@a! a3?@a b0@b! b1@b b2@b! c0@c c1@c! c2@c! c3@c',
+        'a0>a1, a1>a2, a2>a3:go on, a3>b0:long, a3>b2:short, b0>b1, b0>c0, b2>c0, c0>c1, ' +
+          'c1>c0:again, c1>b1:card, c1>c2:as is, c2>c3',
+        'RIGHT'
+      );
+      const at = (id: string) => getNodeRect(nodes.find((n) => n.data.label === id)!).x;
+      const path = ['a0', 'a1', 'a2', 'a3', 'b0', 'c0', 'c1', 'c2', 'c3'].map(at);
+      expect(path).toEqual([...path].sort((a, b) => a - b));
+    });
 
     it('still wraps when a shorter line removes a crossing from the unwrapped flow', async () => {
       const { nodes, frames } = await flowchart(

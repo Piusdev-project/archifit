@@ -15,6 +15,7 @@ import {
   CLEAR,
   comesClose,
   crossingCount,
+  goesAround,
   labelRect,
   LINE_ROOM,
   lengthOf,
@@ -1215,7 +1216,13 @@ async function layoutWrapped(
     const laid = await layoutClear(nodes, edges, frames, options, { ...fit, wrap }).catch(
       () => null
     );
-    return laid && laid.zoom >= straight.zoom * CLEAR_GAIN && noWorse(laid, straight) ? laid : null;
+    // A wrap that is still too small to read has to gain more, and none may send more lines around.
+    return laid &&
+      laid.zoom >= straight.zoom * CLEAR_GAIN * (laid.zoom < READABLE_ZOOM ? CLEAR_GAIN : 1) &&
+      noWorse(laid, straight) &&
+      aroundShort(laid) <= aroundShort(straight)
+      ? laid
+      : null;
   };
   const anywhere = await wrapAt('MULTI_EDGE');
   if (!anywhere) return straight;
@@ -1240,9 +1247,26 @@ interface Laid {
 
 const lines = ({ result }: Laid) => Object.values(result.routes).map((r) => r.points);
 
+// Line count and crossings as first drawn. Taking lines the short way would change the pick.
+const firstDrawn = new WeakMap<LayoutResult, { count: number; crossings: number }>();
+function drawn(laid: Laid) {
+  const known = firstDrawn.get(laid.result);
+  if (known) return known;
+  const now = { count: lines(laid).length, crossings: crossingCount(lines(laid)) };
+  firstDrawn.set(laid.result, now);
+  return now;
+}
+
+// Lines that still run far around once every line takes the short way
+function aroundShort(laid: Laid) {
+  drawn(laid);
+  laid.shorten();
+  return lines(laid).filter(goesAround).length;
+}
+
 // Loses no line and adds no crossing
 const noWorse = (a: Laid, b: Laid) =>
-  lines(a).length >= lines(b).length && crossingCount(lines(a)) <= crossingCount(lines(b));
+  drawn(a).count >= drawn(b).count && drawn(a).crossings <= drawn(b).crossings;
 
 // Which side a diamond uses first decides where a branch goes, so take the one with fewer crossings.
 async function layoutClear(
@@ -1860,7 +1884,10 @@ async function layoutOnce(
       }
     }
   };
+  let isShort = false;
   const shorten = () => {
+    if (isShort) return;
+    isShort = true;
     turnLines(true);
     const before = { ...result.routes };
     rerouteLines(turns, drawingNow());
