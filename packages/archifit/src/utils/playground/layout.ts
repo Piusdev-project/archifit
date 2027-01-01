@@ -10,13 +10,24 @@ import type {
 } from '@/types/playground';
 
 import { barSize } from './activity';
-import { arcBackEdges, CLEAR, crossingCount, labelRect, LINE_ROOM } from './backEdges';
+import {
+  arcBackEdges,
+  CLEAR,
+  comesClose,
+  crossingCount,
+  labelRect,
+  LINE_ROOM,
+  lengthOf,
+  settleLines,
+  smallSteps,
+} from './backEdges';
 import { isDataSource } from './dataFlow';
 import { edgeLabelSize, SELF_LOOP, textEm } from './edgePath';
 import { c4TypeLine } from './c4';
 import { EDGE_META, edgeLabelText } from './edges';
 import { eventModelIds, eventModelRow } from './eventModel';
 import { isDiamond } from './flowchart';
+import { drawStraight, rerouteLines } from './reroute';
 import {
   boundsOf,
   getFrameRect,
@@ -1145,7 +1156,7 @@ export async function autoLayout(
   options: LayoutOptions
 ): Promise<LayoutResult> {
   const { result, shorten } = await layoutReadable(nodes, edges, frames, options);
-  shorten?.();
+  shorten();
   return result;
 }
 
@@ -1220,9 +1231,9 @@ interface Laid {
   result: LayoutResult;
   // Zoom at which the whole drawing fits the screen
   zoom: number;
-  // Takes lines the short way where the flow is wrapped. It runs only on the drawing that is picked,
-  // because fewer crossings in one candidate would change the pick.
-  shorten?: () => void;
+  // Takes lines the short way. It runs only on the drawing that is picked, because fewer crossings in
+  // one candidate would change the pick.
+  shorten: () => void;
   // Wrapped where several lines pass, so all of them run back to the start of the next column
   detours?: boolean;
 }
@@ -1245,6 +1256,21 @@ async function layoutClear(
   if (!nodes.some(isDiamond) || crossingCount(lines(laid)) === 0) return laid;
   const other = await layoutOnce(nodes, edges, frames, options, fit, 'before');
   return crossingCount(lines(other)) < crossingCount(lines(laid)) ? other : laid;
+}
+
+// The area between two parts that sit side by side across the flow. null if they do not.
+function gapBetween(a: Rect, b: Rect, flow: 'x' | 'y'): Rect | null {
+  const [left, right] = [Math.max(a.x, b.x), Math.min(a.x + a.width, b.x + b.width)];
+  const [top, bottom] = [Math.max(a.y, b.y), Math.min(a.y + a.height, b.y + b.height)];
+  const isBeside = flow === 'x' ? right > left && top > bottom : bottom > top && left > right;
+  return isBeside
+    ? {
+        x: Math.min(left, right),
+        y: Math.min(top, bottom),
+        width: Math.abs(right - left),
+        height: Math.abs(bottom - top),
+      }
+    : null;
 }
 
 async function layoutOnce(
@@ -1661,51 +1687,48 @@ async function layoutOnce(
       corners: { source: diamonds.has(e.source), target: diamonds.has(e.target) },
     }));
   const texts = new Map(edges.map((e) => [e.id, edgeLabelText(e.data) ?? '']));
-  const turnLines = (wrapped: boolean) =>
+  const holders = [...frameRects, ...holderRects];
+  const blockedBy = (reasonRoom: number) => [
+    ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
+    ...movedNodes.flatMap((n) => {
+      const reason = reasonRect(n);
+      return reason ? [inflate(reason, reasonRoom)] : [];
+    }),
+    ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
+    ...frameRects.map((r, i) => ({
+      ...r,
+      y: r.y - FRAME_TITLE,
+      width: Math.min(r.width, frameNameWidth(frames[i].label)),
+      height: FRAME_TITLE,
+    })),
+    ...holderNodes.map((n) => ({
+      ...getNodeRect(n),
+      ...(isLayer(n) ? { width: LAYER_NAME_WIDTH } : { width: nameWidth(n), height: HEAD }),
+    })),
+  ];
+  const turnLines = (shorten: boolean) =>
     arcBackEdges(turns, result.routes, result.handles, texts, {
       flow: AXIS[direction].flow,
       before: sides.before,
       after: sides.after,
-      blocked: [
-        ...movedNodes.filter((n) => !isContainerNode(n)).map(getNodeRect),
-        ...movedNodes.flatMap((n) => {
-          const reason = reasonRect(n);
-          if (!reason) return [];
-          return [wrapped ? inflate(reason, REASON_ROOM - CLEAR) : reason];
-        }),
-        ...edges.filter(isSelfLoop).map((e) => loopRect(e, rectOf.get(e.source)!)),
-        ...frameRects.map((r, i) => ({
-          ...r,
-          y: r.y - FRAME_TITLE,
-          width: Math.min(r.width, frameNameWidth(frames[i].label)),
-          height: FRAME_TITLE,
-        })),
-        ...holderNodes.map((n) => ({
-          ...getNodeRect(n),
-          ...(isLayer(n) ? { width: LAYER_NAME_WIDTH } : { width: nameWidth(n), height: HEAD }),
-        })),
-      ],
-      holders: [...frameRects, ...holderRects],
-      wrapped,
+      blocked: blockedBy(shorten ? REASON_ROOM - CLEAR : 0),
+      holders,
+      shorten,
+      wrapped: !!fit.wrap,
     });
   turnLines(false);
 
   const spots = (points: Point[]) => points.map((p) => ({ ...p, width: 0, height: 0 }));
-  const drawnBoxes = () =>
+  const drawnBoxes = (except?: string) =>
     edges.flatMap((e) => {
       const route = result.routes[e.id];
-      if (!route) return [];
+      if (!route || e.id === except) return [];
       const label = labelRect(route, edgeLabelText(e.data) ?? '');
       const parts = route.points.slice(1).map((p, i) => boundsOf(spots([route.points[i], p])));
       return label ? [...parts, label] : parts;
     });
-  const drawn = drawnBoxes();
-
-  const nodeBoxes = new Set(boxes.filter((b) => b.kind === 'node').map((b) => b.id));
-  const crowded = movedNodes.filter((n) => {
-    const below = nodeBoxes.has(n.id) && n.data.reasonSide === 'bottom';
-    const reason = below && !roomy.has(n.id) ? reasonRect(n) : null;
-    if (!reason) return false;
+  // Whether reason text of a node would run into something
+  const isCrowded = (n: GraphNode, reason: Rect, drawn: ReadonlyArray<Rect>) => {
     const node = getNodeRect(n);
     const room = inflate(reason, REASON_ROOM);
     const others = movedNodes.filter((o) => o.id !== n.id);
@@ -1719,6 +1742,14 @@ async function layoutOnce(
         rectContains(h, node) ? !rectContains(h, room) : rectsIntersect(room, h)
       )
     );
+  };
+  const drawn = drawnBoxes();
+
+  const nodeBoxes = new Set(boxes.filter((b) => b.kind === 'node').map((b) => b.id));
+  const crowded = movedNodes.filter((n) => {
+    const below = nodeBoxes.has(n.id) && n.data.reasonSide === 'bottom';
+    const reason = below && !roomy.has(n.id) ? reasonRect(n) : null;
+    return !!reason && isCrowded(n, reason, drawn);
   });
   if (crowded.length > 0) {
     const ids = [...roomy, ...crowded.map((n) => n.id)];
@@ -1744,9 +1775,52 @@ async function layoutOnce(
     ...frameRects,
   ]);
   const zoom = Math.min(SCREEN.width / size.width, SCREEN.height / size.height);
-  if (!fit.wrap) return { result, zoom };
+  const drawingNow = () => ({
+    routes: result.routes,
+    handles: result.handles,
+    texts,
+    blocked: blockedBy(REASON_ROOM - CLEAR),
+    holders,
+  });
+  // Reason text between two parts that sit side by side across the flow sends the line around it. It
+  // moves to the other side of its part where that lets the line run straight.
+  const clearReasons = () => {
+    const { flow } = AXIS[direction];
+    for (const turn of turns) {
+      const { id, source, target } = turn;
+      const between = gapBetween(source, target, flow);
+      if (!between || !result.routes[id] || result.routes[id].points.length <= 3) continue;
+      const e = edges.find((edge) => edge.id === id)!;
+      for (const [i, n] of movedNodes.entries()) {
+        const reason = n.id === e.source || n.id === e.target ? reasonRect(n) : null;
+        if (!reason || !rectsIntersect(reason, between)) continue;
+        const reasonSide: ReasonSide = n.data.reasonSide === 'right' ? 'bottom' : 'right';
+        const moved = { ...n, data: { ...n.data, reasonSide } } as GraphNode;
+        const beside = reasonRect(moved)!;
+        if (isCrowded(n, beside, drawnBoxes(id))) continue;
+        movedNodes[i] = moved;
+        if (drawStraight(turn, drawingNow())) result.nodeData[n.id].reasonSide = reasonSide;
+        else movedNodes[i] = n;
+      }
+    }
+  };
   const shorten = () => {
     turnLines(true);
+    const before = { ...result.routes };
+    rerouteLines(turns, drawingNow());
+    clearReasons();
+    const changed = turns.filter(({ id }) => result.routes[id] !== before[id]);
+    const longest = new Map(changed.map(({ id }) => [id, lengthOf(result.routes[id].points)]));
+    settleLines(changed, longest, drawingNow());
+    // A step in another line may be free to go now.
+    for (const turn of turns) {
+      const was = result.routes[turn.id];
+      if (!was || changed.includes(turn) || smallSteps(was.points) === 0) continue;
+      const now = drawingNow();
+      settleLines([turn], new Map([[turn.id, lengthOf(was.points)]]), now);
+      const { points } = result.routes[turn.id];
+      if (comesClose(points, was.points, now.blocked)) result.routes[turn.id] = was;
+    }
     placeNames();
   };
   return { result, zoom, shorten };

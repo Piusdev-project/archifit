@@ -1,21 +1,30 @@
 // Turns the ends of lines that lead back so that a loop reads as an arc above or below the flow. The
 // layout routes every line out of the forward side and into the entry side, which wraps both nodes.
-// In a wrapped flow it also sends lines around the drawing, so those take the short way instead.
+// It also sends some lines around the drawing, so those take the short way instead.
 
 import type { EdgeRoute, NodeSide } from '@/types/playground';
 
 import { edgeLabelSize } from './edgePath';
 import { boundsOf, inflate, rectContains, rectsIntersect, type Rect } from './geometry';
 
-type Point = { x: number; y: number };
-type Axis = 'x' | 'y';
+export type Point = { x: number; y: number };
+export type Axis = 'x' | 'y';
 
-interface Turn {
+export interface Turn {
   id: string;
   source: Rect;
   target: Rect;
   // Ends that may meet the node only at the middle of a side
   corners: { source: boolean; target: boolean };
+}
+
+interface Drawn {
+  routes: Record<string, EdgeRoute>;
+  texts: ReadonlyMap<string, string>;
+  // Areas a line must not enter: parts, reason text, holder titles
+  blocked: ReadonlyArray<Rect>;
+  // Frames and boundaries. A line may leave the ones around its node, not enter others.
+  holders: ReadonlyArray<Rect>;
 }
 
 interface Scene {
@@ -28,35 +37,37 @@ interface Scene {
   blocked: ReadonlyArray<Rect>;
   // Frames and boundaries. A line may leave the ones around its node, not enter others.
   holders: ReadonlyArray<Rect>;
-  // Whether to take the short way too, for a flow that is cut into several rows or columns
+  // Whether to take the short way too
+  shorten: boolean;
+  // Whether the flow is cut into several rows or columns. Only read when lines take the short way.
   wrapped: boolean;
 }
 
 const AXES = ['x', 'y'] as const;
-const SIZE = { x: 'width', y: 'height' } as const;
+export const SIZE = { x: 'width', y: 'height' } as const;
 // Clear space beside a line, and between two lines that run side by side
 export const CLEAR = 8;
-const TRACK_GAP = 14;
+export const TRACK_GAP = 14;
 // Room that the layout keeps between a line and a part, and that lines side by side get if they can
 export const LINE_ROOM = 24;
 // From a line to the label beside it
-const LABEL_OFFSET = 3;
+export const LABEL_OFFSET = 3;
 // Keeps ends off node corners
 const CORNER = 20;
 // Room for the arrowhead and the bend
-const STUB = 20;
+export const STUB = 20;
 // Spots along a node side, from the middle outward
 const SPOTS = [0.5, 0.35, 0.65, 0.2, 0.8];
 
 const segments = (points: Point[]) => points.slice(1).map((p, i) => [points[i], p] as const);
-const box = (a: Point, b: Point, pad = 0): Rect => ({
+export const box = (a: Point, b: Point, pad = 0): Rect => ({
   x: Math.min(a.x, b.x) - pad,
   y: Math.min(a.y, b.y) - pad,
   width: Math.abs(a.x - b.x) + 2 * pad,
   height: Math.abs(a.y - b.y) + 2 * pad,
 });
 
-const outline = ({ x, y, width, height }: Rect): Point[] => [
+export const outline = ({ x, y, width, height }: Rect): Point[] => [
   { x, y },
   { x: x + width, y },
   { x: x + width, y: y + height },
@@ -67,7 +78,7 @@ const outline = ({ x, y, width, height }: Rect): Point[] => [
 // Every line is compared with every other one many times, so its boxes are built once. No code may
 // change a list of points after this has seen it.
 const known = new WeakMap<Point[], { parts: Rect[]; bounds: Rect }>();
-function boxesOf(points: Point[]) {
+export function boxesOf(points: Point[]) {
   let boxes = known.get(points);
   if (!boxes) {
     const parts = segments(points).map(([a, b]) => box(a, b));
@@ -77,19 +88,30 @@ function boxesOf(points: Point[]) {
   return boxes;
 }
 
-const touches = (points: Point[], area: Rect) => {
+export const touches = (points: Point[], area: Rect) => {
   const { parts, bounds } = boxesOf(points);
   return rectsIntersect(bounds, area) && parts.some((part) => rectsIntersect(part, area));
 };
 
-const crossings = (points: Point[], others: ReadonlyArray<Point[]>): number =>
-  boxesOf(points).parts.reduce(
-    (sum, part) => sum + others.filter((o) => touches(o, part)).length,
+export const crossings = (points: Point[], others: ReadonlyArray<Point[]>): number => {
+  const parts = others.flatMap((other) => boxesOf(other).parts);
+  return boxesOf(points).parts.reduce(
+    (sum, part) => sum + parts.filter((other) => rectsIntersect(part, other)).length,
     0
   );
+};
 
+// Compares whole layouts. A part that meets the same line twice counts once.
 export const crossingCount = (lines: Point[][]): number =>
-  lines.reduce((sum, line, i) => sum + crossings(line, lines.slice(i + 1)), 0);
+  lines.reduce(
+    (sum, line, i) =>
+      sum +
+      boxesOf(line).parts.reduce(
+        (n, part) => n + lines.slice(i + 1).filter((o) => touches(o, part)).length,
+        0
+      ),
+    0
+  );
 
 export function labelRect({ label }: Pick<EdgeRoute, 'label'>, text: string): Rect | null {
   if (!label) return null;
@@ -104,8 +126,27 @@ export function labelRect({ label }: Pick<EdgeRoute, 'label'>, text: string): Re
   };
 }
 
-const lengthOf = (points: Point[]) =>
+export const lengthOf = (points: Point[]) =>
   segments(points).reduce((sum, [a, b]) => sum + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0);
+
+// Whether a line runs far around instead of straight to its end
+export const goesAround = (points: Point[]) => {
+  const [start, end] = [points[0], points[points.length - 1]];
+  return lengthOf(points) > 1.5 * lengthOf([start, end]) + 200;
+};
+
+// Steps in the middle of a line that are too short to read as a turn
+export const smallSteps = (points: Point[]) =>
+  segments(points)
+    .slice(1, -1)
+    .filter(([a, b]) => lengthOf([a, b]) < STUB).length;
+
+// Whether a line comes closer to an area than lines come to each other, and did not before
+export const comesClose = (points: Point[], before: Point[], areas: ReadonlyArray<Rect>) =>
+  areas.some(
+    (r) =>
+      touches(points, inflate(r, TRACK_GAP - 0.01)) && !touches(before, inflate(r, TRACK_GAP - 1))
+  );
 
 // Leaves out repeated points and points where the line does not turn.
 const tidy = (points: Point[]) =>
@@ -134,9 +175,13 @@ interface Around {
 
 // Joins two parallel parts of a line straight across and leaves out everything between them, until
 // no clear join makes the line shorter.
-export function shortcut(points: Point[], { avoid, others, borders, label }: Around): Point[] {
+export function shortcut(
+  points: Point[],
+  { avoid, others, borders, label }: Around,
+  room = CLEAR
+): Point[] {
   const wallsAcross = (along: Axis) => [
-    ...avoid.map((r) => inflate(r, CLEAR)),
+    ...avoid.map((r) => inflate(r, room)),
     ...[...others, ...borders]
       .flatMap((line) => boxesOf(line).parts)
       .filter((part) => part[SIZE[along]] < 1)
@@ -284,7 +329,7 @@ function straighten(route: EdgeRoute, text: string, around: Omit<Around, 'label'
 }
 
 // Parts of other lines that run beside a part, as a line across it and how much room is missing
-const squeezed = (a: Point, b: Point, others: ReadonlyArray<Point[]>) => {
+export const squeezed = (a: Point, b: Point, others: ReadonlyArray<Point[]>) => {
   const across = acrossOf(alongOf(a, b));
   return others.flatMap((line) =>
     boxesOf(line)
@@ -318,14 +363,14 @@ function spread(
   let missing = missingRoom(points, others);
   for (let i = 1; missing > 0 && i < points.length - 2; i++) {
     const across = acrossOf(alongOf(points[i], points[i + 1]));
-    const tracks = squeezed(points[i], points[i + 1], others).flatMap(({ at }) => [
-      at - LINE_ROOM,
-      at + LINE_ROOM,
-    ]);
+    const beside = squeezed(points[i], points[i + 1], others);
+    const tracks = beside.flatMap(({ at }) => [at - LINE_ROOM, at + LINE_ROOM]);
+    const isTight = beside.some((line) => line.missing > LINE_ROOM - TRACK_GAP);
     for (const to of tracks) {
       if (Math.abs(to - points[i][across]) > LINE_ROOM) continue;
       const next = slide(route, text, i, to, around);
       if (!next || lengthOf(next.points) > limit || steps(next.points) > steps(points)) continue;
+      if (!isTight && comesClose(next.points, points, around.avoid)) continue;
       const left = missingRoom(next.points, others);
       if (left > missing - 1) continue;
       best = next;
@@ -354,7 +399,7 @@ function answerSpot([start, bend]: Point[], text: string) {
 }
 
 // Spots for a label near both ends and at the middle of every part of a line, on either side of it.
-const spotsBeside = (points: Point[], text: string) =>
+export const spotsBeside = (points: Point[], text: string) =>
   segments(points).flatMap(([a, b]) => {
     const along: Axis = Math.abs(a.y - b.y) < 1 ? 'x' : 'y';
     const inset = Math.sign(b[along] - a[along]) * (CLEAR + edgeLabelSize(text)[SIZE[along]] / 2);
@@ -364,7 +409,7 @@ const spotsBeside = (points: Point[], text: string) =>
   });
 
 // Whether a label sticks out past the end of a part of the line that is long enough for it.
-function hangsOver(label: Rect, side: NodeSide, points: Point[]): boolean {
+export function hangsOver(label: Rect, side: NodeSide, points: Point[]): boolean {
   const along: Axis = side === 'top' || side === 'bottom' ? 'x' : 'y';
   const size = label[SIZE[along]];
   const beside = segments(points)
@@ -380,17 +425,8 @@ function hangsOver(label: Rect, side: NodeSide, points: Point[]): boolean {
   );
 }
 
-// Edits routes and handles in place. An end stays as it was when no clear spot is found.
-export function arcBackEdges(
-  turns: ReadonlyArray<Turn>,
-  routes: Record<string, EdgeRoute>,
-  handles: Record<string, { sourceHandle: NodeSide; targetHandle: NodeSide }>,
-  texts: ReadonlyMap<string, string>,
-  { flow, before, after, blocked, holders, wrapped }: Scene
-): void {
-  const cross: Axis = flow === 'x' ? 'y' : 'x';
-  const at = (f: number, c: number): Point => (flow === 'x' ? { x: f, y: c } : { x: c, y: f });
-
+// The lines and labels as they are now, and what is around them
+function viewOf({ routes, texts, blocked, holders }: Drawn) {
   const labels = new Map<EdgeRoute, Rect | null>();
   const labelOf = (id: string) => {
     const [route, text] = [routes[id], texts.get(id)];
@@ -421,6 +457,26 @@ export function arcBackEdges(
     borders: holders
       .filter((h) => rectContains(h, turn.source) || rectContains(h, turn.target))
       .map(outline),
+  });
+  return { labelOf, linesBut, labelsBut, foreign, aroundOf };
+}
+
+// Edits routes and handles in place. An end stays as it was when no clear spot is found.
+export function arcBackEdges(
+  turns: ReadonlyArray<Turn>,
+  routes: Record<string, EdgeRoute>,
+  handles: Record<string, { sourceHandle: NodeSide; targetHandle: NodeSide }>,
+  texts: ReadonlyMap<string, string>,
+  { flow, before, after, blocked, holders, shorten, wrapped }: Scene
+): void {
+  const cross: Axis = flow === 'x' ? 'y' : 'x';
+  const at = (f: number, c: number): Point => (flow === 'x' ? { x: f, y: c } : { x: c, y: f });
+
+  const { labelOf, linesBut, labelsBut, foreign, aroundOf } = viewOf({
+    routes,
+    texts,
+    blocked,
+    holders,
   });
 
   // Straight line between two parts that sit side by side across the flow. null if something is in
@@ -535,7 +591,8 @@ export function arcBackEdges(
       if (end.side) handles[id] = { ...handles[id], targetHandle: end.side };
     }
   };
-  if (wrapped) {
+  const cut = shorten && wrapped;
+  if (cut) {
     // Where the flow is cut, the layout leaves an answer in a corner of the frame, far from its line.
     for (const { id, corners } of turns) {
       const route = routes[id];
@@ -549,24 +606,26 @@ export function arcBackEdges(
   const notAhead = turns.filter(
     ({ id, source, target }) =>
       routes[id] &&
-      (wrapped
+      (cut
         ? target[flow] < source[flow] + source[SIZE[flow]]
         : target[flow] + target[SIZE[flow]] <= source[flow])
   );
-  notAhead.forEach(arc);
-  if (!wrapped) return;
+  if (cut || !shorten) notAhead.forEach(arc);
+  if (!shorten) return;
+
+  // Where the flow is not cut, only lines that go around change. The others keep the even tracks that
+  // the layout gave them.
+  const loose = turns.filter(({ id }) => routes[id] && (cut || goesAround(routes[id].points)));
 
   // Everything that can change how a line runs is inside `area`, so a line is looked at again only
   // when another one changes there. Each time it starts from the full route, so an early shortcut
   // does not hide a better one.
-  const open = turns
-    .filter(({ id }) => routes[id])
-    .map((turn) => {
-      const full = tidy(routes[turn.id].points);
-      const { width, height } = edgeLabelSize(texts.get(turn.id) ?? '');
-      const reach = boundsOf([boxesOf(full).bounds, turn.source, turn.target]);
-      return { turn, full, area: inflate(reach, Math.max(width, height) + 2 * TRACK_GAP) };
-    });
+  const open = loose.map((turn) => {
+    const full = tidy(routes[turn.id].points);
+    const { width, height } = edgeLabelSize(texts.get(turn.id) ?? '');
+    const reach = boundsOf([boxesOf(full).bounds, turn.source, turn.target]);
+    return { turn, full, area: inflate(reach, Math.max(width, height) + 2 * TRACK_GAP) };
+  });
   const stale = new Set(open);
   const replace = (id: string, route: EdgeRoute) => {
     const before = [boxesOf(routes[id].points).bounds, labelOf(id)];
@@ -595,15 +654,17 @@ export function arcBackEdges(
         continue;
       }
       const around = aroundOf(turn, area);
-      const points = shortcut(full, { ...around, label: labelOf(id) });
+      const label = labelOf(id);
+      const points = shortcut(full, { ...around, label }, cut ? CLEAR : TRACK_GAP);
       if (lengthOf(points) > lengthOf(route.points) - 1) continue;
       if (crossings(points, around.others) > crossings(route.points, around.others)) continue;
+      if (!cut && smallSteps(points) > smallSteps(route.points)) continue;
       replace(id, { ...route, points });
     }
   }
 
   // An end that another line blocked before may be free now.
-  for (const turn of notAhead) {
+  for (const turn of notAhead.filter((t) => loose.includes(t))) {
     const [route, ends] = [routes[turn.id], handles[turn.id]];
     arc(turn);
     routes[turn.id] = { ...routes[turn.id], points: tidy(routes[turn.id].points) };
@@ -611,10 +672,27 @@ export function arcBackEdges(
     routes[turn.id] = route;
     handles[turn.id] = ends;
   }
+  settleLines(loose, new Map(open.map(({ turn, full }) => [turn.id, lengthOf(full)])), {
+    routes,
+    texts,
+    blocked,
+    holders,
+  });
+}
 
+// The last step for lines that changed: clears their labels, takes out small steps and gives them room.
+// `longest` is how long each line may get. Edits routes in place.
+export function settleLines(
+  turns: ReadonlyArray<Turn>,
+  longest: ReadonlyMap<string, number>,
+  drawn: Drawn
+): void {
+  const { routes, texts, blocked } = drawn;
+  const { labelOf, labelsBut, aroundOf } = viewOf(drawn);
   // Moves each label that a line runs behind, or that sticks out, to the nearest clear spot.
   const clearLabels = () => {
-    for (const [id, text] of texts) {
+    for (const { id } of turns) {
+      const text = texts.get(id) ?? '';
       const route = routes[id];
       const rect = labelOf(id);
       if (!rect || !route.label?.side) continue;
@@ -639,12 +717,12 @@ export function arcBackEdges(
   for (const adjust of [straighten, spread, straighten]) {
     for (let isDone = false; !isDone; ) {
       isDone = true;
-      for (const { turn, full } of open) {
+      for (const turn of turns) {
         const route = routes[turn.id];
         const text = texts.get(turn.id) ?? '';
         const { width, height } = edgeLabelSize(text);
         const area = inflate(boxesOf(route.points).bounds, Math.max(width, height) + 2 * LINE_ROOM);
-        const next = adjust(route, text, aroundOf(turn, area), lengthOf(full));
+        const next = adjust(route, text, aroundOf(turn, area), longest.get(turn.id)!);
         if (next === route) continue;
         routes[turn.id] = next;
         isDone = false;
