@@ -1215,10 +1215,14 @@ async function layoutWrapped(
     const laid = await layoutClear(nodes, edges, frames, options, { ...fit, wrap }).catch(
       () => null
     );
-    return laid && laid.zoom >= straight.zoom * CLEAR_GAIN && noWorse(laid, straight) ? laid : null;
+    if (!laid || laid.zoom < straight.zoom * CLEAR_GAIN || !noWorse(laid, straight)) return null;
+    return aroundShort(laid) <= aroundShort(straight) ? laid : null;
   };
   const anywhere = await wrapAt('MULTI_EDGE');
   if (!anywhere) return straight;
+  // A wrap that is still too small to read or that adds bends has to gain more.
+  const costs = anywhere.zoom < READABLE_ZOOM || bendsShort(anywhere) > bendsShort(straight);
+  if (costs && anywhere.zoom < straight.zoom * CLEAR_GAIN * CLEAR_GAIN) return straight;
   // Every line that passes a cut runs back to the start of the next column, so cut where one line
   // passes unless other cuts give clearly larger text.
   const single = await wrapAt('SINGLE_EDGE');
@@ -1240,9 +1244,35 @@ interface Laid {
 
 const lines = ({ result }: Laid) => Object.values(result.routes).map((r) => r.points);
 
+// Line count and crossings as first drawn. Taking lines the short way would change the pick.
+const firstDrawn = new WeakMap<LayoutResult, { count: number; crossings: number }>();
+function drawn(laid: Laid) {
+  const known = firstDrawn.get(laid.result);
+  if (known) return known;
+  const now = { count: lines(laid).length, crossings: crossingCount(lines(laid)) };
+  firstDrawn.set(laid.result, now);
+  return now;
+}
+
+// Lines that still run far around once every line takes the short way
+function aroundShort(laid: Laid) {
+  drawn(laid);
+  laid.shorten();
+  return lines(laid).filter(
+    (points) => lengthOf(points) > 1.5 * lengthOf([points[0], points[points.length - 1]]) + 200
+  ).length;
+}
+
+// Bends in all lines once every line takes the short way
+function bendsShort(laid: Laid) {
+  drawn(laid);
+  laid.shorten();
+  return lines(laid).reduce((sum, points) => sum + points.length - 2, 0);
+}
+
 // Loses no line and adds no crossing
 const noWorse = (a: Laid, b: Laid) =>
-  lines(a).length >= lines(b).length && crossingCount(lines(a)) <= crossingCount(lines(b));
+  drawn(a).count >= drawn(b).count && drawn(a).crossings <= drawn(b).crossings;
 
 // Which side a diamond uses first decides where a branch goes, so take the one with fewer crossings.
 async function layoutClear(
@@ -1271,6 +1301,105 @@ function gapBetween(a: Rect, b: Rect, flow: 'x' | 'y'): Rect | null {
         height: Math.abs(bottom - top),
       }
     : null;
+}
+
+// Edges that lead back to the one part where a loop is entered from outside. A loop that is entered
+// at several parts, or at none, has no such edge.
+function loopClosers(
+  nodes: ReadonlyArray<GraphNode>,
+  edges: ReadonlyArray<GraphEdge>
+): Set<string> {
+  const links = edges.filter((e) => !isSelfLoop(e));
+  const out = new Map<string, string[]>();
+  for (const e of links) out.set(e.source, [...(out.get(e.source) ?? []), e.target]);
+
+  // Tarjan: parts that reach each other share a loop.
+  const loopOf = new Map<string, number>();
+  const seen = new Map<string, { index: number; low: number }>();
+  const stack: string[] = [];
+  const visit = (id: string) => {
+    const at = { index: seen.size, low: seen.size };
+    seen.set(id, at);
+    stack.push(id);
+    for (const next of out.get(id) ?? []) {
+      if (!seen.has(next)) {
+        visit(next);
+        at.low = Math.min(at.low, seen.get(next)!.low);
+      } else if (stack.includes(next)) {
+        at.low = Math.min(at.low, seen.get(next)!.index);
+      }
+    }
+    if (at.low !== at.index) return;
+    for (let member = stack.pop()!; ; member = stack.pop()!) {
+      loopOf.set(member, at.index);
+      if (member === id) break;
+    }
+  };
+  for (const n of nodes) if (!seen.has(n.id)) visit(n.id);
+
+  const entries = new Map<number, Set<string>>();
+  for (const e of links) {
+    const loop = loopOf.get(e.target)!;
+    if (loopOf.get(e.source) === loop) continue;
+    entries.set(loop, (entries.get(loop) ?? new Set()).add(e.target));
+  }
+  return new Set(
+    links
+      .filter((e) => {
+        const loop = loopOf.get(e.target)!;
+        const into = entries.get(loop);
+        return loopOf.get(e.source) === loop && into?.size === 1 && into.has(e.target);
+      })
+      .map((e) => e.id)
+  );
+}
+
+interface SideDocument {
+  // The step that reads or writes the document
+  host: string;
+  edge: GraphEdge;
+  rect: Rect;
+  // Room between the two for the line and its label
+  gap: number;
+}
+
+// A document that one step reads or writes is not a step of the flow, so it goes beside that step
+// and takes no layer. A document that starts or ends the path stays on it.
+function sideDocuments(
+  nodes: ReadonlyArray<GraphNode>,
+  edges: ReadonlyArray<GraphEdge>,
+  boxes: ReadonlyArray<LayoutBox>,
+  parentOf: ReadonlyMap<string, string | null>
+): Map<string, SideDocument> {
+  const links = edges.filter((e) => e.source !== e.target);
+  const plain = new Set(boxes.filter((b) => b.kind === 'node').map((b) => b.id));
+  const isDocument = (n: GraphNode) => n.type === 'fc-step' && n.data.step === 'flow-data';
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const found = new Map<string, SideDocument>();
+  const hosts = new Set<string>();
+  for (const n of nodes) {
+    const own = links.filter((e) => e.source === n.id || e.target === n.id);
+    if (!isDocument(n) || n.data.reason || own.length !== 1 || !plain.has(n.id)) continue;
+    const [edge] = own;
+    const reads = edge.source === n.id;
+    const host = byId.get(reads ? edge.target : edge.source);
+    if (!host || !plain.has(host.id) || hosts.has(host.id)) continue;
+    if (host.type !== 'fc-step' || host.data.step !== 'flow-process') continue;
+    if (parentOf.get(host.id) !== parentOf.get(n.id)) continue;
+    if (edges.some((e) => e.source === host.id && e.target === host.id)) continue;
+    const onPath = links.every((e) => e === edge || (reads ? e.target : e.source) !== host.id);
+    if (onPath) continue;
+    const text = edgeLabelText(edge.data);
+    const label = text ? edgeLabelSize(text) : null;
+    found.set(n.id, {
+      host: host.id,
+      edge,
+      rect: getNodeRect(n),
+      gap: (label ? Math.max(label.width, label.height) : LINE_ROOM) + 2 * ARROW_ROOM,
+    });
+    hosts.add(host.id);
+  }
+  return found;
 }
 
 async function layoutOnce(
@@ -1313,12 +1442,20 @@ async function layoutOnce(
   };
   const directionIn = (id: string): Direction => (rowsAround(id).length > 0 ? 'DOWN' : direction);
   const isTree = nodes.some(isTreeItem);
+  const beside = isTree
+    ? new Map<string, SideDocument>()
+    : sideDocuments(nodes, edges, boxes, parentOf);
+  const besideOf = new Map([...beside].map(([id, { host }]) => [host, id]));
+  const documentLines = new Map([...beside.values()].map((d) => [d.edge.id, d]));
 
   // Passes each edge's EDGE_META.weight as ELK priority. Sequence and pool edges also use node ids.
   // Labels are passed as center labels so they get room between layers. An answer sits right where it
   // leaves the decision, which takes no layer of its own.
   // ELK turns the lighter line of a cycle around, so a line out of a data source weighs double.
   const dataSources = new Set(nodes.filter(isDataSource).map((n) => n.id));
+  // A line back to the part where its loop is entered weighs nothing, so ELK turns that one around and
+  // not the line that goes forward.
+  const closesLoop = loopClosers(nodes, edges);
   const decisions = new Set(nodes.filter(isDiamond).map((n) => n.id));
   const takesLayer = (e: GraphEdge) =>
     !!edgeLabelText(e.data) &&
@@ -1347,7 +1484,9 @@ async function layoutOnce(
         : undefined,
       layoutOptions: {
         'elk.layered.priority.direction': String(
-          EDGE_META[edge.data.kind].weight * (dataSources.has(edge.source) ? 2 : 1)
+          closesLoop.has(edge.id)
+            ? 0
+            : EDGE_META[edge.data.kind].weight * (dataSources.has(edge.source) ? 2 : 1)
         ),
       },
     };
@@ -1393,7 +1532,7 @@ async function layoutOnce(
     const targets = levels(edge.target);
     const [level, source] = [...levels(edge.source)].find(([id]) => targets.has(id))!;
     const target = targets.get(level)!;
-    if (source === target) continue;
+    if (source === target || documentLines.has(edge.id)) continue;
     const { out, in: into } = SIDES[level === 'root' ? direction : 'DOWN'];
     const elkEdge = toElkEdge(
       edge,
@@ -1427,9 +1566,26 @@ async function layoutOnce(
         layoutOptions: { 'elk.nodeLabels.placement': LOOP_PLACEMENT[loopSide(e)] },
       }));
 
+  // A document beside a step takes room on the side where no reason text goes.
+  const documentLabels = (id: string): ElkLabel[] => {
+    const document = beside.get(besideOf.get(id) ?? '');
+    if (!document) return [];
+    const { width, height } = document.rect;
+    const across = sides.before === 'left';
+    return [
+      {
+        id: `${id}:document`,
+        text: 'document',
+        width: width + (across ? document.gap : 0),
+        height: height + (across ? 0 : document.gap),
+        layoutOptions: { 'elk.nodeLabels.placement': LOOP_PLACEMENT[sides.before] },
+      },
+    ];
+  };
+
   // Siblings of a tree and parts in rows keep the order they have across the flow.
   const childrenOf = (parent: string | null) => {
-    const children = boxes.filter((b) => parentOf.get(b.id) === parent);
+    const children = boxes.filter((b) => parentOf.get(b.id) === parent && !beside.has(b.id));
     const rows = parent?.startsWith('rows:');
     if (!rows && !isTree) return children;
     const { cross, flow } = AXIS[rows ? 'DOWN' : direction];
@@ -1478,6 +1634,7 @@ async function layoutOnce(
           labels: [
             ...(reasonLabels(box, SIDES[directionIn(box.id)].reason, !roomy.has(box.id)) ?? []),
             ...loopLabels(box.id),
+            ...documentLabels(box.id),
           ],
           ...(portsOf.has(box.id) && {
             ports: [...portsOf.get(box.id)!].map((side) => ({
@@ -1527,6 +1684,15 @@ async function layoutOnce(
   })) as ElkNode;
 
   const placed = placeAll(laid);
+  for (const [id, { host, rect, gap }] of beside) {
+    const at = placed.get(host)!;
+    placed.set(
+      id,
+      sides.before === 'left'
+        ? { ...rect, x: at.x - gap - rect.width, y: at.y + (at.height - rect.height) / 2 }
+        : { ...rect, x: at.x + (at.width - rect.width) / 2, y: at.y - gap - rect.height }
+    );
+  }
   const routed = new Map<string, Pick<EdgeRoute, 'points' | 'label'>>();
   for (const e of laid.edges ?? []) {
     const route = routeOf(e, placed);
@@ -1657,6 +1823,18 @@ async function layoutOnce(
       continue;
     }
 
+    const document = documentLines.get(e.id);
+    if (document) {
+      const [from, to] =
+        e.source === document.host ? [sides.before, sides.after] : [sides.after, sides.before];
+      result.handles[e.id] = { sourceHandle: from, targetHandle: to };
+      result.routes[e.id] = {
+        points: [middleOf(from, s), middleOf(to, t)].map((p, i) => shift(p, i === 0 ? s : t)),
+        source: result.positions[e.source],
+        target: result.positions[e.target],
+      };
+      continue;
+    }
     const route = routed.get(e.id);
     if (!route) continue;
     const points = route.points.map((p) => shift(p, offset));
@@ -1804,7 +1982,10 @@ async function layoutOnce(
       }
     }
   };
+  let isShort = false;
   const shorten = () => {
+    if (isShort) return;
+    isShort = true;
     turnLines(true);
     const before = { ...result.routes };
     rerouteLines(turns, drawingNow());

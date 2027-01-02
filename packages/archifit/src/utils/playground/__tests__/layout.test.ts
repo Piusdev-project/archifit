@@ -8,7 +8,14 @@ import {
   reasonRect,
   recommendDirection,
 } from '../layout';
-import { arcBackEdges, crossingCount, labelRect, shortcut, LINE_ROOM } from '../backEdges';
+import {
+  arcBackEdges,
+  crossingCount,
+  goesAround,
+  labelRect,
+  shortcut,
+  LINE_ROOM,
+} from '../backEdges';
 import { edgeLabelSize } from '../edgePath';
 import { findRoute } from '../findRoute';
 import { drawStraight, rerouteLines } from '../reroute';
@@ -241,6 +248,20 @@ describe('autoLayout', () => {
       expect(new Set(nodes.map((n) => Math.round(n.position[across]))).size).toBeGreaterThan(1);
       expect(frame[along]).toBeLessThan(old[along]);
       expect(edges.every((e) => e.data.route)).toBe(true);
+    }
+  );
+
+  it.each(['RIGHT', 'DOWN'] as const)(
+    'draws the step that a loop is entered at before the step that leads back in %s',
+    async (direction) => {
+      const { nodes } = await flowchart(
+        'long notes draft show',
+        'long>notes, long>draft, draft>show, show>draft:again, show>notes',
+        direction
+      );
+      const along = direction === 'RIGHT' ? 'x' : 'y';
+      const at = (label: string) => nodes.find((n) => n.data.label === label)!.position[along];
+      expect(at('draft')).toBeLessThan(at('show'));
     }
   );
 
@@ -610,6 +631,55 @@ describe('autoLayout', () => {
     }
   );
 
+  describe('a document', () => {
+    // Three steps in a row, and a document at the second or at the first
+    const withDocument = async (direction: Direction, link: { from: string; to: string }) => {
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: [
+            ...['a', 'b', 'c'].map((id) => task(id)),
+            { id: 'doc', part: 'flowchart:data', label: 'doc' },
+          ],
+          edges: [
+            { from: 'a', to: 'b' },
+            { from: 'b', to: 'c' },
+            { ...link, label: 'basis' },
+          ],
+        },
+        direction
+      );
+      const rect = (id: string) => getNodeRect(snapshot.nodes.find((n) => n.data.label === id)!);
+      const line = snapshot.edges.find((e) => e.data.label === 'basis')!.data.route!.points;
+      return { rect, line };
+    };
+    const middle = (r: Rect, axis: 'x' | 'y') => r[axis] + (axis === 'x' ? r.width : r.height) / 2;
+
+    it.each([
+      ['RIGHT', 'reads', { from: 'doc', to: 'b' }],
+      ['RIGHT', 'writes', { from: 'b', to: 'doc' }],
+      ['DOWN', 'reads', { from: 'doc', to: 'b' }],
+      ['DOWN', 'writes', { from: 'b', to: 'doc' }],
+    ] as const)(
+      'sits beside the step in %s when one step on the path %s it',
+      async (direction, _, link) => {
+        const { rect, line } = await withDocument(direction, link);
+        const flow = direction === 'RIGHT' ? 'x' : 'y';
+        expect(middle(rect('doc'), flow)).toBeCloseTo(middle(rect('b'), flow));
+        expect(line).toHaveLength(2);
+      }
+    );
+
+    it.each(['RIGHT', 'DOWN'] as const)(
+      'stays on the path in %s when the flow starts at it',
+      async (direction) => {
+        const { rect } = await withDocument(direction, { from: 'doc', to: 'a' });
+        const [flow, size] =
+          direction === 'RIGHT' ? (['x', 'width'] as const) : (['y', 'height'] as const);
+        expect(rect('doc')[flow] + rect('doc')[size]).toBeLessThanOrEqual(rect('a')[flow]);
+      }
+    );
+  });
+
   describe('a wrapped flow', () => {
     it.each([
       ['RIGHT', [2, 3, 3], 0, ['bottom', 'top']],
@@ -736,6 +806,35 @@ describe('autoLayout', () => {
       }
     );
 
+    it('keeps the flow in one row when wrapping would send a line far around', async () => {
+      const { edges } = await flowchart(
+        'a0@a a1@a! a2?@a b0@b! b1@b b2@b c0@c c1@c! c2@c d0@d! d1@d',
+        'a0>a1, a1>a2:go on, a2>b0:long, a2>b2:short, b0>b1, b0>c0, b2>c0, c0>c1, ' +
+          'c1>c0:again, c1>b1:card, c1>c2:as is, c2>d0, d0>d1',
+        'RIGHT'
+      );
+      expect(edges.filter((e) => goesAround(e.data.route!.points)).map((e) => e.id)).toEqual([]);
+    });
+
+    it('keeps the flow in one row when wrapping would add bends for little gain', async () => {
+      const { nodes } = await review(6, 'DOWN');
+      const at = (id: string) => getNodeRect(nodes.find((n) => n.data.label === id)!).y;
+      const path = ['pack0', 'pack5', 'inspect', 'passed', 'load', 'report'].map(at);
+      expect(path).toEqual([...path].sort((a, b) => a - b));
+    });
+
+    it('keeps the flow in one row when wrapping would leave the text too small', async () => {
+      const { nodes } = await flowchart(
+        'a0@a a1@a! a2@a! a3?@a b0@b! b1@b b2@b! c0@c c1@c! c2@c! c3@c',
+        'a0>a1, a1>a2, a2>a3:go on, a3>b0:long, a3>b2:short, b0>b1, b0>c0, b2>c0, c0>c1, ' +
+          'c1>c0:again, c1>b1:card, c1>c2:as is, c2>c3',
+        'RIGHT'
+      );
+      const at = (id: string) => getNodeRect(nodes.find((n) => n.data.label === id)!).x;
+      const path = ['a0', 'a1', 'a2', 'a3', 'b0', 'c0', 'c1', 'c2', 'c3'].map(at);
+      expect(path).toEqual([...path].sort((a, b) => a - b));
+    });
+
     it('still wraps when a shorter line removes a crossing from the unwrapped flow', async () => {
       const { nodes, frames } = await flowchart(
         'n6@f0 n7@f0 n8@f1 n9 n10@f1 n11?@f1 n12@f1 n13@f1 n14@f1',
@@ -806,7 +905,7 @@ describe('autoLayout', () => {
 
     it.each([
       ['RIGHT', 4],
-      ['DOWN', 6],
+      ['DOWN', 12],
     ] as const)(
       'keeps every label beside its own line and off the others in %s',
       async (direction, before) => {
@@ -1231,6 +1330,17 @@ describe('recommendDirection', () => {
 });
 
 describe('rerouteLines', () => {
+  it('counts a long line as going around once it runs 400 past the direct way', () => {
+    const over = (extra: number) => [
+      { x: 0, y: 0 },
+      { x: 0, y: -extra / 2 },
+      { x: 1000, y: -extra / 2 },
+      { x: 1000, y: 0 },
+    ];
+    expect(goesAround(over(450))).toBe(true);
+    expect(goesAround(over(350))).toBe(false);
+  });
+
   const node = { x: 0, y: 0, width: 200, height: 56 };
   const far = { x: 600, y: 100, width: 200, height: 56 };
   const corners = { source: false, target: false };
