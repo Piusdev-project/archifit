@@ -131,8 +131,8 @@ export const lengthOf = (points: Point[]) =>
 
 // Whether a line runs far around instead of straight to its end
 export const goesAround = (points: Point[]) => {
-  const [start, end] = [points[0], points[points.length - 1]];
-  return lengthOf(points) > 1.5 * lengthOf([start, end]) + 200;
+  const direct = lengthOf([points[0], points[points.length - 1]]);
+  return lengthOf(points) > Math.min(1.5 * direct + 200, direct + 400);
 };
 
 // Steps in the middle of a line that are too short to read as a turn

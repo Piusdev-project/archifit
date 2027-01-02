@@ -631,6 +631,55 @@ describe('autoLayout', () => {
     }
   );
 
+  describe('a document', () => {
+    // Three steps in a row, and a document at the second or at the first
+    const withDocument = async (direction: Direction, link: { from: string; to: string }) => {
+      const { snapshot } = await buildDrawing(
+        {
+          nodes: [
+            ...['a', 'b', 'c'].map((id) => task(id)),
+            { id: 'doc', part: 'flowchart:data', label: 'doc' },
+          ],
+          edges: [
+            { from: 'a', to: 'b' },
+            { from: 'b', to: 'c' },
+            { ...link, label: 'basis' },
+          ],
+        },
+        direction
+      );
+      const rect = (id: string) => getNodeRect(snapshot.nodes.find((n) => n.data.label === id)!);
+      const line = snapshot.edges.find((e) => e.data.label === 'basis')!.data.route!.points;
+      return { rect, line };
+    };
+    const middle = (r: Rect, axis: 'x' | 'y') => r[axis] + (axis === 'x' ? r.width : r.height) / 2;
+
+    it.each([
+      ['RIGHT', 'reads', { from: 'doc', to: 'b' }],
+      ['RIGHT', 'writes', { from: 'b', to: 'doc' }],
+      ['DOWN', 'reads', { from: 'doc', to: 'b' }],
+      ['DOWN', 'writes', { from: 'b', to: 'doc' }],
+    ] as const)(
+      'sits beside the step in %s when one step on the path %s it',
+      async (direction, _, link) => {
+        const { rect, line } = await withDocument(direction, link);
+        const flow = direction === 'RIGHT' ? 'x' : 'y';
+        expect(middle(rect('doc'), flow)).toBeCloseTo(middle(rect('b'), flow));
+        expect(line).toHaveLength(2);
+      }
+    );
+
+    it.each(['RIGHT', 'DOWN'] as const)(
+      'stays on the path in %s when the flow starts at it',
+      async (direction) => {
+        const { rect } = await withDocument(direction, { from: 'doc', to: 'a' });
+        const [flow, size] =
+          direction === 'RIGHT' ? (['x', 'width'] as const) : (['y', 'height'] as const);
+        expect(rect('doc')[flow] + rect('doc')[size]).toBeLessThanOrEqual(rect('a')[flow]);
+      }
+    );
+  });
+
   describe('a wrapped flow', () => {
     it.each([
       ['RIGHT', [2, 3, 3], 0, ['bottom', 'top']],
@@ -1274,6 +1323,17 @@ describe('recommendDirection', () => {
 });
 
 describe('rerouteLines', () => {
+  it('counts a long line as going around once it runs 400 past the direct way', () => {
+    const over = (extra: number) => [
+      { x: 0, y: 0 },
+      { x: 0, y: -extra / 2 },
+      { x: 1000, y: -extra / 2 },
+      { x: 1000, y: 0 },
+    ];
+    expect(goesAround(over(450))).toBe(true);
+    expect(goesAround(over(350))).toBe(false);
+  });
+
   const node = { x: 0, y: 0, width: 200, height: 56 };
   const far = { x: 600, y: 100, width: 200, height: 56 };
   const corners = { source: false, target: false };

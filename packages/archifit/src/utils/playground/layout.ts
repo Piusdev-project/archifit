@@ -15,7 +15,6 @@ import {
   CLEAR,
   comesClose,
   crossingCount,
-  goesAround,
   labelRect,
   LINE_ROOM,
   lengthOf,
@@ -1261,7 +1260,9 @@ function drawn(laid: Laid) {
 function aroundShort(laid: Laid) {
   drawn(laid);
   laid.shorten();
-  return lines(laid).filter(goesAround).length;
+  return lines(laid).filter(
+    (points) => lengthOf(points) > 1.5 * lengthOf([points[0], points[points.length - 1]]) + 200
+  ).length;
 }
 
 // Loses no line and adds no crossing
@@ -1348,6 +1349,54 @@ function loopClosers(
   );
 }
 
+interface SideDocument {
+  // The step that reads or writes the document
+  host: string;
+  edge: GraphEdge;
+  rect: Rect;
+  // Room between the two for the line and its label
+  gap: number;
+}
+
+// A document that one step reads or writes is not a step of the flow, so it goes beside that step
+// and takes no layer. A document that starts or ends the path stays on it.
+function sideDocuments(
+  nodes: ReadonlyArray<GraphNode>,
+  edges: ReadonlyArray<GraphEdge>,
+  boxes: ReadonlyArray<LayoutBox>,
+  parentOf: ReadonlyMap<string, string | null>
+): Map<string, SideDocument> {
+  const links = edges.filter((e) => e.source !== e.target);
+  const plain = new Set(boxes.filter((b) => b.kind === 'node').map((b) => b.id));
+  const isDocument = (n: GraphNode) => n.type === 'fc-step' && n.data.step === 'flow-data';
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const found = new Map<string, SideDocument>();
+  const hosts = new Set<string>();
+  for (const n of nodes) {
+    const own = links.filter((e) => e.source === n.id || e.target === n.id);
+    if (!isDocument(n) || n.data.reason || own.length !== 1 || !plain.has(n.id)) continue;
+    const [edge] = own;
+    const reads = edge.source === n.id;
+    const host = byId.get(reads ? edge.target : edge.source);
+    if (!host || !plain.has(host.id) || hosts.has(host.id)) continue;
+    if (host.type !== 'fc-step' || host.data.step !== 'flow-process') continue;
+    if (parentOf.get(host.id) !== parentOf.get(n.id)) continue;
+    if (edges.some((e) => e.source === host.id && e.target === host.id)) continue;
+    const onPath = links.every((e) => e === edge || (reads ? e.target : e.source) !== host.id);
+    if (onPath) continue;
+    const text = edgeLabelText(edge.data);
+    const label = text ? edgeLabelSize(text) : null;
+    found.set(n.id, {
+      host: host.id,
+      edge,
+      rect: getNodeRect(n),
+      gap: (label ? Math.max(label.width, label.height) : LINE_ROOM) + 2 * ARROW_ROOM,
+    });
+    hosts.add(host.id);
+  }
+  return found;
+}
+
 async function layoutOnce(
   nodes: ReadonlyArray<GraphNode>,
   edges: ReadonlyArray<GraphEdge>,
@@ -1388,6 +1437,11 @@ async function layoutOnce(
   };
   const directionIn = (id: string): Direction => (rowsAround(id).length > 0 ? 'DOWN' : direction);
   const isTree = nodes.some(isTreeItem);
+  const beside = isTree
+    ? new Map<string, SideDocument>()
+    : sideDocuments(nodes, edges, boxes, parentOf);
+  const besideOf = new Map([...beside].map(([id, { host }]) => [host, id]));
+  const documentLines = new Map([...beside.values()].map((d) => [d.edge.id, d]));
 
   // Passes each edge's EDGE_META.weight as ELK priority. Sequence and pool edges also use node ids.
   // Labels are passed as center labels so they get room between layers. An answer sits right where it
@@ -1473,7 +1527,7 @@ async function layoutOnce(
     const targets = levels(edge.target);
     const [level, source] = [...levels(edge.source)].find(([id]) => targets.has(id))!;
     const target = targets.get(level)!;
-    if (source === target) continue;
+    if (source === target || documentLines.has(edge.id)) continue;
     const { out, in: into } = SIDES[level === 'root' ? direction : 'DOWN'];
     const elkEdge = toElkEdge(
       edge,
@@ -1507,9 +1561,26 @@ async function layoutOnce(
         layoutOptions: { 'elk.nodeLabels.placement': LOOP_PLACEMENT[loopSide(e)] },
       }));
 
+  // A document beside a step takes room on the side where no reason text goes.
+  const documentLabels = (id: string): ElkLabel[] => {
+    const document = beside.get(besideOf.get(id) ?? '');
+    if (!document) return [];
+    const { width, height } = document.rect;
+    const across = sides.before === 'left';
+    return [
+      {
+        id: `${id}:document`,
+        text: 'document',
+        width: width + (across ? document.gap : 0),
+        height: height + (across ? 0 : document.gap),
+        layoutOptions: { 'elk.nodeLabels.placement': LOOP_PLACEMENT[sides.before] },
+      },
+    ];
+  };
+
   // Siblings of a tree and parts in rows keep the order they have across the flow.
   const childrenOf = (parent: string | null) => {
-    const children = boxes.filter((b) => parentOf.get(b.id) === parent);
+    const children = boxes.filter((b) => parentOf.get(b.id) === parent && !beside.has(b.id));
     const rows = parent?.startsWith('rows:');
     if (!rows && !isTree) return children;
     const { cross, flow } = AXIS[rows ? 'DOWN' : direction];
@@ -1558,6 +1629,7 @@ async function layoutOnce(
           labels: [
             ...(reasonLabels(box, SIDES[directionIn(box.id)].reason, !roomy.has(box.id)) ?? []),
             ...loopLabels(box.id),
+            ...documentLabels(box.id),
           ],
           ...(portsOf.has(box.id) && {
             ports: [...portsOf.get(box.id)!].map((side) => ({
@@ -1607,6 +1679,15 @@ async function layoutOnce(
   })) as ElkNode;
 
   const placed = placeAll(laid);
+  for (const [id, { host, rect, gap }] of beside) {
+    const at = placed.get(host)!;
+    placed.set(
+      id,
+      sides.before === 'left'
+        ? { ...rect, x: at.x - gap - rect.width, y: at.y + (at.height - rect.height) / 2 }
+        : { ...rect, x: at.x + (at.width - rect.width) / 2, y: at.y - gap - rect.height }
+    );
+  }
   const routed = new Map<string, Pick<EdgeRoute, 'points' | 'label'>>();
   for (const e of laid.edges ?? []) {
     const route = routeOf(e, placed);
@@ -1737,6 +1818,18 @@ async function layoutOnce(
       continue;
     }
 
+    const document = documentLines.get(e.id);
+    if (document) {
+      const [from, to] =
+        e.source === document.host ? [sides.before, sides.after] : [sides.after, sides.before];
+      result.handles[e.id] = { sourceHandle: from, targetHandle: to };
+      result.routes[e.id] = {
+        points: [middleOf(from, s), middleOf(to, t)].map((p, i) => shift(p, i === 0 ? s : t)),
+        source: result.positions[e.source],
+        target: result.positions[e.target],
+      };
+      continue;
+    }
     const route = routed.get(e.id);
     if (!route) continue;
     const points = route.points.map((p) => shift(p, offset));
