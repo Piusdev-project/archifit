@@ -1215,16 +1215,14 @@ async function layoutWrapped(
     const laid = await layoutClear(nodes, edges, frames, options, { ...fit, wrap }).catch(
       () => null
     );
-    // A wrap that is still too small to read has to gain more, and none may send more lines around.
-    return laid &&
-      laid.zoom >= straight.zoom * CLEAR_GAIN * (laid.zoom < READABLE_ZOOM ? CLEAR_GAIN : 1) &&
-      noWorse(laid, straight) &&
-      aroundShort(laid) <= aroundShort(straight)
-      ? laid
-      : null;
+    if (!laid || laid.zoom < straight.zoom * CLEAR_GAIN || !noWorse(laid, straight)) return null;
+    return aroundShort(laid) <= aroundShort(straight) ? laid : null;
   };
   const anywhere = await wrapAt('MULTI_EDGE');
   if (!anywhere) return straight;
+  // A wrap that is still too small to read or that adds bends has to gain more.
+  const costs = anywhere.zoom < READABLE_ZOOM || bendsShort(anywhere) > bendsShort(straight);
+  if (costs && anywhere.zoom < straight.zoom * CLEAR_GAIN * CLEAR_GAIN) return straight;
   // Every line that passes a cut runs back to the start of the next column, so cut where one line
   // passes unless other cuts give clearly larger text.
   const single = await wrapAt('SINGLE_EDGE');
@@ -1263,6 +1261,13 @@ function aroundShort(laid: Laid) {
   return lines(laid).filter(
     (points) => lengthOf(points) > 1.5 * lengthOf([points[0], points[points.length - 1]]) + 200
   ).length;
+}
+
+// Bends in all lines once every line takes the short way
+function bendsShort(laid: Laid) {
+  drawn(laid);
+  laid.shorten();
+  return lines(laid).reduce((sum, points) => sum + points.length - 2, 0);
 }
 
 // Loses no line and adds no crossing

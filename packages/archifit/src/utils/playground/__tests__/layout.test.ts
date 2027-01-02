@@ -816,6 +816,13 @@ describe('autoLayout', () => {
       expect(edges.filter((e) => goesAround(e.data.route!.points)).map((e) => e.id)).toEqual([]);
     });
 
+    it('keeps the flow in one row when wrapping would add bends for little gain', async () => {
+      const { nodes } = await review(6, 'DOWN');
+      const at = (id: string) => getNodeRect(nodes.find((n) => n.data.label === id)!).y;
+      const path = ['pack0', 'pack5', 'inspect', 'passed', 'load', 'report'].map(at);
+      expect(path).toEqual([...path].sort((a, b) => a - b));
+    });
+
     it('keeps the flow in one row when wrapping would leave the text too small', async () => {
       const { nodes } = await flowchart(
         'a0@a a1@a! a2@a! a3?@a b0@b! b1@b b2@b! c0@c c1@c! c2@c! c3@c',
@@ -898,7 +905,7 @@ describe('autoLayout', () => {
 
     it.each([
       ['RIGHT', 4],
-      ['DOWN', 6],
+      ['DOWN', 12],
     ] as const)(
       'keeps every label beside its own line and off the others in %s',
       async (direction, before) => {
